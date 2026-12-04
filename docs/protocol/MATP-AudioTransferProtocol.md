@@ -4,6 +4,7 @@
 **Protocol version:** 2
 **Target:** C++17 Audio Server + lightweight Windows/Linux clients, including ARMv6
 **Primary goals:** synchronized multiroom playback, gapless playback, bitperfect lossless transport, server-side drift compensation
+**Interactive guide:** [MATP-interactive.html](MATP-interactive.html) (open in a browser): walkthrough, clock sync, packet builder, start and drift simulations, message and timing reference
 
 Version 2 replaced version 1's canonical PCM timeline -- a frame counter at one
 fixed server rate -- with a **media timeline in nanoseconds**, so that a client

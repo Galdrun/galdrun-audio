@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MATP – interactive guide</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#5d6670; --line:#d9dde3; --soft:#eef1f5;
+  --accent:#2f6fde; --accent-soft:#e4edfc; --c2s:#1f8a5b; --s2c:#2f6fde; --audio:#b5651d; --warn:#c0392b; --amber:#c98a00;
+  --code:#f1f3f6; --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#111418; --panel:#1a1e24; --ink:#e6e9ee; --muted:#9aa4b0; --line:#2c323a; --soft:#222830;
+    --accent:#6ea0ff; --accent-soft:#1f2c45; --c2s:#48c78e; --s2c:#6ea0ff; --audio:#e39b52; --warn:#ff6b5b; --amber:#f0b429; --code:#20252c; }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+nav{position:fixed;top:0;left:0;bottom:0;width:220px;padding:18px 14px;border-right:1px solid var(--line);background:var(--panel);overflow-y:auto}
+nav h1{font-size:17px;margin:0 0 2px}
+nav .sub{font-size:12px;color:var(--muted);margin-bottom:14px}
+nav a{display:block;padding:5px 8px;border-radius:6px;color:var(--ink);text-decoration:none;font-size:14px}
+nav a:hover,nav a.on{background:var(--accent-soft);color:var(--accent)}
+main{margin-left:220px;padding:24px 36px 80px;max-width:1180px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px 26px;margin-bottom:22px}
+h2{margin:0 0 6px;font-size:22px}
+h3{margin:22px 0 8px;font-size:16px}
+.lead{color:var(--muted);margin:0 0 16px}
+p{margin:8px 0}
+code,.mono{font-family:var(--mono);font-size:13px}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow:auto;font:12.5px/1.5 var(--mono);margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.03em}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media (max-width:1000px){nav{display:none}main{margin-left:0;padding:14px}.grid2,.grid3{grid-template-columns:1fr}}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--soft)}
+.card h4{margin:0 0 4px;font-size:14px}
+.card p{margin:0;font-size:13.5px;color:var(--muted)}
+.big{font-size:28px;font-weight:700;margin:2px 0}
+.pill{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.c2s{background:color-mix(in srgb,var(--c2s) 18%,transparent);color:var(--c2s)}
+.s2c{background:color-mix(in srgb,var(--s2c) 18%,transparent);color:var(--s2c)}
+.aud{background:color-mix(in srgb,var(--audio) 18%,transparent);color:var(--audio)}
+.both{background:var(--soft);color:var(--muted)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:10px 0}
+.ctl label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+input[type=range]{width:150px}
+input[type=number],input[type=text],select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:13px var(--mono)}
+input[type=number]{width:110px}
+button{background:var(--accent);color:#fff;border:0;border-radius:7px;padding:6px 13px;font-size:13.5px;cursor:pointer}
+button.ghost{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+button:hover{filter:brightness(1.08)}
+.callout{border-left:4px solid var(--accent);background:var(--accent-soft);padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+.callout.warn{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.out{font-family:var(--mono);font-size:13px}
+.k{color:var(--muted)}
+svg text{font-family:system-ui,sans-serif}
+canvas{width:100%;display:block;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+/* sequence */
+#seq-wrap{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px}
+@media (max-width:1000px){#seq-wrap{grid-template-columns:1fr}}
+#seq-svg{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-height:640px;overflow:auto}
+#seq-detail{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--soft);min-height:200px}
+#seq-detail h4{margin:0 0 4px}
+.seqrow{cursor:pointer}
+.seqrow:hover rect.hit{fill:var(--accent-soft)}
+/* hex */
+.hex{font:13px/1.9 var(--mono);display:flex;flex-wrap:wrap;gap:2px 0}
+.hex span{padding:1px 4px;border-radius:3px;cursor:default}
+.hex span.hl{outline:2px solid var(--ink)}
+.fieldtbl td{padding:4px 6px}
+.fieldtbl tr.hl td{background:var(--accent-soft)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+/* messages */
+.msg-row{cursor:pointer}
+.msg-row:hover td{background:var(--soft)}
+.msg-json td{background:var(--soft)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:6px 0}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.strip{display:flex;flex-wrap:wrap;gap:2px;margin:6px 0 2px}
+.strip div{font:11px var(--mono);padding:2px 3px;border-radius:3px;background:var(--soft);min-width:34px;text-align:center}
+.strip div.odd{background:var(--amber);color:#000}
+.log{font:12.5px/1.6 var(--mono);max-height:240px;overflow:auto;background:var(--code);padding:8px 12px;border-radius:8px}
+.decision{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.opt{border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer;background:var(--soft)}
+.opt.on{border-color:var(--accent);background:var(--accent-soft)}
+</style>
+</head>
+<body>
+<nav>
+  <h1>MATP</h1>
+  <div class="sub">Multiroom Audio Transfer Protocol · v2<br>interactive guide</div>
+  <a href="#overview">1 · Big picture</a>
+  <a href="#lifecycle">2 · Connection walkthrough</a>
+  <a href="#clock">3 · Clock sync</a>
+  <a href="#timeline">4 · Timeline vs frames</a>
+  <a href="#packet">5 · Wire format</a>
+  <a href="#start">6 · Synchronized start</a>
+  <a href="#drift">7 · Drift &amp; correction</a>
+  <a href="#tracks">8 · Tracks, seek, pause</a>
+  <a href="#control">9 · Room settings</a>
+  <a href="#messages">10 · All 38 messages</a>
+  <a href="#timings">11 · Timings cheat sheet</a>
+  <a href="#bandwidth">12 · Bandwidth</a>
+  <div class="sub" style="margin-top:18px">The specification is
+  <a style="display:inline;padding:0" href="MATP-AudioTransferProtocol.md">MATP-AudioTransferProtocol.md</a>.
+  Wire definitions: <code>shared/matp/</code>. If this page and those disagree, they win.</div>
+</nav>
+
+<main>
+
+<!-- ============================================================ 1 -->
+<section id="overview">
+  <h2>1 · The big picture</h2>
+  <p class="lead">MATP gets the same music out of many rooms' speakers at the same instant, untouched where the hardware allows it. The core sends raw PCM over TCP, each room reports what its sound card actually did, and the core corrects every room on its own.</p>
+
+  <div class="grid3">
+    <div class="card"><h4>One timeline, in nanoseconds</h4><p>Every position on the wire is a <b>zone timeline nanosecond</b>, never a frame number. A 44.1 kHz room and a 96 kHz room can only be compared that way.</p></div>
+    <div class="card"><h4>One stream per room</h4><p>Each room gets its own stream in its own format: <b>bitperfect</b> (the source untouched) where the device can play it, resampled where it cannot.</p></div>
+    <div class="card"><h4>Client reports, core decides</h4><p>The client measures its clock and sound card. Only the core corrects: by resampling, by trimming the DAC clock, or with a resync.</p></div>
+  </div>
+
+  <h3>Who talks to whom</h3>
+  <svg id="arch" viewBox="0 0 1000 300" style="width:100%;max-height:320px"></svg>
+
+  <h3>Two TCP connections per room</h3>
+  <div class="grid2">
+    <div class="card"><h4><span class="pill s2c">CONTROL</span> TCP 4711</h4>
+      <p>Length-prefixed JSON messages in both directions: handshake, clock sync, scheduling (<code>START_AT</code>, <code>PAUSE_AT</code>, …), telemetry, settings.<br>
+      <code>uint32 length · uint16 type · JSON</code> (big endian, max 1 MiB)</p></div>
+    <div class="card"><h4><span class="pill aud">AUDIO</span> TCP 4712</h4>
+      <p>The client sends one framed <code>STREAM_ATTACH</code>. After that the core sends only <b>unframed</b> audio packets: a 72-byte binary header followed by raw little-endian PCM, one packet after another.</p></div>
+  </div>
+
+  <h3>Why it works</h3>
+  <div class="callout">The network does <b>not</b> keep the rooms in sync. That comes from a <b>shared timeline</b>, <b>clock models</b> (client ↔ core) and the <b>measured hardware position</b> of each sound card. When a packet arrives does not matter, provided it arrives before it is due.</div>
+  <table>
+    <tr><th>Never synchronize on…</th><th>Always synchronize on…</th></tr>
+    <tr><td>“the packet arrived now”</td><td>the zone media timeline (ns)</td></tr>
+    <tr><td>“we gave the driver N samples”</td><td>the client ↔ core monotonic clock mapping</td></tr>
+    <tr><td>a frame count ÷ sample rate</td><td>the sound card's own hardware frame position</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 2 -->
+<section id="lifecycle">
+  <h2>2 · Connection walkthrough</h2>
+  <p class="lead">A room from discovery to steady playback. Press <b>Play</b> or click any row. Times are typical for a wired LAN with the reference values (client <code>Session.cpp</code>, core <code>ServerConfig.h</code>).</p>
+  <div class="ctl">
+    <button id="seq-play">▶ Play</button>
+    <button class="ghost" id="seq-prev">◀ Prev</button>
+    <button class="ghost" id="seq-next">Next ▶</button>
+    <button class="ghost" id="seq-all">Show all</button>
+    <button class="ghost" id="seq-reset">Reset</button>
+    <span class="legend"><span><i style="background:var(--c2s)"></i>client → core</span><span><i style="background:var(--s2c)"></i>core → client</span><span><i style="background:var(--audio)"></i>audio connection</span></span>
+  </div>
+  <div id="seq-wrap">
+    <div id="seq-svg"><svg id="seq" width="100%"></svg></div>
+    <div id="seq-detail"></div>
+  </div>
+</section>
+
+<!-- ============================================================ 3 -->
+<section id="clock">
+  <h2>3 · Clock synchronization</h2>
+  <p class="lead">Client and core each have their own monotonic clock. Four timestamps, as in NTP, tell them how far apart those clocks are. The client builds its model from the reply. The core builds its own from <code>CLOCK_SYNC_RESULT</code>, which it needs to read the client's reports in core time.</p>
+  <div class="ctl">
+    <label>true offset (core − client) <input type="range" id="ck-off" min="-40" max="40" step="0.5" value="12"><span class="out" id="ck-off-v"></span></label>
+    <label>uplink delay <input type="range" id="ck-up" min="0.1" max="30" step="0.1" value="0.4"><span class="out" id="ck-up-v"></span></label>
+    <label>downlink delay <input type="range" id="ck-down" min="0.1" max="30" step="0.1" value="0.4"><span class="out" id="ck-down-v"></span></label>
+    <label>core processing <input type="range" id="ck-proc" min="0" max="5" step="0.05" value="0.05"><span class="out" id="ck-proc-v"></span></label>
+  </div>
+  <svg id="ck-svg" viewBox="0 0 1000 230" style="width:100%"></svg>
+  <div class="grid2">
+    <pre id="ck-math"></pre>
+    <div class="callout" id="ck-note"></div>
+  </div>
+
+  <h3>Why twenty samples, and why the lowest round trip wins</h3>
+  <p>After <code>SESSION_CONFIG</code> the client sends a <b>burst of 20 requests, 50 ms apart</b> (up to 60 attempts), then <b>one every 5 s</b>. Queueing delay is random and usually lopsided, so the error of one sample is <code>(up − down) / 2</code>. A sample with a small round trip cannot carry a large error, which is why the models favour those samples and reject outliers. The client rejects at 4σ, with a 2 ms floor.</p>
+  <div class="ctl"><button id="ck-burst">Run a 20-sample burst</button>
+    <label>network <select id="ck-net"><option value="lan">wired LAN</option><option value="wifi" selected>busy Wi-Fi</option></select></label></div>
+  <canvas id="ck-canvas" height="230"></canvas>
+  <p class="out" id="ck-burst-out"></p>
+  <p>Over a longer window the model is <code>core_time = offset + client_time × scale</code>. <code>scale</code> catches the two CPU clocks running at slightly different rates. The client's model keeps 128 samples over 300 s and estimates skew once it has ≥ 8 samples spanning ≥ 30 s.</p>
+</section>
+
+<!-- ============================================================ 4 -->
+<section id="timeline">
+  <h2>4 · The timeline and each room's frames</h2>
+  <p class="lead">The zone timeline answers <i>which music should be audible when</i>. It is never reset between tracks and does not depend on any sample rate. A room's frames are its own business: the same 20 ms of music is 882 frames in one room, 960 in the next and sometimes 961 in a third.</p>
+
+  <svg id="tl-axes" viewBox="0 0 1000 190" style="width:100%"></svg>
+
+  <h3>The same 20 ms span, three rooms</h3>
+  <div class="ctl">
+    <label>source <select id="tl-src"><option>44100</option><option>48000</option><option>96000</option></select> Hz</label>
+    <label>Room C drift correction <input type="range" id="tl-ppm" min="-200" max="200" value="30"><span class="out" id="tl-ppm-v"></span></label>
+  </div>
+  <table id="tl-tbl"></table>
+  <p style="font-size:13px;color:var(--muted)">Frame count of each of the next 60 packets for room C. <span class="pill" style="background:var(--amber);color:#000">highlighted</span> = not the nominal count:</p>
+  <div class="strip" id="tl-strip"></div>
+  <div class="callout">The header carries both <code>timelineStartNs</code>/<code>timelineDurationNs</code> (everybody's axis) and <code>outputFrameCount</code> (this room's frames). The receiver <b>never derives one from the other</b>: under drift correction they disagree on purpose.</div>
+
+  <h3>Why positions are computed absolutely</h3>
+  <p>A sender that does <code>timelineNs += frames × 1e9 / rate</code> per packet loses the remainder each time. The correct way computes every packet edge from a base and an absolute source frame, so consecutive packets touch exactly.</p>
+  <div class="ctl">
+    <label>frames per packet <input type="number" id="rd-frames" value="480"></label>
+    <label>rate <select id="rd-rate"><option>44100</option><option>48000</option><option>88200</option><option>96000</option></select></label>
+  </div>
+  <div class="grid2">
+    <pre id="rd-out"></pre>
+    <pre id="rd-acc"></pre>
+  </div>
+
+  <h3>Client side: the per-packet segment map</h3>
+  <p>The client keeps a bounded list of <b>segments</b>, one per packet: <code>(timelineStartNs, durationNs, streamStartFrame, frames)</code>. To turn a timeline position (from <code>START_AT</code>, <code>PAUSE_AT</code>, <code>SET_VOLUME</code>, …) into a frame of its own stream, it finds the segment and interpolates with integers. Reports go the other way. A position before the oldest segment is reported as <i>absent</i> and never guessed. Positions after the newest segment are extrapolated (<code>client/src/matp/TimelineMap.cpp</code>).</p>
+  <pre>streamFrame = seg.streamStartFrame + (ns − seg.timelineStartNs) × seg.frames / seg.durationNs</pre>
+</section>
+
+<!-- ============================================================ 5 -->
+<section id="packet">
+  <h2>5 · Wire format</h2>
+  <p class="lead">Edit the fields to see the exact 72 bytes, with the CRC computed live. Hover a field or a byte to see which is which. The header is big endian and the PCM payload is little endian.</p>
+  <div class="grid2">
+    <div>
+      <table class="fieldtbl" id="pk-fields"></table>
+    </div>
+    <div>
+      <div class="hex" id="pk-hex"></div>
+      <div class="callout" style="margin-top:14px">
+        <b>Receiver checks</b> (<code>AudioPacket.cpp</code>): magic <code>MATP</code>, version 2, <code>headerSize</code> ≥ 72 (it skips anything longer), session matches, <code>sampleFormat</code> 1–5, <code>payloadBytes = frames × bytesPerFrame</code> ≤ 1 MiB, duration ≤ 1 s, frames within a factor of 2 of duration × rate, no unknown flag bits, and a CRC that is 0 or correct.
+      </div>
+      <p id="pk-check" class="out"></p>
+    </div>
+  </div>
+
+  <h3>Control message framing</h3>
+  <div class="ctl">
+    <label>message <select id="fr-type"></select></label>
+  </div>
+  <div class="grid2">
+    <pre id="fr-json" style="white-space:pre-wrap;word-break:break-all"></pre>
+    <div><div class="hex" id="fr-hex"></div><p class="out" id="fr-info"></p></div>
+  </div>
+  <p>The JSON <code>type</code> string is what the receiver dispatches on, and the number must match it. A message with an unknown number and an unknown type is <b>ignored</b>. This is why most new messages were added without changing the version: an older peer simply ignores them.</p>
+
+  <h3>sampleFormat codes</h3>
+  <table>
+    <tr><th>Code</th><th>Name</th><th>Bytes/sample</th><th>Layout</th><th>ALSA</th><th>WASAPI</th></tr>
+    <tr><td>1</td><td><code>s16le</code></td><td>2</td><td>signed 16-bit</td><td>S16_LE</td><td>16-bit PCM</td></tr>
+    <tr><td>2</td><td><code>s24le3</code></td><td>3</td><td>signed 24-bit packed</td><td>S24_3LE</td><td>—</td></tr>
+    <tr><td>3</td><td><code>s24le</code></td><td>4</td><td>24-bit in a 32-bit container</td><td>S24_LE</td><td>24 valid in 32</td></tr>
+    <tr><td>4</td><td><code>s32le</code></td><td>4</td><td>signed 32-bit</td><td>S32_LE</td><td>32-bit PCM</td></tr>
+    <tr><td>5</td><td><code>f32le</code></td><td>4</td><td>32-bit float</td><td>FLOAT_LE</td><td>IEEE float</td></tr>
+  </table>
+  <p style="font-size:13px;color:var(--muted)">Mixing up <code>s24le3</code> and <code>s24le</code> produces noise rather than a subtle error. Repacking from one to the other is still bitperfect; changing the bit depth is not.</p>
+</section>
+
+<!-- ============================================================ 6 -->
+<section id="start">
+  <h2>6 · Synchronized start</h2>
+  <p class="lead">Press play. Each room opens its device, confirms the format and fills its buffer. The core waits until every room is <b>ready and holds ≥ 1000 ms</b>, or until the <b>5 s ready timeout</b>. It then sends <code>START_AT</code> to begin <b>1000 ms later</b>. A room that misses the barrier joins later at a future timeline position, so one room never holds up the others.</p>
+  <table id="st-rooms"></table>
+  <div class="ctl"><button id="st-run">▶ Replay</button>
+    <label>speed <select id="st-speed"><option value="0.5">0.5×</option><option value="1" selected>1× (real time)</option><option value="2">2×</option></select></label>
+    <span class="legend"><span><i style="background:#8a94a3"></i>opening device</span><span><i style="background:var(--amber)"></i>buffering</span><span><i style="background:var(--accent)"></i>ready, waiting for START_AT</span><span><i style="background:var(--c2s)"></i>playing</span><span><i style="background:var(--warn)"></i>underrun</span><span>— buffer level (0–2 s)</span></span></div>
+  <canvas id="st-canvas" height="300"></canvas>
+  <div class="log" id="st-log"></div>
+  <div class="callout">Each room converts <code>START_AT.serverTimeNs</code> into its own clock time using the clock model, and <code>timelineNs</code> into a frame of its own buffered stream using the segment map. It then lines that frame up with the <b>sound card's frame counter</b>, so the start is sample-accurate and does not depend on when a thread wakes up.</div>
+  <h3>Pacing</h3>
+  <p>The core sends a room audio while <i>reported buffer + sent since the report</i> is below the <b>1500 ms target</b>. It paces on the room's <code>BUFFER_STATUS</code> (every 250 ms), not on its own clock, because a paused room does not drain. One exception: for a room known to be playing whose reports have been missing for > 1 s, the core paces on the line instead, sending at most one target ahead of the room's playing position.</p>
+</section>
+
+<!-- ============================================================ 7 -->
+<section id="drift">
+  <h2>7 · Drift and offset correction</h2>
+  <p class="lead">No two crystals run at the same speed. A card at +30 ppm and one at −20 ppm end up <b>30 ms apart after 10 minutes</b>, which you can hear. Each client measures its card and reports it every 500 ms. The core corrects each room separately. The simulation below uses the controller constants from <code>ClientSyncController.h</code>.</p>
+  <table id="dr-rooms"></table>
+  <div class="ctl">
+    <button id="dr-run">▶ Run</button><button class="ghost" id="dr-reset">Reset</button>
+    <label>speed <select id="dr-speed"><option value="10">10×</option><option value="30" selected>30×</option><option value="90">90×</option></select></label>
+    <span class="out" id="dr-time"></span>
+  </div>
+  <canvas id="dr-off" height="250"></canvas>
+  <canvas id="dr-ppm" height="170" style="margin-top:8px"></canvas>
+  <div class="grid3" style="margin-top:14px">
+    <div class="card"><h4>Resampling</h4><p>The core produces slightly more or fewer frames for the same timeline span, so <code>outputFrameCount</code> changes and the timeline fields do not. Correction = drift estimate + PI on the offset (Kp 10 ppm/ms, Ki 0.5 ppm/ms·s, integral ≤ 50 ppm). <b>Ends bitperfect.</b></p></div>
+    <div class="card"><h4>Hardware clock trim</h4><p>On boards with a verified DAC trim, the core sends an absolute <code>hardwareTargetPpm</code> in <code>DRIFT_FEEDBACK</code>. This is the offset PI alone (Kp 50, Ki 1, slewed ≤ 20 ppm/s), and the integral learns the card's error. <b>The samples are untouched, so the room stays bitperfect.</b></p></div>
+    <div class="card"><h4>Uncorrected bitperfect</h4><p>No ratio and no trim: the room plays exactly what it is sent and slowly drifts away at its card's ppm. That suits a room listened to on its own. The core does not offer a resync to a room it is not correcting.</p></div>
+  </div>
+  <div class="callout">Limits: ±<b>500 ppm</b> until the room is first within 5 ms, then ±<b>100 ppm</b> (100 ppm is under a fifth of a cent, so inaudible). An offset beyond <b>50 ms for 3 reports in a row</b> means something jumped (a stall, a seek or a reconnect) rather than drifted, and triggers a <b>hard resync</b>: the room is rejoined at a future position. Try “+80 ms step”.</div>
+</section>
+
+<!-- ============================================================ 8 -->
+<section id="tracks">
+  <h2>8 · Tracks, format changes, seek, pause, stop</h2>
+  <h3>What happens at a track boundary?</h3>
+  <div class="decision" id="tb-opts"></div>
+  <div class="grid2" style="margin-top:12px">
+    <div class="card" id="tb-result"></div>
+    <pre id="tb-seq"></pre>
+  </div>
+  <p><code>TRACK_BOUNDARY {timelineNs, trackId, title, gainDb}</code> is <b>metadata only</b>. A client must never reopen its device because of it, or gapless playback breaks. A room that joins mid-track gets <code>TRACK_INFO</code> instead, which has no position.</p>
+
+  <h3>Seek with FLUSH (no stop, no new start)</h3>
+  <svg id="fl-svg" viewBox="0 0 1000 170" style="width:100%"></svg>
+  <ol>
+    <li>The core picks the cut <b>C</b> = audible position + <b>100 ms</b> (<code>seekFlushLeadMs</code>, time for <code>FLUSH</code> to reach every room).</li>
+    <li>Each room plays up to C, discards everything buffered from C on, and plays silence. It keeps its device, session and start mapping.</li>
+    <li>The next audio packet has the <code>afterFlush</code> flag and starts at <b>N ≥ C</b>, which is the seek target's audio placed <b>150 ms</b> after the cut (<code>seekFillLeadMs</code>).</li>
+    <li>No new <code>START_AT</code> is needed. N plays at the device frame the existing mapping already gives it, so every room stays aligned.</li>
+  </ol>
+  <p>The flag exists because <code>FLUSH</code> (control) and the packet (audio) travel on different connections, so the packet can arrive first. If a flagged packet's <code>FLUSH</code> has not arrived within 1 s, the room treats it as a rejoin.</p>
+
+  <h3>The scheduled commands</h3>
+  <table>
+    <tr><th>Message</th><th>Fields</th><th>Buffered audio</th><th>Resume</th></tr>
+    <tr><td><code>START_AT</code></td><td>serverTimeNs, timelineNs</td><td>played from timelineNs</td><td>—</td></tr>
+    <tr><td><code>PAUSE_AT</code></td><td>serverTimeNs, timelineNs</td><td><b>kept</b></td><td>new <code>START_AT</code> at the same position</td></tr>
+    <tr><td><code>STOP_AT</code></td><td>serverTimeNs, timelineNs</td><td><b>discarded</b></td><td>new stream</td></tr>
+    <tr><td><code>FLUSH</code></td><td>serverTimeNs, timelineNs (cut)</td><td>discarded from the cut</td><td>automatic, on the same line</td></tr>
+    <tr><td><code>DISCARD_STREAM</code></td><td>serverTimeNs, timelineNs</td><td>discarded at once</td><td>for a room that was <b>not started</b> and has been moved to another stream</td></tr>
+    <tr><td><code>SET_VOLUME</code></td><td>value, muted, applyAtTimelineNs?</td><td>—</td><td>applied at that frame, or immediately</td></tr>
+  </table>
+  <p>A <code>PAUSE_AT</code> is placed <b>100 ms</b> ahead (<code>pauseDelayMs</code>), and a room that receives it late pauses immediately. <code>DISCARD_STREAM</code> exists because a full buffer in a room that has not started stops that room reading its audio socket, so it would never see the jump in the audio. The control connection still reaches it.</p>
+
+  <h3>Reconnect, late join, rejoin</h3>
+  <p>The room's stream outlives the socket. A reconnecting room repeats the handshake and clock sync. If the core resumes it exactly where it left off, nothing changes. Otherwise the next packet's <code>timelineStartNs</code> jumps and the room <b>discards its buffer and waits for a new <code>START_AT</code></b>. A room never plays old packets fast to catch up.</p>
+</section>
+
+<!-- ============================================================ 9 -->
+<section id="control">
+  <h2>9 · Room settings over MATP</h2>
+  <p class="lead">These settings belong to the room and are stored on the client. The core sends <code>SET_x</code>. The client validates it, saves it, and replies with the value now in effect (even when it did not change), or with <code>ERROR {code}</code> while keeping the old value.</p>
+  <table>
+    <tr><th>Setting</th><th>Core → client</th><th>Client → core</th><th>Notes</th></tr>
+    <tr><td>Sound card</td><td><code>SET_AUDIO_DEVICE</code> (25), <code>RESCAN_AUDIO</code> (26)</td><td><code>AUDIO_DEVICES</code> (24)</td><td>A card change re-sends <code>AUDIO_CAPABILITIES</code>, which renegotiates the stream.</td></tr>
+    <tr><td>Buffer size</td><td><code>SET_BUFFER</code> (30)</td><td><code>BUFFER_CONFIG</code> (31)</td><td>1000–11000 ms, default 2500. This is memory only; the core's pacing target (1500 ms) is separate.</td></tr>
+    <tr><td>Volume path</td><td><code>SET_VOLUME_CONTROL</code> (32)</td><td><code>VOLUME_CONFIG</code> (33)</td><td><code>auto | hardware | software | disabled</code>, plus <code>normalization</code></td></tr>
+    <tr><td>Room name</td><td><code>SET_ROOM_NAME</code> (34)</td><td><code>ROOM_NAME</code> (35)</td><td>A display label. <code>clientId</code> is the identity.</td></tr>
+    <tr><td>Drift actuator</td><td><code>SET_DRIFT_CORRECTION</code> (36)</td><td><code>AUDIO_CAPABILITIES</code></td><td><code>resampling | hardwareClock | auto</code></td></tr>
+    <tr><td>Buttons/encoders</td><td><code>SET_INPUT_BINDINGS</code> (29)</td><td><code>INPUT_CONTROLS</code> (27), <code>INPUT_ACTION</code> (28)</td><td>The client reports a gesture and the core performs the action. Power and Bluetooth actions are handled locally.</td></tr>
+  </table>
+  <h3>Audio Control × Volume Control</h3>
+  <div class="ctl">
+    <label>Audio Control <select id="vc-ac"><option>bitPerfect</option><option selected>auto</option></select></label>
+    <label>Volume Control <select id="vc-vc"><option>auto</option><option>hardware</option><option>software</option><option>disabled</option></select></label>
+    <label>device has hardware volume <input type="checkbox" id="vc-hw" checked></label>
+  </div>
+  <div class="callout" id="vc-out"></div>
+  <p>Volume is always applied <b>in the client's render path or on the device</b>, never in the core's stream, so the transported stream stays bitperfect. Under <code>bitPerfect</code> the client never scales a sample.</p>
+</section>
+
+<!-- ============================================================ 10 -->
+<section id="messages">
+  <h2>10 · All 38 control messages</h2>
+  <p class="lead">Click a row to see an example body. The numbers are fixed and never reused (<code>shared/matp/include/matp/Protocol.h</code>).</p>
+  <div class="ctl">
+    <input type="text" id="msg-q" placeholder="filter…" style="width:220px">
+    <label><input type="radio" name="msg-dir" value="" checked> all</label>
+    <label><input type="radio" name="msg-dir" value="C→S"> client → core</label>
+    <label><input type="radio" name="msg-dir" value="S→C"> core → client</label>
+  </div>
+  <table id="msg-tbl"></table>
+</section>
+
+<!-- ============================================================ 11 -->
+<section id="timings">
+  <h2>11 · Timings and limits cheat sheet</h2>
+  <p class="lead">The values the reference implementation actually uses. Core values are configurable in <code>server.json</code> (<code>server-core/include/config/ServerConfig.h</code>).</p>
+  <table id="tm-tbl"></table>
+  <div class="callout warn">Spec §46 suggests a 30 ms / 10 ms hard-resync threshold. The core uses <b>50 ms for 3 consecutive reports</b>, and only for rooms it is correcting (<code>ClientSyncController.h</code>).</div>
+  <h3>Ports</h3>
+  <table>
+    <tr><th>Port</th><th>Proto</th><th>Use</th></tr>
+    <tr><td>4711</td><td>TCP</td><td>MATP control (client connects to core)</td></tr>
+    <tr><td>4712</td><td>TCP</td><td>MATP audio (named in <code>PREPARE_STREAM.audioPort</code>; fallback control + 1)</td></tr>
+    <tr><td>4713</td><td>TCP</td><td>Core control API for the .NET server (line-based JSON, loopback by default). Not MATP.</td></tr>
+    <tr><td>4721</td><td>UDP</td><td>Client discovery beacons, every 2 s (also SNTP time for clients)</td></tr>
+    <tr><td>4722</td><td>UDP</td><td>Core beacon to the .NET server</td></tr>
+    <tr><td>9</td><td>UDP</td><td>Wake-on-LAN magic packet for a room in <code>sleep</code></td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 12 -->
+<section id="bandwidth">
+  <h2>12 · Bandwidth</h2>
+  <p class="lead">Raw PCM is lossless but not small, and a bitperfect stream runs at the source's rate.</p>
+  <div class="ctl">
+    <label>rate <select id="bw-rate"><option>44100</option><option selected>48000</option><option>88200</option><option>96000</option><option>192000</option></select></label>
+    <label>format <select id="bw-fmt"><option value="2">s16le (2 B)</option><option value="3">s24le3 (3 B)</option><option value="4" selected>s24le / s32le / f32le (4 B)</option></select></label>
+    <label>channels <input type="number" id="bw-ch" value="2" min="1" max="8" style="width:60px"></label>
+    <label>rooms <input type="range" id="bw-rooms" min="1" max="20" value="10"><span class="out" id="bw-rooms-v"></span></label>
+  </div>
+  <div class="grid3">
+    <div class="card"><h4>per room</h4><div class="big" id="bw-one"></div><p id="bw-one2"></p></div>
+    <div class="card"><h4>all rooms</h4><div class="big" id="bw-all"></div><p id="bw-all2"></p></div>
+    <div class="card"><h4>header overhead</h4><div class="big" id="bw-hdr"></div><p>72 B per 20 ms packet</p></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (n, d = 0) => Number(n).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const esc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function setupCanvas(c) {
+  // The canvas height attribute is overwritten below, so keep the layout height separately.
+  if (!c.dataset.h) c.dataset.h = c.getAttribute('height');
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = +c.dataset.h;
+  c.width = w * dpr; c.height = h * dpr; c.style.height = h + 'px';
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {g, w, h};
+}
+function arrowDefs(svg) {
+  const defs = svgEl('defs', {});
+  for (const [id, col] of [['ac2s', css('--c2s')], ['as2c', css('--s2c')], ['aaud', css('--audio')], ['amut', css('--muted')]]) {
+    const m = svgEl('marker', {id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse'});
+    m.appendChild(svgEl('path', {d: 'M0,0 L10,5 L0,10 z', fill: col}));
+    defs.appendChild(m);
+  }
+  svg.appendChild(defs);
+}
+
+/* ---------------------------------------------------------------- data: messages */
+const SID = '9f2c4e1a7b3d4c5e8f6a0b1c2d3e4f50';
+const MSGS = [
+ [1,'hello','C→S','§11','Opens the session; agrees on protocol version 2. clientId is the stable identity.',{type:'hello',protocolVersion:2,clientId:'livingroom',clientVersion:'0.1.0',platform:'linux-armv6'}],
+ [2,'helloAck','S→C','§63','Accepts the version. A mismatch is answered with ERROR and the connection is dropped.',{type:'helloAck',protocolVersion:2}],
+ [3,'audioCapabilities','C→S','§12, §61','Every format the selected device actually accepted, plus access mode, hardware volume and drift actuator. Mandatory before any audio. Re-sent on any device change.',{type:'audioCapabilities',deviceId:'hw:CARD=USB,DEV=0',deviceName:'USB DAC',preferredSampleRate:48000,accessMode:'exclusive',formats:[{sampleRate:44100,channels:2,sampleFormat:'s24le'},{sampleRate:96000,channels:2,sampleFormat:'s24le'}],hardwareVolume:{available:true,control:'PCM',steps:256,minDb:-102,maxDb:4,hasMute:true},driftFeedback:true,driftCorrection:'auto'}],
+ [4,'sessionConfig','S→C','§12, §59','Assigns the session id and the stream format chosen for this room (the source\'s own if possible). On an established session this is a renegotiation. Without a format, the stream ends.',{type:'sessionConfig',sessionId:SID,format:{sampleRate:44100,channels:2,sampleFormat:'s24le'},audioControl:'auto',driftCorrection:'resampling'}],
+ [5,'error','both','§63','Human-readable message plus optional machine-readable code (setBuffer, setRoomName, …).',{type:'error',message:'bufferMs 20000 is outside 1000..11000',code:'setBuffer'}],
+ [6,'clockSyncRequest','C→S','§8','C1: client send time.',{type:'clockSyncRequest',clientSendNs:821773000000}],
+ [7,'clockSyncReply','S→C','§8','Echoes C1, adds S2 (receive) and S3 (send).',{type:'clockSyncReply',clientSendNs:821773000000,serverReceiveNs:102000120000,serverSendNs:102000135000}],
+ [8,'prepareStream','S→C','§12','Open the device in the configured format. Names the audio port.',{type:'prepareStream',sessionId:SID,audioPort:4712}],
+ [9,'streamReady','C→S','§12','What the driver actually granted. ready:false when the device cannot play (removed, standby, local Bluetooth source…).',{type:'streamReady',sessionId:SID,ready:true,format:{sampleRate:44100,channels:2,sampleFormat:'s24le'},periodFrames:441,powerState:'on',driftCorrection:'resampling'}],
+ [10,'bufferStatus','C→S','§19','Every 250 ms. Positions in timeline ns, omitted until the first packet. Drives pacing and the start barrier.',{type:'bufferStatus',sessionId:SID,playheadTimelineNs:195000000000,bufferedUntilTimelineNs:197000000000,bufferedDurationNs:2000000000}],
+ [11,'streamAttach','C→S','§63','The only framed message on the audio connection. Binds it to the session. No reply.',{type:'streamAttach',sessionId:SID,clientId:'livingroom'}],
+ [12,'startAt','S→C','§20','Make timelineNs audible exactly at serverTimeNs (core clock).',{type:'startAt',sessionId:SID,serverTimeNs:102000000000,timelineNs:180000000000}],
+ [13,'playbackReport','C→S','§25','Every 500 ms. Hardware frame position + client timestamp + where that is on the timeline, plus the client\'s own drift estimate.',{type:'playbackReport',sessionId:SID,localMonotonicTimeNs:821773812345,deviceFramePosition:23849231,timelineNsAudible:195349312000,bufferedDurationNs:1470000000,underruns:0,clockQuality:'driver',measuredSampleRate:48001.44,measuredDriftPpm:30.0,driftConfidence:0.97}],
+ [14,'trackBoundary','S→C','§23','Metadata only. Never a reason to reopen the device.',{type:'trackBoundary',timelineNs:180000000000,trackId:'track-B',title:'Second Song',gainDb:-4.5}],
+ [15,'pauseAt','S→C','§37','Pause at a timeline position; buffer kept.',{type:'pauseAt',sessionId:SID,serverTimeNs:150000000000,timelineNs:240000000000}],
+ [16,'stopAt','S→C','§38','Stop at a timeline position; buffer discarded.',{type:'stopAt',sessionId:SID,serverTimeNs:150000000000,timelineNs:260000000000}],
+ [17,'setVolume','S→C','§39','Linear gain (1.0 = 0 dB on the device control), mute, optional timeline position to apply at.',{type:'setVolume',value:0.75,muted:false,applyAtTimelineNs:142000000000}],
+ [18,'trackInfo','S→C','§44','Current track for a room that joined mid-track. No position.',{type:'trackInfo',sessionId:SID,trackId:'track-B',title:'Second Song',gainDb:-4.5}],
+ [19,'ping','S→C','§63','Liveness, every 5 s. Core → client only.',{type:'ping',sequence:42}],
+ [20,'pong','C→S','§63','Echo of PING with the type changed.',{type:'pong',sequence:42}],
+ [21,'clockSyncResult','C→S','§8','All four raw timestamps, sent after every exchange (outliers included) so the core can build its own clock model.',{type:'clockSyncResult',clientSendNs:821773000000,serverReceiveNs:102000120000,serverSendNs:102000135000,clientReceiveNs:821773310000}],
+ [22,'flush','S→C','§54','Instant seek: drop buffered audio from the cut and keep the line. The next packet carries afterFlush.',{type:'flush',sessionId:SID,serverTimeNs:145000000000,timelineNs:240000000000}],
+ [23,'systemReport','C→S','§55','Every 2 s: CPU, memory, temperature, Wi-Fi… Every field optional, never sent as zero.',{type:'systemReport',sessionId:SID,system:{cpuPercent:1.8,memoryBytes:14680064,temperatureC:51.2,cpuArchitecture:'armv6l',wifiRssiDbm:-67,networkLink:'wifi'}}],
+ [24,'audioDevices','C→S','§56','The room\'s sound cards and which one is configured/selected.',{type:'audioDevices',sessionId:SID,configuredDeviceId:'',selectedDeviceId:'hw:CARD=PCH,DEV=0',devices:[{id:'hw:CARD=PCH,DEV=0',name:'HDA Intel PCH',isDefault:true}]}],
+ [25,'setAudioDevice','S→C','§56','Use another card (empty = system default). Persisted by the client.',{type:'setAudioDevice',sessionId:SID,deviceId:'hw:CARD=USB,DEV=0'}],
+ [26,'rescanAudio','S→C','§56','Scan for sound cards again.',{type:'rescanAudio',sessionId:SID}],
+ [27,'inputControls','C→S','§57','The room\'s buttons/encoders and every gesture\'s binding.',{type:'inputControls',sessionId:SID,inputs:[{id:'knob',kind:'encoder',bindings:{clockwise:{action:'volumeUp',step:0.02,scope:'room'},counterClockwise:{action:'volumeDown',step:0.02,scope:'room'}}}]}],
+ [28,'inputAction','C→S','§57','A gesture happened; the core performs it. Encoder detents coalesced (≤ every 50 ms).',{type:'inputAction',sessionId:SID,inputId:'knob',gesture:'clockwise',action:'volumeUp',step:0.02,scope:'room',count:3}],
+ [29,'setInputBindings','S→C','§57','Rebind gestures of one input. Persisted by the client.',{type:'setInputBindings',sessionId:SID,inputId:'play',bindings:{longPress:{action:'setVolume',value:0.3,scope:'zone'}}}],
+ [30,'setBuffer','S→C','§58','Set the room\'s own buffer size (memory). Validated, never clamped.',{type:'setBuffer',sessionId:SID,bufferMs:2500}],
+ [31,'bufferConfig','C→S','§58','The buffer size now in use.',{type:'bufferConfig',sessionId:SID,bufferMs:2500}],
+ [32,'setVolumeControl','S→C','§59','How the client plays SET_VOLUME, and loudness normalization.',{type:'setVolumeControl',sessionId:SID,volumeControl:'hardware',normalization:true}],
+ [33,'volumeConfig','C→S','§59','The setting, the resolved path, and why if they differ.',{type:'volumeConfig',sessionId:SID,volumeControl:'auto',effective:'hardware',normalization:true}],
+ [34,'setRoomName','S→C','§60','Rename the room (label only).',{type:'setRoomName',sessionId:SID,name:'Kitchen'}],
+ [35,'roomName','C→S','§60','The room\'s name.',{type:'roomName',sessionId:SID,name:'Kitchen'}],
+ [36,'setDriftCorrection','S→C','§61','Choose the drift actuator; the client answers with AUDIO_CAPABILITIES (renegotiation).',{type:'setDriftCorrection',sessionId:SID,driftCorrection:'hardwareClock'}],
+ [37,'driftFeedback','S→C','§61','With each accepted PLAYBACK_REPORT: the core\'s measurement, and the absolute DAC trim while the hardware clock is the actuator.',{type:'driftFeedback',sessionId:SID,sequence:812,measuredDriftPpm:0.4,driftConfidence:0.92,hardwareTargetPpm:38.6}],
+ [38,'discardStream','S→C','§62','A room that was not started was moved: drop everything and wait for the stream that begins at timelineNs.',{type:'discardStream',sessionId:SID,serverTimeNs:145000000000,timelineNs:260000000000}],
+];
+const MSG_BY = Object.fromEntries(MSGS.map(m => [m[1], m]));
+const upper = t => t.replace(/([A-Z])/g, '_$1').toUpperCase();
+
+/* ---------------------------------------------------------------- 1 architecture */
+(function arch() {
+  const s = $('#arch'); arrowDefs(s);
+  const box = (x, y, w, h, title, sub, col) => {
+    s.appendChild(svgEl('rect', {x, y, width: w, height: h, rx: 10, fill: css('--soft'), stroke: col || css('--line'), 'stroke-width': 1.5}));
+    s.appendChild(svgEl('text', {x: x + w / 2, y: y + 22, 'text-anchor': 'middle', 'font-weight': 600, 'font-size': 14, fill: css('--ink')}, title));
+    if (sub) sub.split('\n').forEach((l, i) => s.appendChild(svgEl('text', {x: x + w / 2, y: y + 40 + i * 15, 'text-anchor': 'middle', 'font-size': 12, fill: css('--muted')}, l)));
+  };
+  const line = (x1, y1, x2, y2, col, mk, dash, label, ly) => {
+    s.appendChild(svgEl('line', {x1, y1, x2, y2, stroke: css(col), 'stroke-width': 2, 'marker-end': `url(#${mk})`, 'stroke-dasharray': dash || ''}));
+    if (label) s.appendChild(svgEl('text', {x: (x1 + x2) / 2, y: ly ?? (y1 + y2) / 2 - 6, 'text-anchor': 'middle', 'font-size': 11.5, fill: css(col)}, label));
+  };
+  box(10, 110, 170, 80, '.NET server', 'library · queues · UI\nREST · MCP');
+  box(290, 70, 250, 160, 'server-core (C++)', 'decoder → zone timeline (ns)\nper-room output path:\nbitperfect | resampler\nsync controller per room', css('--accent'));
+  const rooms = [['Living room', '44.1 kHz bitperfect'], ['Kitchen', '48 kHz resampled'], ['Office', '48 kHz + drift corr.']];
+  rooms.forEach(([n, f], i) => {
+    const y = 12 + i * 98;
+    box(770, y, 210, 78, n + ' (client)', f + '\nring buffer → DAC');
+    line(540, 120 + i * 25, 768, y + 30, '--audio', 'aaud', '', i === 0 ? 'AUDIO :4712 (PCM)' : '', 68);
+    line(768, y + 52, 540, 135 + i * 25, '--c2s', 'ac2s', '4 3', i === 2 ? 'control :4711 (reports, sync)' : '', 252);
+  });
+  line(180, 140, 288, 140, '--s2c', 'as2c', '', 'control API :4713', 132);
+  line(288, 165, 180, 165, '--muted', 'amut', '4 3', 'status / events', 184);
+  s.appendChild(svgEl('text', {x: 655, y: 290, 'text-anchor': 'middle', 'font-size': 12, fill: css('--muted')}, 'Clients find the core with UDP beacons (4721) and connect to it.'));
+})();
+
+/* ---------------------------------------------------------------- 2 sequence */
+const SEQ = [
+ {t:'−', f:'C', to:'S', n:'clientBeacon (UDP 4721)', d:'Every 2 s the client broadcasts who it is (clientId, name, platform, its own control port, and which core it is pointed at). This is not a MATP message: it is how the core learns about rooms. A disabled client keeps beaconing with active:false and makes no connection.', j:{type:'clientBeacon',protocolVersion:2,clientId:'3f9c2a71e04b8d15',name:'Kitchen',clientVersion:'0.1.0',platform:'linux-armv7',controlPort:4720,server:'10.0.0.7:4711'}},
+ {t:'0 ms', f:'C', to:'S', n:'TCP connect → 4711', d:'The client connects the control connection to its configured core.'},
+ {t:'0.3 ms', f:'C', to:'S', n:'HELLO', m:'hello', d:'Protocol version and the stable clientId. A version other than 2 is answered with ERROR and the connection is closed. Versions 1 and 2 mean different things by every position on the wire.'},
+ {t:'0.6 ms', f:'S', to:'C', n:'HELLO_ACK', m:'helloAck'},
+ {t:'1 ms', f:'C', to:'S', n:'AUDIO_CAPABILITIES', m:'audioCapabilities', d:'Mandatory before any audio. Lists only the formats the device actually accepted. The more rates it lists, the more sources reach this room bitperfect.'},
+ {t:'1.3 ms', f:'S', to:'C', n:'SESSION_CONFIG', m:'sessionConfig', d:'The core picks this room\'s stream format. It is the source\'s own if the device can play it; otherwise the core converts for this room only. It also assigns the 128-bit sessionId.'},
+ {t:'1.5 ms', f:'C', to:'S', n:'AUDIO_DEVICES · INPUT_CONTROLS · BUFFER_CONFIG · VOLUME_CONFIG · ROOM_NAME', d:'Once the session exists, the client reports its settings. Each is best-effort: a message that fails to parse is logged and ignored and never ends the session.'},
+ {t:'2 ms', f:'C', to:'S', n:'CLOCK_SYNC_REQUEST ×20 (every 50 ms)', m:'clockSyncRequest', d:'The burst starts right after SESSION_CONFIG: 20 samples, 50 ms apart (at most 60 attempts). Requests unanswered after 2 s are abandoned.'},
+ {t:'+0.3 ms', f:'S', to:'C', n:'CLOCK_SYNC_REPLY', m:'clockSyncReply'},
+ {t:'+0.4 ms', f:'C', to:'S', n:'CLOCK_SYNC_RESULT', m:'clockSyncResult', d:'The client sends all four raw timestamps back, so the core can model the client clock itself and convert PLAYBACK_REPORTs into core time. Without it the core can correct drift but never offset.'},
+ {t:'≈1 s', f:'S', to:'C', n:'PREPARE_STREAM', m:'prepareStream', d:'Open your device in that format. It names the audio port (4712).'},
+ {t:'', f:'C', to:'C', n:'device opens (tens of ms … seconds)', d:'WASAPI/ALSA grant a format rather than obey: the driver may refuse or substitute. Nothing can play during this time.'},
+ {t:'≈1.05 s', f:'C', to:'S', n:'STREAM_READY {ready:true, granted format}', m:'streamReady', d:'The core compares the granted format with what it asked for and never sends a format the client has not confirmed. ready:true must not be sent before the device is really open.'},
+ {t:'', f:'C', to:'A', n:'TCP connect → 4712 · STREAM_ATTACH', m:'streamAttach', d:'The audio connection: one framed message binds it to the session. From then on it carries raw packets only.'},
+ {t:'', f:'A', to:'C', n:'AUDIO packets (20 ms each), burst until 1500 ms buffered', d:'72-byte header + PCM. On a LAN the 1.5 s target is reached in a few tens of ms. After that, pacing keeps the room at the target.'},
+ {t:'every 250 ms', f:'C', to:'S', n:'BUFFER_STATUS', m:'bufferStatus', d:'Buffered span as timeline positions and a duration. The core paces on this and uses it for the start barrier (≥ 1000 ms).'},
+ {t:'ready + 0', f:'S', to:'C', n:'START_AT {serverTimeNs = now + 1000 ms, timelineNs}', m:'startAt', d:'Once all rooms are ready (or 5 s have passed), the core schedules the start 1 s ahead so the message reaches everyone in time. Each client converts the instant to its own clock and to its own stream frame.'},
+ {t:'now + 1 s', f:'C', to:'C', n:'first sample audible, on the device frame axis', d:'The start lines up the buffered frame with the sound card\'s frame counter, so it does not depend on when a thread wakes up.'},
+ {t:'every 500 ms', f:'C', to:'S', n:'PLAYBACK_REPORT', m:'playbackReport', d:'Hardware frame position, client time, audible timeline position, and the client\'s own drift regression. The core\'s sync controller works from these.'},
+ {t:'per report', f:'S', to:'C', n:'DRIFT_FEEDBACK (opt-in)', m:'driftFeedback', d:'Only to clients that advertised driftFeedback. Carries the absolute DAC trim while the hardware clock is the actuator.'},
+ {t:'every 2 s', f:'C', to:'S', n:'SYSTEM_REPORT', m:'systemReport'},
+ {t:'every 5 s', f:'C', to:'S', n:'CLOCK_SYNC_REQUEST → REPLY → RESULT', m:'clockSyncRequest', d:'Ongoing clock sync keeps both clock models current.'},
+ {t:'every 5 s', f:'S', to:'C', n:'PING → PONG', m:'ping', d:'Liveness. After 20 s of silence a peer gives up on the connection. The room\'s stream, drift model and resampler state on the core outlive the socket.'},
+];
+(function seq() {
+  const svg = $('#seq'), det = $('#seq-detail');
+  const X = {C: 150, S: 470, A: 640}, ROW = 34, TOP = 50;
+  let idx = 0, timer = null;
+  svg.setAttribute('viewBox', `0 0 700 ${TOP + SEQ.length * ROW + 20}`);
+  function draw() {
+    svg.innerHTML = ''; arrowDefs(svg);
+    [['C', 'Client'], ['S', 'Core · control 4711'], ['A', 'Core · audio 4712']].forEach(([k, l]) => {
+      svg.appendChild(svgEl('text', {x: X[k], y: 22, 'text-anchor': 'middle', 'font-weight': 600, 'font-size': 13, fill: css('--ink')}, l));
+      svg.appendChild(svgEl('line', {x1: X[k], y1: 32, x2: X[k], y2: TOP + SEQ.length * ROW, stroke: css('--line'), 'stroke-width': 2}));
+    });
+    SEQ.forEach((s, i) => {
+      if (i > idx) return;
+      const y = TOP + i * ROW + 18, g = svgEl('g', {class: 'seqrow'});
+      g.appendChild(svgEl('rect', {class: 'hit', x: 0, y: y - 18, width: 700, height: ROW, fill: i === idx ? css('--accent-soft') : 'transparent'}));
+      g.appendChild(svgEl('text', {x: 6, y: y + 4, 'font-size': 11, fill: css('--muted'), 'font-family': 'monospace'}, s.t));
+      const audio = s.f === 'A' || s.to === 'A';
+      const col = audio ? '--audio' : (s.f === 'C' ? '--c2s' : '--s2c');
+      const mk = audio ? 'aaud' : (s.f === 'C' ? 'ac2s' : 'as2c');
+      if (s.f === s.to) {
+        g.appendChild(svgEl('rect', {x: X.C - 8, y: y - 6, width: 16, height: 14, rx: 3, fill: css('--amber')}));
+        g.appendChild(svgEl('text', {x: X.C + 16, y: y + 5, 'font-size': 12, fill: css('--ink'), 'font-style': 'italic'}, s.n));
+      } else {
+        g.appendChild(svgEl('line', {x1: X[s.f], y1: y + 2, x2: X[s.to], y2: y + 2, stroke: css(col), 'stroke-width': 2, 'marker-end': `url(#${mk})`}));
+        const lx = (X.C + Math.max(X[s.f], X[s.to])) / 2;
+        g.appendChild(svgEl('text', {x: lx, y: y - 4, 'text-anchor': 'middle', 'font-size': 11.5, fill: css(col), 'font-weight': 600}, s.n));
+      }
+      g.addEventListener('click', () => { stop(); idx = i; draw(); });
+      svg.appendChild(g);
+    });
+    const s = SEQ[idx], m = s.m && MSG_BY[s.m];
+    const dir = s.f === s.to ? '<span class="pill both">local</span>' : (s.f === 'C' ? '<span class="pill c2s">client → core</span>' : '<span class="pill s2c">core → client</span>');
+    det.innerHTML = `<div class="k" style="font-size:12px">step ${idx + 1} / ${SEQ.length} · ${esc(s.t || '')}</div>
+      <h4>${esc(s.n)}</h4>${dir} ${m ? `<span class="pill both">#${m[0]} · ${m[3]}</span>` : ''}
+      <p>${esc(s.d || (m ? m[4] : ''))}</p>
+      ${s.j || m ? `<pre>${esc(JSON.stringify(s.j || m[5], null, 2))}</pre>` : ''}`;
+    const rowY = TOP + idx * ROW, box = $('#seq-svg');
+    if (rowY < box.scrollTop || rowY > box.scrollTop + box.clientHeight - 60) box.scrollTop = rowY - 120;
+  }
+  function stop() { clearInterval(timer); timer = null; $('#seq-play').textContent = '▶ Play'; }
+  $('#seq-play').onclick = () => {
+    if (timer) return stop();
+    if (idx >= SEQ.length - 1) idx = 0;
+    $('#seq-play').textContent = '❚❚ Pause';
+    timer = setInterval(() => { if (idx >= SEQ.length - 1) return stop(); idx++; draw(); }, 1500);
+  };
+  $('#seq-next').onclick = () => { stop(); idx = Math.min(SEQ.length - 1, idx + 1); draw(); };
+  $('#seq-prev').onclick = () => { stop(); idx = Math.max(0, idx - 1); draw(); };
+  $('#seq-all').onclick = () => { stop(); idx = SEQ.length - 1; draw(); };
+  $('#seq-reset').onclick = () => { stop(); idx = 0; draw(); };
+  draw();
+})();
+
+/* ---------------------------------------------------------------- 3 clock */
+(function clock() {
+  const ids = ['off', 'up', 'down', 'proc'];
+  const svg = $('#ck-svg');
+  function upd() {
+    const v = Object.fromEntries(ids.map(k => [k, +$('#ck-' + k).value]));
+    ids.forEach(k => $('#ck-' + k + '-v').textContent = v[k].toFixed(k === 'proc' ? 2 : 1) + ' ms');
+    const C1 = 5000.000, S2 = C1 + v.off + v.up, S3 = S2 + v.proc, C4 = S3 - v.off + v.down;
+    const est = ((S2 - C1) + (S3 - C4)) / 2, rtt = (C4 - C1) - (S3 - S2), err = est - v.off;
+    svg.innerHTML = ''; arrowDefs(svg);
+    const span = v.up + v.proc + v.down, x0 = 140, W = 780, px = t => x0 + t / span * W;
+    const yC = 170, yS = 60;
+    svg.appendChild(svgEl('text', {x: 10, y: yS + 4, 'font-size': 13, 'font-weight': 600, fill: css('--s2c')}, 'Core clock'));
+    svg.appendChild(svgEl('text', {x: 10, y: yC + 4, 'font-size': 13, 'font-weight': 600, fill: css('--c2s')}, 'Client clock'));
+    [yS, yC].forEach(y => svg.appendChild(svgEl('line', {x1: x0 - 10, y1: y, x2: x0 + W + 20, y2: y, stroke: css('--line'), 'stroke-width': 2})));
+    const pts = [[px(0), yC, 'C1', C1], [px(v.up), yS, 'S2', S2], [px(v.up + v.proc), yS, 'S3', S3], [px(span), yC, 'C4', C4]];
+    svg.appendChild(svgEl('line', {x1: pts[0][0], y1: yC, x2: pts[1][0], y2: yS + 4, stroke: css('--c2s'), 'stroke-width': 2, 'marker-end': 'url(#ac2s)'}));
+    svg.appendChild(svgEl('line', {x1: pts[2][0], y1: yS, x2: pts[3][0], y2: yC - 4, stroke: css('--s2c'), 'stroke-width': 2, 'marker-end': 'url(#as2c)'}));
+    svg.appendChild(svgEl('text', {x: (pts[0][0] + pts[1][0]) / 2 - 8, y: (yC + yS) / 2, 'text-anchor': 'end', 'font-size': 12, fill: css('--c2s')}, `REQUEST ↑ ${v.up.toFixed(1)} ms`));
+    svg.appendChild(svgEl('text', {x: (pts[2][0] + pts[3][0]) / 2 + 8, y: (yC + yS) / 2, 'font-size': 12, fill: css('--s2c')}, `REPLY ↓ ${v.down.toFixed(1)} ms`));
+    pts.forEach(([x, y, l, val], i) => {
+      svg.appendChild(svgEl('circle', {cx: x, cy: y, r: 5, fill: css('--ink')}));
+      const above = y === yS;
+      const dx = i === 1 ? -4 : i === 2 ? 4 : 0, anc = i === 1 ? 'end' : i === 2 ? 'start' : 'middle';
+      svg.appendChild(svgEl('text', {x: x + dx, y: above ? y - 26 : y + 24, 'text-anchor': anc, 'font-size': 12.5, 'font-weight': 700, fill: css('--ink')}, l));
+      svg.appendChild(svgEl('text', {x: x + dx, y: above ? y - 11 : y + 39, 'text-anchor': anc, 'font-size': 11.5, fill: css('--muted'), 'font-family': 'monospace'}, val.toFixed(3) + ' ms'));
+    });
+    $('#ck-math').textContent =
+`offset = ((S2 − C1) + (S3 − C4)) / 2
+       = ((${(S2 - C1).toFixed(3)}) + (${(S3 - C4).toFixed(3)})) / 2
+       = ${est.toFixed(3)} ms        (true: ${v.off.toFixed(3)})
+
+RTT    = (C4 − C1) − (S3 − S2)
+       = ${(C4 - C1).toFixed(3)} − ${(S3 - S2).toFixed(3)} = ${rtt.toFixed(3)} ms
+
+error  = (up − down) / 2 = ${err.toFixed(3)} ms`;
+    $('#ck-note').innerHTML = Math.abs(err) < 0.05
+      ? '<b>Symmetric path → exact.</b> Core processing time drops out because S3 − S2 is subtracted from the round trip. Now make the uplink slower than the downlink.'
+      : `<b>Asymmetric path → ${Math.abs(err).toFixed(2)} ms error.</b> No four-timestamp protocol can detect this asymmetry, but the error is at most RTT/2 = ${(rtt / 2).toFixed(2)} ms. That bound is why samples with a <b>low round trip</b> are trusted most.`;
+  }
+  ids.forEach(k => $('#ck-' + k).addEventListener('input', upd));
+  upd();
+
+  function burst() {
+    const wifi = $('#ck-net').value === 'wifi';
+    const c = $('#ck-canvas'), {g, w, h} = setupCanvas(c);
+    const exp = m => -Math.log(1 - Math.random()) * m;
+    const base = wifi ? 1.5 : 0.15, q = wifi ? 4 : 0.25;
+    const S = [...Array(20)].map((_, i) => { const up = base + exp(q), dn = base + exp(q); return {i, rtt: up + dn, err: (up - dn) / 2}; });
+    const maxR = Math.max(...S.map(s => s.rtt)) * 1.1, maxE = Math.max(1e-3, ...S.map(s => Math.abs(s.err))) * 1.2;
+    const L = 52, R = 16, T = 14, B = 34, X = r => L + r / maxR * (w - L - R), Y = e => T + (1 - (e + maxE) / (2 * maxE)) * (h - T - B);
+    g.strokeStyle = css('--line'); g.fillStyle = css('--muted'); g.font = '11px system-ui';
+    g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(w - R, Y(0)); g.moveTo(L, T); g.lineTo(L, h - B); g.stroke();
+    g.fillText('RTT (ms) →', w - 80, h - 8); g.fillText('offset error (ms)', 4, 10);
+    for (let k = 0; k <= 4; k++) { const r = maxR * k / 4; g.fillText(r.toFixed(1), X(r) - 8, h - B + 14); }
+    g.fillText('+' + maxE.toFixed(2), 4, T + 8); g.fillText('−' + maxE.toFixed(2), 4, h - B);
+    g.setLineDash([4, 3]); g.strokeStyle = css('--muted'); g.beginPath();
+    g.moveTo(X(0), Y(0)); g.lineTo(X(maxR), Y(Math.min(maxE, maxR / 2))); g.moveTo(X(0), Y(0)); g.lineTo(X(maxR), Y(-Math.min(maxE, maxR / 2))); g.stroke(); g.setLineDash([]);
+    const best = S.reduce((a, b) => a.rtt < b.rtt ? a : b);
+    S.forEach(s => { g.fillStyle = s === best ? css('--c2s') : css('--accent'); g.beginPath(); g.arc(X(s.rtt), Y(s.err), s === best ? 7 : 4.5, 0, 7); g.fill(); });
+    const mean = S.reduce((a, s) => a + s.err, 0) / S.length;
+    $('#ck-burst-out').innerHTML = `20 samples over ≈1 s. Worst error ${fmt(Math.max(...S.map(s => Math.abs(s.err))), 3)} ms · plain mean ${fmt(mean, 3)} ms · <b style="color:var(--c2s)">lowest-RTT sample ${fmt(best.err, 3)} ms</b> (RTT ${fmt(best.rtt, 2)} ms). Dashed cone = ±RTT/2, the largest possible error.`;
+  }
+  $('#ck-burst').onclick = burst; $('#ck-net').onchange = burst;
+  burst();
+})();
+
+/* ---------------------------------------------------------------- 4 timeline */
+(function timeline() {
+  const s = $('#tl-axes');
+  const x0 = 150, W = 770, spanNs = 200000;
+  s.appendChild(svgEl('text', {x: 10, y: 30, 'font-size': 13, 'font-weight': 600, fill: css('--ink')}, 'Zone timeline'));
+  s.appendChild(svgEl('line', {x1: x0, y1: 26, x2: x0 + W, y2: 26, stroke: css('--accent'), 'stroke-width': 3}));
+  for (let ns = 0; ns <= spanNs; ns += 50000) {
+    const x = x0 + ns / spanNs * W;
+    s.appendChild(svgEl('line', {x1: x, y1: 20, x2: x, y2: 32, stroke: css('--accent')}));
+    s.appendChild(svgEl('text', {x, y: 48, 'text-anchor': 'middle', 'font-size': 11, fill: css('--muted')}, `${fmt(180000000000 + ns)} ns`));
+  }
+  [[44100, '44.1 kHz (bitperfect)'], [48000, '48 kHz (resampled)'], [96000, '96 kHz (bitperfect)']].forEach(([r, l], i) => {
+    const y = 80 + i * 36;
+    s.appendChild(svgEl('text', {x: 10, y: y + 4, 'font-size': 12, fill: css('--ink')}, l));
+    s.appendChild(svgEl('line', {x1: x0, y1: y, x2: x0 + W, y2: y, stroke: css('--line')}));
+    const n = spanNs * r / 1e9;
+    for (let f = 0; f <= n; f++) { const x = x0 + f * 1e9 / r / spanNs * W; s.appendChild(svgEl('line', {x1: x, y1: y - 7, x2: x, y2: y + 7, stroke: css('--audio'), 'stroke-width': 1.5})); }
+    s.appendChild(svgEl('text', {x: x0 + W + 4, y: y + 4, 'font-size': 10.5, fill: css('--muted')}, `${(n).toFixed(1)} fr`));
+  });
+  s.appendChild(svgEl('text', {x: x0, y: 186, 'font-size': 11.5, fill: css('--muted')}, '200 µs of music: one timeline, three frame grids. A frame number means nothing outside its own room; a timeline nanosecond means the same thing in every room.'));
+
+  // frames for one span
+  function frames(startNs, endNs, rate, ppm) {
+    const k = rate * (1 + ppm * 1e-6) / 1e9;
+    return Math.floor(endNs * k + 1e-9) - Math.floor(startNs * k + 1e-9);
+  }
+  function upd() {
+    const src = +$('#tl-src').value, ppm = +$('#tl-ppm').value;
+    $('#tl-ppm-v').textContent = (ppm > 0 ? '+' : '') + ppm + ' ppm';
+    const start = 12000000000, dur = 20000000;
+    const rows = [['A', 'bitperfect', src, 0, 'the source\'s own rate'], ['B', 'resampled to 48 kHz', 48000, 0, src === 48000 ? 'same rate: still converted only if the room needs it' : 'the device cannot play ' + src / 1000 + ' kHz'], ['C', '48 kHz + drift correction', 48000, ppm, 'its card runs ' + (ppm >= 0 ? 'fast' : 'slow') + ' by ' + Math.abs(ppm) + ' ppm']];
+    $('#tl-tbl').innerHTML = '<tr><th>Room</th><th>timelineStartNs</th><th>timelineDurationNs</th><th>sampleRate</th><th>outputFrameCount</th><th>why</th></tr>' +
+      rows.map(([r, l, rate, p, why]) => `<tr><td><b>${r}</b> ${l}</td><td class="mono">${fmt(start)}</td><td class="mono">${fmt(dur)}</td><td class="mono">${rate}</td><td class="mono"><b>${frames(start, start + dur, rate, p)}</b></td><td>${why}</td></tr>`).join('');
+    const nominal = 48000 * 0.02;
+    $('#tl-strip').innerHTML = [...Array(60)].map((_, i) => {
+      const f = frames(start + i * dur, start + (i + 1) * dur, 48000, ppm);
+      return `<div class="${f !== nominal ? 'odd' : ''}">${f}</div>`;
+    }).join('');
+  }
+  $('#tl-src').onchange = upd; $('#tl-ppm').oninput = upd; upd();
+
+  function rounding() {
+    const F = Math.max(1, Math.floor(+$('#rd-frames').value || 480)), r = +$('#rd-rate').value;
+    const B = BigInt, abs = n => B(n) * B(F) * 1000000000n / B(r);
+    const naiveStep = B(F) * 1000000000n / B(r);
+    let lines = ['packet  absolute start        duration    naive start', ''];
+    for (let n = 0; n < 8; n++) {
+      const a = abs(n), d = abs(n + 1) - a, nv = naiveStep * B(n);
+      lines.push(`${String(n).padStart(4)}  ${fmt(a).padStart(14)} ns  ${fmt(d).padStart(11)}  ${fmt(nv).padStart(14)}`);
+    }
+    $('#rd-out').textContent = lines.join('\n');
+    const exactNsPerPacket = F * 1e9 / r, lossPer = exactNsPerPacket - Number(naiveStep), pps = r / F;
+    const at = s => lossPer * pps * s;
+    $('#rd-acc').textContent =
+`exact packet length  ${exactNsPerPacket.toFixed(4)} ns
+naive per-packet     ${fmt(naiveStep)} ns  (loses ${lossPer.toFixed(4)} ns)
+packets per second   ${pps.toFixed(2)}
+
+naive error after
+  1 minute           ${fmt(at(60) / 1000, 2)} µs
+  1 hour             ${fmt(at(3600) / 1000, 1)} µs
+  1 day              ${fmt(at(86400) / 1e6, 2)} ms
+absolute mapping     0 ns, forever`;
+  }
+  $('#rd-frames').oninput = rounding; $('#rd-rate').onchange = rounding; rounding();
+})();
+
+/* ---------------------------------------------------------------- 5 packet */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = bytes => { let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_T[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const hex2 = b => b.toString(16).padStart(2, '0');
+(function packet() {
+  const BPS = {1: 2, 2: 3, 3: 4, 4: 4, 5: 4};
+  const pal = ['#e57373', '#ffb74d', '#fff176', '#aed581', '#4db6ac', '#4fc3f7', '#7986cb', '#ba68c8', '#f06292', '#a1887f', '#90a4ae', '#81c784', '#64b5f6', '#ffd54f', '#ff8a65'];
+  const F = [
+    {k: 'magic', o: 0, s: 4, v: '0x4D415450', ro: 1, d: "'MATP'"},
+    {k: 'protocolVersion', o: 4, s: 2, v: '2', d: 'always 2'},
+    {k: 'headerSize', o: 6, s: 2, v: '72', ro: 1, d: 'receiver skips extra bytes'},
+    {k: 'sessionIdHigh', o: 8, s: 8, v: '0x' + SID.slice(0, 16), d: 'session id, high 64 bits'},
+    {k: 'sessionIdLow', o: 16, s: 8, v: '0x' + SID.slice(16), d: 'session id, low 64 bits'},
+    {k: 'sequenceNumber', o: 24, s: 8, v: '600', d: 'per stream'},
+    {k: 'timelineStartNs', o: 32, s: 8, v: '12000000000', d: 'zone timeline'},
+    {k: 'timelineDurationNs', o: 40, s: 8, v: '20000000', d: 'zone timeline'},
+    {k: 'sampleRate', o: 48, s: 4, v: '44100', d: "this room's rate"},
+    {k: 'channels', o: 52, s: 2, v: '2', d: ''},
+    {k: 'sampleFormat', o: 54, s: 2, v: '3', d: '1 s16le · 2 s24le3 · 3 s24le · 4 s32le · 5 f32le'},
+    {k: 'outputFrameCount', o: 56, s: 4, v: '882', d: "this room's frames"},
+    {k: 'payloadBytes', o: 60, s: 4, v: '', ro: 1, d: 'frames × bytes/frame'},
+    {k: 'flags', o: 64, s: 4, v: '0', d: 'bit 0 = afterFlush'},
+    {k: 'headerCrc', o: 68, s: 4, v: '', ro: 1, d: 'CRC-32 of bytes 0–67'},
+  ];
+  F.forEach((f, i) => f.c = pal[i]);
+  $('#pk-fields').innerHTML = '<tr><th>offset</th><th>field</th><th>value</th><th></th></tr>' + F.map((f, i) =>
+    `<tr data-i="${i}"><td class="mono">${f.o}<span class="k">+${f.s}</span></td><td><span class="sw" style="background:${f.c}"></span><code>${f.k}</code></td>
+     <td><input type="text" id="pk-${f.k}" value="${f.v}" ${f.ro ? 'readonly' : ''} style="width:200px"></td><td style="font-size:12px;color:var(--muted)">${f.d}</td></tr>`).join('');
+  const big = s => { try { return BigInt(s.trim() || '0'); } catch { return null; } };
+  function build() {
+    const val = k => big($('#pk-' + k).value);
+    const fr = val('outputFrameCount'), ch = val('channels'), sf = Number(val('sampleFormat'));
+    const payload = (fr ?? 0n) * (ch ?? 0n) * BigInt(BPS[sf] || 0);
+    $('#pk-payloadBytes').value = payload.toString();
+    const buf = new Uint8Array(72), dv = new DataView(buf.buffer);
+    const problems = [];
+    for (const f of F) {
+      if (f.k === 'headerCrc') continue;
+      let v = val(f.k);
+      if (v === null || v < 0n || v >= (1n << BigInt(f.s * 8))) { problems.push(`${f.k}: not a ${f.s * 8}-bit unsigned value`); v = 0n; }
+      if (f.s === 8) dv.setBigUint64(f.o, v); else if (f.s === 4) dv.setUint32(f.o, Number(v)); else dv.setUint16(f.o, Number(v));
+    }
+    const crc = crc32(buf.subarray(0, 68)); dv.setUint32(68, crc);
+    $('#pk-headerCrc').value = '0x' + crc.toString(16).toUpperCase().padStart(8, '0');
+    const rate = Number(val('sampleRate') || 0n), dur = Number(val('timelineDurationNs') || 0n), frames = Number(fr || 0n);
+    if (Number(val('protocolVersion')) !== 2) problems.push('protocolVersion ≠ 2: refused (v1 is withdrawn)');
+    if (!BPS[sf]) problems.push('sampleFormat must be 1–5');
+    if (payload > 1048576n) problems.push('payloadBytes > 1 MiB');
+    if (dur > 1e9) problems.push('duration > 1 s');
+    if (rate && dur) { const exp = dur * rate / 1e9; if (frames > 2 * exp || frames * 2 < exp) problems.push(`frames ${frames} vs expected ≈${exp.toFixed(1)}: more than a factor of 2 apart`); }
+    if (Number(val('flags') || 0n) & ~1) problems.push('unknown flag bits: packet refused');
+    $('#pk-check').innerHTML = problems.length ? '<span style="color:var(--warn)">✗ ' + problems.map(esc).join('<br>✗ ') + '</span>'
+      : `<span style="color:var(--c2s)">✓ valid header</span> · ${fmt(frames)} frames = ${(frames / rate * 1000).toFixed(3)} ms of audio for this span of ${(dur / 1e6).toFixed(3)} ms timeline · next packet starts at ${fmt(Number(val('timelineStartNs')) + dur)} ns`;
+    $('#pk-hex').innerHTML = [...buf].map((b, i) => { const fi = F.findIndex(f => i >= f.o && i < f.o + f.s); return `<span data-i="${fi}" style="background:${F[fi].c};color:#111">${hex2(b)}</span>`; }).join('') +
+      `<span style="background:var(--soft)">… ${fmt(Number(payload))} bytes PCM (LE)</span>`;
+  }
+  const hl = i => { $$('#pk-hex span').forEach(e => e.classList.toggle('hl', e.dataset.i == i)); $$('#pk-fields tr').forEach(e => e.classList.toggle('hl', e.dataset.i == i)); };
+  $('#pk-fields').addEventListener('input', build);
+  $('#pk-fields').addEventListener('mouseover', e => { const tr = e.target.closest('tr[data-i]'); if (tr) hl(tr.dataset.i); });
+  $('#pk-hex').addEventListener('mouseover', e => { if (e.target.dataset.i) hl(e.target.dataset.i); });
+  build();
+
+  // framing
+  const sel = $('#fr-type');
+  sel.innerHTML = MSGS.map(m => `<option value="${m[0]}">${m[0]} · ${upper(m[1])}</option>`).join('');
+  sel.value = 12;
+  function frame() {
+    const m = MSGS[+sel.value - 1], json = JSON.stringify(m[5]), body = new TextEncoder().encode(json);
+    const head = new Uint8Array(6), dv = new DataView(head.buffer); dv.setUint32(0, body.length + 2); dv.setUint16(4, m[0]);
+    $('#fr-json').textContent = json;
+    const shown = body.slice(0, 48);
+    $('#fr-hex').innerHTML = [...head.slice(0, 4)].map(b => `<span style="background:#4fc3f7;color:#111">${hex2(b)}</span>`).join('') +
+      [...head.slice(4)].map(b => `<span style="background:#ffb74d;color:#111">${hex2(b)}</span>`).join('') +
+      [...shown].map(b => `<span style="background:var(--soft)">${hex2(b)}</span>`).join('') + (body.length > 48 ? '<span>…</span>' : '');
+    $('#fr-info').innerHTML = `<span class="sw" style="background:#4fc3f7"></span>length = ${body.length + 2} (type + payload) &nbsp; <span class="sw" style="background:#ffb74d"></span>type = ${m[0]} &nbsp; then ${body.length} bytes of compact UTF-8 JSON, no terminator`;
+  }
+  sel.onchange = frame; frame();
+})();
+
+/* ---------------------------------------------------------------- 6 start */
+const FORMATS = {'44100/s16le': [44100, 2], '44100/s24le3': [44100, 3], '48000/s16le': [48000, 2], '48000/s24le': [48000, 4], '96000/s24le': [96000, 4], '192000/s24le': [192000, 4]};
+(function start() {
+  const rooms = [
+    {n: 'Kitchen', link: 100, fmt: '48000/s24le', open: 40},
+    {n: 'Living room', link: 20, fmt: '44100/s24le3', open: 150},
+    {n: 'Bathroom', link: 6, fmt: '48000/s16le', open: 6500},
+  ];
+  const tbl = $('#st-rooms');
+  tbl.innerHTML = '<tr><th>Room</th><th>link (Mbit/s)</th><th>stream format</th><th>device open time (ms)</th><th>stream bitrate</th></tr>' + rooms.map((r, i) =>
+    `<tr><td><b>${r.n}</b></td><td><input type="number" data-i="${i}" data-k="link" value="${r.link}" min="0.5" step="0.5"></td>
+     <td><select data-i="${i}" data-k="fmt">${Object.keys(FORMATS).map(f => `<option ${f === r.fmt ? 'selected' : ''}>${f}</option>`).join('')}</select></td>
+     <td><input type="number" data-i="${i}" data-k="open" value="${r.open}" min="0" step="10"></td><td class="mono" id="st-br-${i}"></td></tr>`).join('');
+  tbl.addEventListener('input', e => { const {i, k} = e.target.dataset; if (i !== undefined) { rooms[i][k] = k === 'fmt' ? e.target.value : +e.target.value; run(); } });
+
+  const TARGET = 1500, MIN = 1000, TIMEOUT = 5000, DELAY = 1000, STATUS = 250, END = 12000, DT = 5;
+  function run() {
+    const log = [], L = (t, s) => log.push([t, s]);
+    const st = rooms.map((r, i) => {
+      const [rate, bps] = FORMATS[r.fmt], br = rate * bps * 2 * 8 / 1e6;
+      $('#st-br-' + i).textContent = br.toFixed(2) + ' Mbit/s';
+      return {r, fill: r.link * 0.85 / br, buf: 0, ready: false, reported: 0, start: null, segs: [], level: [], underrun: false};
+    });
+    L(0, 'Play pressed → core sends PREPARE_STREAM to every room');
+    let decided = null, startAt = null;
+    for (let t = 0; t <= END; t += DT) {
+      for (const s of st) {
+        if (!s.ready && t >= s.r.open + 1) { s.ready = true; L(t, `${s.r.n}: STREAM_READY (device opened after ${s.r.open} ms); audio starts flowing`); }
+        const playing = s.start !== null && t >= s.start;
+        if (s.ready) { const room = TARGET - s.buf; s.buf += Math.min(room > 0 ? room : 0, s.fill * DT); }
+        if (playing) { s.buf -= DT; if (s.buf < 0) { s.buf = 0; if (!s.underrun) L(t, `${s.r.n}: UNDERRUN – the link cannot carry this format in real time`); s.underrun = true; } else s.underrun = false; }
+        if (t % STATUS === 0 && s.ready) s.reported = s.buf;
+        const state = !s.ready ? 'open' : playing ? (s.underrun ? 'under' : 'play') : s.reported >= MIN ? 'wait' : 'buf';
+        const last = s.segs[s.segs.length - 1];
+        if (!last || last.st !== state) s.segs.push({st: state, a: t, b: t}); else last.b = t;
+        s.level.push([t, s.buf]);
+      }
+      const ok = s => s.ready && s.reported >= MIN;
+      if (decided === null && (st.every(ok) || t >= TIMEOUT)) {
+        decided = t; startAt = t + DELAY;
+        const inn = st.filter(ok), out = st.filter(s => !ok(s));
+        L(t, (t >= TIMEOUT && out.length ? `5 s ready timeout: ` : 'Every room is ready and holds ≥ 1000 ms: ') + `START_AT serverTime = now + ${DELAY} ms, timelineNs = 0` + (out.length ? ` (without ${out.map(s => s.r.n).join(', ')})` : ''));
+        inn.forEach(s => s.start = startAt);
+      }
+      if (decided !== null) for (const s of st) if (s.start === null && ok(s)) {
+        s.start = t + DELAY;
+        L(t, `${s.r.n}: ready late → its own START_AT at now + ${DELAY} ms, timelineNs = ${fmt((s.start - startAt) * 1e6)} (joins the playing rooms in sync)`);
+      }
+      if (startAt === t) L(t, 'First sample audible in every started room, at the same instant');
+    }
+    log.sort((a, b) => a[0] - b[0]);
+    stopAnim();
+    result = {st, decided, startAt, log};
+    render(END);
+  }
+  // The run is computed in full first; the replay only reveals it up to `upTo` ms.
+  let result = null, shown = END, anim = null;
+  const STATE_TEXT = {open: 'opening device', buf: 'buffering', wait: 'ready, waiting', play: 'playing', under: 'UNDERRUN'};
+  function render(upTo) {
+    shown = upTo;
+    const {st, decided, startAt, log} = result;
+    draw(st, decided, startAt, upTo);
+    const lines = log.filter(([t]) => t <= upTo);
+    $('#st-log').innerHTML = lines.map(([t, s]) => `<div><span class="k">${String(t).padStart(6)} ms</span>  ${esc(s)}</div>`).join('');
+    if (anim) $('#st-log').scrollTop = $('#st-log').scrollHeight;
+  }
+  function draw(st, decided, startAt, upTo) {
+    const c = $('#st-canvas'), {g, w, h} = setupCanvas(c);
+    const L = 110, R = 14, T = 16, B = 30, lane = (h - T - B) / st.length, X = t => L + t / END * (w - L - R);
+    const col = {open: '#8a94a3', buf: css('--amber'), wait: css('--accent'), play: css('--c2s'), under: css('--warn')};
+    g.font = '12px system-ui';
+    st.forEach((s, i) => {
+      const y = T + i * lane;
+      g.fillStyle = css('--ink'); g.fillText(s.r.n, 8, y + lane / 2 + 4);
+      s.segs.forEach(sg => {
+        if (sg.a > upTo) return;
+        g.fillStyle = col[sg.st]; g.globalAlpha = .35; g.fillRect(X(sg.a), y + 6, X(Math.min(sg.b + DT, upTo)) - X(sg.a), lane - 12); g.globalAlpha = 1;
+      });
+      g.strokeStyle = css('--ink'); g.lineWidth = 1.5; g.beginPath();
+      s.level.forEach(([t, b], k) => { if (t > upTo) return; const yy = y + lane - 6 - Math.min(b, 2000) / 2000 * (lane - 12); k ? g.lineTo(X(t), yy) : g.moveTo(X(t), yy); }); g.stroke();
+      g.setLineDash([3, 3]); g.strokeStyle = css('--muted'); g.lineWidth = 1;
+      const ym = y + lane - 6 - MIN / 2000 * (lane - 12); g.beginPath(); g.moveTo(L, ym); g.lineTo(w - R, ym); g.stroke(); g.setLineDash([]);
+      if (upTo < END) {
+        const now = s.level[Math.max(0, Math.min(s.level.length - 1, Math.floor(upTo / DT)))][1];
+        const seg = s.segs.find(sg => upTo >= sg.a && upTo <= sg.b + DT) || s.segs[s.segs.length - 1];
+        g.fillStyle = col[seg.st]; g.font = '600 12px system-ui';
+        g.fillText(STATE_TEXT[seg.st], 8, y + lane / 2 + 20);
+        g.fillStyle = css('--muted'); g.font = '12px system-ui';
+        g.fillText(`buffer ${Math.round(now)} ms`, 8, y + lane / 2 + 35);
+      }
+    });
+    g.fillStyle = css('--muted');
+    for (let t = 0; t <= END; t += 1000) { g.fillText(t / 1000 + ' s', X(t) - 6, h - 10); }
+    const mark = (t, lbl, c2, row) => { if (t === null || t > upTo) return; g.strokeStyle = c2; g.lineWidth = 2; g.beginPath(); g.moveTo(X(t), T - 4); g.lineTo(X(t), h - B); g.stroke(); g.fillStyle = c2; g.fillText(lbl, X(t) + 4, T + 6 + row * 14); };
+    if (decided !== TIMEOUT) mark(TIMEOUT, '5 s timeout', css('--muted'), 0);
+    mark(decided, decided === TIMEOUT ? 'decision (5 s timeout)' : 'decision', css('--s2c'), 1); mark(startAt, 'START_AT audible', css('--c2s'), 0);
+    if (upTo < END) {
+      g.strokeStyle = css('--ink'); g.lineWidth = 1; g.setLineDash([2, 2]);
+      g.beginPath(); g.moveTo(X(upTo), T - 4); g.lineTo(X(upTo), h - B); g.stroke(); g.setLineDash([]);
+      g.fillStyle = css('--ink'); g.font = '600 12px system-ui';
+      g.fillText(`t = ${(upTo / 1000).toFixed(2)} s`, Math.min(X(upTo) + 4, w - R - 70), h - B - 4);
+    }
+  }
+  function stopAnim() {
+    if (anim) cancelAnimationFrame(anim);
+    anim = null; $('#st-run').textContent = '▶ Replay';
+  }
+  $('#st-run').onclick = () => {
+    if (anim) { stopAnim(); render(END); return; }
+    $('#st-run').textContent = '■ Stop';
+    // rAF timestamps are frame start times and can precede this click handler,
+    // so take the first frame as time zero and never let a step go backwards.
+    let last = null, t = 0;
+    const tick = now => {
+      if (last !== null) t += Math.max(0, now - last) * +$('#st-speed').value;
+      last = now;
+      if (t >= END) { stopAnim(); render(END); return; }
+      render(t);
+      anim = requestAnimationFrame(tick);
+    };
+    anim = requestAnimationFrame(tick);
+  };
+  run();
+  addEventListener('resize', () => render(shown));
+})();
+
+/* ---------------------------------------------------------------- 7 drift */
+(function drift() {
+  const rooms = [
+    {n: 'Kitchen', mode: 'resample', ppm: 30, col: '#e5734a'},
+    {n: 'Living room', mode: 'hw', ppm: -20, col: '#3b82f6'},
+    {n: 'Study', mode: 'bitperfect', ppm: 12, col: '#16a34a'},
+  ];
+  const MODES = {resample: 'resampled + corrected', hw: 'hardware clock trim (bitperfect)', bitperfect: 'bitperfect, uncorrected'};
+  const tbl = $('#dr-rooms');
+  tbl.innerHTML = '<tr><th>Room</th><th>card drift</th><th>correction</th><th></th><th>now</th></tr>' + rooms.map((r, i) =>
+    `<tr><td><span class="sw" style="background:${r.col}"></span><b>${r.n}</b></td>
+     <td><input type="range" min="-100" max="100" value="${r.ppm}" data-i="${i}" data-k="ppm"> <span class="out" id="dr-p-${i}"></span></td>
+     <td><select data-i="${i}" data-k="mode">${Object.entries(MODES).map(([k, l]) => `<option value="${k}" ${k === r.mode ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+     <td><button class="ghost" data-step="${i}">+80 ms step</button></td><td class="mono" id="dr-now-${i}"></td></tr>`).join('');
+  const P = {Kp: 10, Ki: 0.5, Ilim: 50, lim: 100, conv: 500, convMs: 5, hwKp: 50, hwKi: 1, slew: 20, dev: 500, resync: 50, resyncN: 3, dt: 0.5, T: 900};
+  let S, timer = null;
+  function reset() {
+    S = {t: 0, rooms: rooms.map(r => ({off: 0, I: 0, c: 0, est: 0, conv: false, beyond: 0, hist: [], events: []}))};
+    draw();
+  }
+  tbl.addEventListener('input', e => {
+    const {i, k} = e.target.dataset; if (i === undefined) return;
+    rooms[i][k] = k === 'ppm' ? +e.target.value : e.target.value;
+    $('#dr-p-' + i).textContent = (rooms[i].ppm > 0 ? '+' : '') + rooms[i].ppm + ' ppm';
+    if (k === 'mode') { const s = S.rooms[i]; s.I = 0; s.c = 0; s.conv = false; }
+  });
+  tbl.addEventListener('click', e => { const i = e.target.dataset.step; if (i !== undefined) { S.rooms[i].off += 80; S.rooms[i].events.push([S.t, 'step']); } });
+  rooms.forEach((r, i) => $('#dr-p-' + i).textContent = (r.ppm > 0 ? '+' : '') + r.ppm + ' ppm');
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+  function step() {
+    S.t += P.dt;
+    rooms.forEach((r, i) => {
+      const s = S.rooms[i];
+      s.off += (r.ppm - s.c) * 1e-3 * P.dt;              // 1 ppm = 1 µs per second
+      const e = s.off + gauss() * 0.05;                   // measured offset, ms
+      if (Math.abs(e) < P.convMs) s.conv = true;
+      const lim = s.conv ? P.lim : P.conv;
+      if (r.mode === 'resample') {
+        s.est += 0.08 * (r.ppm + gauss() * 1.5 - s.est); // drift regression settling over the window
+        s.I = Math.max(-P.Ilim / P.Ki, Math.min(P.Ilim / P.Ki, s.I + e * P.dt));
+        s.c = Math.max(-lim, Math.min(lim, s.est + P.Kp * e + P.Ki * s.I));
+      } else if (r.mode === 'hw') {
+        s.I += e * P.dt;
+        const target = Math.max(-Math.min(lim, P.dev), Math.min(Math.min(lim, P.dev), P.hwKp * e + P.hwKi * s.I));
+        s.c += Math.max(-P.slew * P.dt, Math.min(P.slew * P.dt, target - s.c));
+      } else s.c = 0;
+      if (r.mode !== 'bitperfect') {
+        s.beyond = Math.abs(e) > P.resync ? s.beyond + 1 : 0;
+        if (s.beyond >= P.resyncN) { s.off = gauss() * 0.3; s.I = 0; s.beyond = 0; s.events.push([S.t, 'resync']); }
+      }
+      s.hist.push([S.t, s.off, s.c]);
+    });
+  }
+  function chart(id, idx, unit, minRange) {
+    const c = $(id), {g, w, h} = setupCanvas(c);
+    const L = 54, R = 12, T = 12, B = 24, X = t => L + t / P.T * (w - L - R);
+    let m = minRange; S.rooms.forEach(s => s.hist.forEach(p => m = Math.max(m, Math.abs(p[idx]))));
+    m = Math.ceil(m * 1.1);
+    const Y = v => T + (1 - (v + m) / (2 * m)) * (h - T - B);
+    g.font = '11px system-ui'; g.fillStyle = css('--muted'); g.strokeStyle = css('--line');
+    for (const v of [-m, -m / 2, 0, m / 2, m]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(w - R, Y(v)); g.stroke(); g.fillText((v > 0 ? '+' : '') + fmt(v, Math.abs(m) < 10 ? 1 : 0) + ' ' + unit, 2, Y(v) + 4); }
+    for (let t = 0; t <= P.T; t += 60) g.fillText(t / 60 + ' min', X(t) - 10, h - 6);
+    if (idx === 1) { g.fillStyle = css('--warn'); g.globalAlpha = .08; g.fillRect(L, Y(Math.min(m, 50)), w - L - R, Y(-Math.min(m, 50)) - Y(Math.min(m, 50))); g.globalAlpha = 1; }
+    S.rooms.forEach((s, i) => {
+      g.strokeStyle = rooms[i].col; g.lineWidth = 2; g.beginPath();
+      s.hist.forEach((p, k) => k ? g.lineTo(X(p[0]), Y(p[idx])) : g.moveTo(X(p[0]), Y(p[idx]))); g.stroke();
+      if (idx === 1) s.events.forEach(([t, ty]) => { g.fillStyle = rooms[i].col; g.fillText(ty === 'resync' ? '⟲ resync' : '⚡ step', X(t) + 3, T + 10 + (i * 2 + (ty === 'resync' ? 1 : 0)) * 12); g.fillRect(X(t), T, 1.5, h - T - B); });
+    });
+    g.fillStyle = css('--ink'); g.font = '600 12px system-ui'; g.fillText(idx === 1 ? 'playback offset vs. the zone (+ = ahead)' : 'correction applied (ratio or trim)', L + 6, T + 12 + (idx === 1 ? 36 : 0));
+  }
+  function draw() {
+    chart('#dr-off', 1, 'ms', 2); chart('#dr-ppm', 2, 'ppm', 20);
+    $('#dr-time').textContent = `t = ${Math.floor(S.t / 60)}:${String(Math.floor(S.t % 60)).padStart(2, '0')} min`;
+    S.rooms.forEach((s, i) => $('#dr-now-' + i).textContent = `${s.off >= 0 ? '+' : ''}${s.off.toFixed(2)} ms · ${s.c >= 0 ? '+' : ''}${s.c.toFixed(1)} ppm`);
+  }
+  $('#dr-run').onclick = () => {
+    if (timer) { clearInterval(timer); timer = null; $('#dr-run').textContent = '▶ Run'; return; }
+    if (S.t >= P.T) reset();
+    $('#dr-run').textContent = '❚❚ Pause';
+    timer = setInterval(() => {
+      const n = +$('#dr-speed').value / 20 / P.dt * 1; // sim seconds per 50 ms tick
+      for (let k = 0; k < Math.max(1, n); k++) if (S.t < P.T) step();
+      draw();
+      if (S.t >= P.T) $('#dr-run').click();
+    }, 50);
+  };
+  $('#dr-reset').onclick = reset;
+  addEventListener('resize', () => draw());
+  reset();
+})();
+
+/* ---------------------------------------------------------------- 8 tracks */
+(function tracks() {
+  const st = {fmt: 'same', room: 'bp'};
+  const OPTS = [
+    ['fmt', 'same', 'Next track: same format (e.g. a whole album at 44.1 kHz)'], ['fmt', 'diff', 'Next track: different rate (44.1 → 96 kHz)'],
+    ['room', 'bp', 'Room is bitperfect (stream at the source\'s rate)'], ['room', 'rs', 'Room has a fixed-rate resampled stream (e.g. 48 kHz)'],
+  ];
+  const box = $('#tb-opts');
+  box.innerHTML = OPTS.map(([k, v, l]) => `<div class="opt" data-k="${k}" data-v="${v}">${l}</div>`).join('');
+  box.onclick = e => { const o = e.target.closest('.opt'); if (!o) return; st[o.dataset.k] = o.dataset.v; upd(); };
+  function upd() {
+    $$('.opt', box).forEach(o => o.classList.toggle('on', st[o.dataset.k] === o.dataset.v));
+    let title, body, seq;
+    if (st.fmt === 'same' || st.room === 'rs') {
+      title = '✓ Gapless, nothing happens';
+      body = st.fmt === 'same' ? 'The stream continues without a break: the timeline is not reset and the device stays open. Only TRACK_BOUNDARY arrives, as metadata. No barrier and no waiting.' :
+        'The core resamples the new track into the same 48 kHz stream, so the device never changes format. The trade-off is that the room is not bitperfect.';
+      seq = 'TRACK_BOUNDARY {timelineNs: X, trackId, title, gainDb}\n…audio packets continue, contiguous…\n\n(no PAUSE_AT, no PREPARE_STREAM, device untouched)';
+    } else {
+      title = '⏸ Format transition: a short, sample-exact gap';
+      body = 'Bitperfect, a rate change and gapless playback cannot all hold at once, because one open device stream has one rate. The room pauses exactly at X, reopens its device in the new format and restarts at X: nothing is lost or repeated. The wait is bounded by the 5 s ready timeout. Rooms that did not need a new format keep playing, and if any did, this room comes back in sync with them and misses the first few hundred ms of the new track.';
+      seq = 'PAUSE_AT        {serverTimeNs, timelineNs: X}   plays to X, device stays open\nSESSION_CONFIG  {format: 96000/2/s24le}\nPREPARE_STREAM\n                 …client reopens the device…\nSTREAM_READY    {ready: true, granted format}\naudio packets   from timelineNs = X, new format\nBUFFER_STATUS\nSTART_AT        {serverTimeNs, timelineNs: X}   resumes exactly at X';
+    }
+    $('#tb-result').innerHTML = `<h4>${title}</h4><p>${body}</p>`;
+    $('#tb-seq').textContent = seq;
+  }
+  upd();
+
+  const s = $('#fl-svg'); arrowDefs(s);
+  const x0 = 40, W = 920, X = ms => x0 + (ms + 200) / 700 * W;
+  s.appendChild(svgEl('line', {x1: x0, y1: 80, x2: x0 + W, y2: 80, stroke: css('--line'), 'stroke-width': 3}));
+  s.appendChild(svgEl('rect', {x: X(-200), y: 66, width: X(100) - X(-200), height: 28, fill: css('--c2s'), opacity: .35}));
+  s.appendChild(svgEl('rect', {x: X(100), y: 66, width: X(250) - X(100), height: 28, fill: css('--muted'), opacity: .25}));
+  s.appendChild(svgEl('rect', {x: X(250), y: 66, width: X(500) - X(250), height: 28, fill: css('--accent'), opacity: .35}));
+  s.appendChild(svgEl('text', {x: X(-50), y: 85, 'text-anchor': 'middle', 'font-size': 12, fill: css('--ink')}, 'old position keeps playing'));
+  s.appendChild(svgEl('text', {x: X(175), y: 85, 'text-anchor': 'middle', 'font-size': 12, fill: css('--ink')}, 'silence'));
+  s.appendChild(svgEl('text', {x: X(375), y: 85, 'text-anchor': 'middle', 'font-size': 12, fill: css('--ink')}, 'seek target, same line'));
+  [[0, 'seek pressed (audible now)', css('--muted')], [100, 'C = cut (+100 ms)', css('--warn')], [250, 'N = C + 150 ms (afterFlush)', css('--accent')]].forEach(([ms, l, c]) => {
+    s.appendChild(svgEl('line', {x1: X(ms), y1: 40, x2: X(ms), y2: 110, stroke: c, 'stroke-width': 2}));
+    s.appendChild(svgEl('text', {x: X(ms), y: 32, 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 600, fill: c}, l));
+  });
+  s.appendChild(svgEl('text', {x: X(0), y: 140, 'font-size': 12, fill: css('--s2c')}, 'FLUSH {serverTimeNs, timelineNs: C} on the control connection'));
+  s.appendChild(svgEl('text', {x: X(0), y: 158, 'font-size': 12, fill: css('--audio')}, 'packets from N carry flags bit 0 (afterFlush) on the audio connection; no new START_AT'));
+})();
+
+/* ---------------------------------------------------------------- 9 volume */
+(function vol() {
+  function upd() {
+    const ac = $('#vc-ac').value, vc = $('#vc-vc').value, hw = $('#vc-hw').checked;
+    let eff, why = '', refused = false;
+    if (ac === 'bitPerfect' && vc === 'software') { refused = true; }
+    else if (vc === 'auto') { eff = hw ? 'hardware' : (ac === 'bitPerfect' ? 'disabled' : 'software'); if (!hw) why = ac === 'bitPerfect' ? 'no hardware control, and bitPerfect allows no software volume' : 'no hardware control'; }
+    else if (vc === 'hardware') { eff = hw ? 'hardware' : 'disabled'; if (!hw) why = 'the device has no hardware control (and that never falls back to software)'; }
+    else eff = vc;
+    const desc = {hardware: 'The device\'s own mixer/DAC control is set and the samples go out <b>unscaled</b>.', software: 'The client scales the samples. The room is <b>not bitperfect</b> while the gain is below 1.0 or muted.', disabled: 'The gain is not applied. Mute still works, on the device\'s mute switch or as silence.'};
+    $('#vc-out').innerHTML = refused
+      ? '<b>Refused</b>: <code>software</code> under <code>bitPerfect</code> is answered with <code>ERROR {code: "setVolumeControl"}</code> and the old setting is kept.'
+      : `<code>VOLUME_CONFIG {volumeControl: "${vc}", effective: "${eff}"${why ? `, reason: "${why}"` : ''}}</code><br>${desc[eff]}`;
+  }
+  ['#vc-ac', '#vc-vc', '#vc-hw'].forEach(s => $(s).onchange = upd); upd();
+})();
+
+/* ---------------------------------------------------------------- 10 messages */
+(function messages() {
+  const tbl = $('#msg-tbl'); let open = null;
+  function render() {
+    const q = $('#msg-q').value.toLowerCase(), dir = $('input[name=msg-dir]:checked').value;
+    const pc = d => d === 'C→S' ? 'c2s' : d === 'S→C' ? 's2c' : 'both';
+    tbl.innerHTML = '<tr><th>#</th><th>message</th><th>direction</th><th>spec</th><th>purpose</th></tr>' + MSGS.filter(m =>
+      (!dir || m[2] === dir || m[2] === 'both') && (!q || (m[1] + upper(m[1]) + m[4]).toLowerCase().includes(q))).map(m =>
+      `<tr class="msg-row" data-n="${m[0]}"><td class="mono">${m[0]}</td><td><code>${upper(m[1])}</code><br><span class="k mono" style="font-size:12px">"${m[1]}"</span></td>
+       <td><span class="pill ${pc(m[2])}">${m[2].replace('S', 'core').replace('C', 'client')}</span></td><td class="k">${m[3]}</td><td>${esc(m[4])}</td></tr>` +
+      (open === m[0] ? `<tr class="msg-json"><td></td><td colspan="4"><pre>${esc(JSON.stringify(m[5], null, 2))}</pre></td></tr>` : '')).join('') +
+      `<tr><td class="mono">—</td><td><code>AUDIO_PCM</code></td><td><span class="pill aud">core→client</span></td><td class="k">§14</td><td>Not a numbered message: unframed 72-byte header + PCM on the audio connection (see section 5 above).</td></tr>`;
+  }
+  tbl.onclick = e => { const r = e.target.closest('.msg-row'); if (!r) return; open = open === +r.dataset.n ? null : +r.dataset.n; render(); };
+  $('#msg-q').oninput = render; $$('input[name=msg-dir]').forEach(e => e.onchange = render);
+  render();
+})();
+
+/* ---------------------------------------------------------------- 11 timings */
+(function timings() {
+  const T = [
+    ['Audio', 'Packet duration', '20 ms', 'core packetDurationMs · 882 fr @44.1k, 960 @48k, 1920 @96k'],
+    ['Audio', 'Pacing target (prebuffer)', '1500 ms', 'core targetBufferMs'],
+    ['Audio', 'Minimum buffer to start', '1000 ms', 'core minimumStartBufferMs'],
+    ['Audio', 'Client ready timeout (start barrier)', '5000 ms', 'core clientReadyTimeoutMs'],
+    ['Audio', 'START_AT lead (also late-join lead)', '1000 ms', 'core startDelayMs'],
+    ['Audio', 'PAUSE_AT lead', '100 ms', 'core pauseDelayMs'],
+    ['Audio', 'Seek: cut lead / fill lead', '100 ms / 150 ms', 'core seekFlushLeadMs / seekFillLeadMs'],
+    ['Audio', 'Line pacing after missing BUFFER_STATUS', '> 1 s', 'spec §19, playing rooms only'],
+    ['Audio', 'Client buffer size', '2500 ms (1000–11000)', 'client bufferMs, SET_BUFFER'],
+    ['Clock', 'Clock-sync burst', '20 samples × 50 ms (≤ 60 attempts)', 'client Session.cpp'],
+    ['Clock', 'Ongoing clock sync', 'every 5 s', 'client Session.cpp'],
+    ['Clock', 'Clock request abandoned after', '2 s', 'client Session.cpp'],
+    ['Clock', 'Client clock model', '128 samples / 300 s; skew after ≥ 8 samples over ≥ 30 s', 'client ClockModel.h'],
+    ['Clock', 'Outlier rejection', '4σ, floor 2 ms; RTT ≤ 1 s', 'client ClockModel.h'],
+    ['Reports', 'BUFFER_STATUS', 'every 250 ms', 'client Session.cpp'],
+    ['Reports', 'PLAYBACK_REPORT', 'every 500 ms', 'client Session.cpp'],
+    ['Reports', 'SYSTEM_REPORT', 'every 2 s', 'client Session.cpp'],
+    ['Reports', 'clientBeacon (UDP 4721)', 'every 2 s', 'shared ClientBeacon.h'],
+    ['Sync', 'Drift regression window', '20 s, ≥ 8 points, ≤ 256', 'core driftWindowMs, ClientSyncController.h'],
+    ['Sync', 'Correction limit', '±100 ppm (±500 until first within 5 ms)', 'core correctionLimitPpm / convergenceLimitPpm'],
+    ['Sync', 'Offset PI (resampling)', 'Kp 10 ppm/ms · Ki 0.5 ppm/(ms·s) · I ≤ 50 ppm', 'ClientSyncController.h'],
+    ['Sync', 'Offset PI (hardware clock)', 'Kp 50 · Ki 1 · slew ≤ 20 ppm/s', 'ClientSyncController.h'],
+    ['Sync', 'Hard resync', '> 50 ms for 3 reports in a row', 'ClientSyncController.h'],
+    ['Sync', 'Client vs core drift cross-check', '> 5 ppm at confidence ≥ 0.7 → logged', 'ClientSyncController.h'],
+    ['Link', 'PING interval', '5 s', 'core pingIntervalMs'],
+    ['Link', 'Silence timeout', '20 s', 'core silenceTimeoutMs (client the same)'],
+    ['Link', 'afterFlush waits for FLUSH', '1 s, then treated as a rejoin', 'spec §54'],
+    ['Link', 'DISCARD_STREAM: new stream must begin', '5 s, else drop the audio connection', 'spec §62'],
+    ['Limits', 'Control message', '≤ 1 MiB', 'Protocol.h kMaxMessageBytes'],
+    ['Limits', 'Audio payload / packet duration', '≤ 1 MiB / ≤ 1 s', 'AudioPacket.h'],
+    ['Limits', 'Frames vs duration × rate', 'within a factor of 2', 'AudioPacket.h kMaxFrameDurationRatio'],
+    ['Inputs', 'Debounce / double-click / long press', '20 ms / 300 ms / 2 s', 'spec §57'],
+    ['Inputs', 'Encoder coalescing', '≤ every 50 ms', 'spec §57'],
+  ];
+  $('#tm-tbl').innerHTML = '<tr><th>area</th><th>what</th><th>value</th><th>where</th></tr>' +
+    T.map(r => `<tr><td class="k">${r[0]}</td><td>${r[1]}</td><td class="mono"><b>${r[2]}</b></td><td class="k" style="font-size:12.5px">${r[3]}</td></tr>`).join('');
+})();
+
+/* ---------------------------------------------------------------- 12 bandwidth */
+(function bw() {
+  function upd() {
+    const r = +$('#bw-rate').value, b = +$('#bw-fmt').value, ch = +$('#bw-ch').value || 2, n = +$('#bw-rooms').value;
+    $('#bw-rooms-v').textContent = n;
+    const bps = r * b * ch, mbit = bps * 8 / 1e6;
+    $('#bw-one').textContent = mbit.toFixed(2) + ' Mbit/s'; $('#bw-one2').textContent = fmt(bps) + ' bytes/s, plus TCP/IP';
+    $('#bw-all').textContent = (mbit * n).toFixed(1) + ' Mbit/s';
+    $('#bw-all2').textContent = mbit * n > 100 ? 'more than Fast Ethernet' : mbit * n > 40 ? 'fine on Ethernet, marginal on Wi-Fi' : 'comfortable on a LAN';
+    $('#bw-hdr').textContent = (72 * 50 * 8 / 1000).toFixed(1) + ' kbit/s';
+  }
+  ['#bw-rate', '#bw-fmt', '#bw-ch', '#bw-rooms'].forEach(s => $(s).addEventListener('input', upd)); upd();
+})();
+
+/* ---------------------------------------------------------------- nav highlight */
+(function nav() {
+  const links = $$('nav a[href^="#"]'), secs = links.map(a => $(a.getAttribute('href')));
+  addEventListener('scroll', () => {
+    let k = 0; secs.forEach((s, i) => { if (s.getBoundingClientRect().top < 140) k = i; });
+    links.forEach((a, i) => a.classList.toggle('on', i === k));
+  }, {passive: true});
+})();
+</script>
+</body>
+</html>
