@@ -11,8 +11,8 @@ public sealed record SearchKind(string Label, string Types, string? MediaType, s
 // Where the Search page looks: every source (Id null) or one provider.
 public sealed record SearchScope(string? Id, string Label)
 {
-    // Its icon in a 24 box, drawn in the text colour: lines, or a filled shape (IsFilled). Tidal and TuneIn have their
-    // own marks (Tidal's four diamonds, TuneIn's "in" label), the others generic shapes.
+    // Its icon in a 24 box, drawn in the text colour: lines, or a filled shape (IsFilled). Tidal, Qobuz and TuneIn have their
+    // own marks (Tidal's four diamonds, Qobuz's Q, TuneIn's "in" label), the others generic shapes.
     public string Icon => Id switch
     {
         null => "M 4,4 H 10 V 10 H 4 Z M 14,4 H 20 V 10 H 14 Z M 4,14 H 10 V 20 H 4 Z M 14,14 H 20 V 20 H 14 Z", // all: a grid
@@ -20,6 +20,7 @@ public sealed record SearchScope(string? Id, string Label)
         "webradio" => "M 3,9 L 21,9 L 21,20 L 3,20 Z M 6,9 L 17,3.5 M 12,14.5 A 2.5,2.5 0 1 0 7,14.5 A 2.5,2.5 0 1 0 12,14.5 M 15,13 L 18,13 M 15,16.5 L 18,16.5", // a radio set
         "tunein" => "M 3,4.5 L 21,4.5 L 21,18 L 8,18 L 4.5,21 L 4.5,18 L 3,18 Z M 8.5,8 L 8.5,8.4 M 8.5,10.5 L 8.5,15 M 12,10.5 L 12,15 M 12,12.5 C 12,9.8 16.5,9.8 16.5,12.5 L 16.5,15", // "in" in a label box
         "tidal" => "M 4.5,6 L 8,9.5 L 4.5,13 L 1,9.5 Z M 12,6 L 15.5,9.5 L 12,13 L 8.5,9.5 Z M 19.5,6 L 23,9.5 L 19.5,13 L 16,9.5 Z M 12,13.5 L 15.5,17 L 12,20.5 L 8.5,17 Z", // four diamonds
+        "qobuz" => "M 11.5,4 A 7.5,7.5 0 1 0 11.5,19 A 7.5,7.5 0 1 0 11.5,4 M 15,15 L 20,20", // a Q
         _ => "M 7,18 A 4,4 0 0 1 6.5,10 A 6,6 0 0 1 17.5,9.5 A 4.3,4.3 0 0 1 17,18 Z", // another service: a cloud
     };
     public bool IsFilled => Id == "tidal";

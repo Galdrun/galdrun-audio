@@ -1,0 +1,23 @@
+using Avalonia.Data.Converters;
+using Avalonia.Media;
+
+namespace Multiroom.App;
+
+// The menu's icon for a page name (MainView's rail, drawer and side navigation), as a 24 x 24 stroke path. A new
+// geometry each time: a geometry belongs to the thread that made it.
+public static class MenuIcons
+{
+    // The web interface's settings icon (server-gui icons "setup").
+    public const string Gear = "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0z";
+    public const string Expand = "M 5,12 L 19,12 M 13,6 L 19,12 L 13,18";
+    public const string Collapse = "M 19,12 L 5,12 M 11,6 L 5,12 L 11,18";
+    private static string PathOf(string? page) => page switch
+    {
+        "Home" => "M 3,11 L 12,4 L 21,11 M 5,9.5 L 5,20 L 19,20 L 19,9.5 M 10,20 L 10,14 L 14,14 L 14,20",
+        "Clients" => "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0",
+        "Settings" => Gear,
+        "Servers" => "M 4,4 L 20,4 L 20,10 L 4,10 Z M 4,14 L 20,14 L 20,20 L 4,20 Z M 7.5,7 L 8,7 M 7.5,17 L 8,17",
+        _ => "M 5,5 L 19,5 L 19,19 L 5,19 Z",
+    };
+    public static readonly IValueConverter ForPage = new FuncValueConverter<string?, Geometry>(page => Geometry.Parse(PathOf(page)));
+}

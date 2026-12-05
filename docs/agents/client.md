@@ -293,8 +293,9 @@ Its CPU page reuses `CpuSettings.cpp` and the shared WebGui: the RAM board opts
 into `cpuFrequency`, mainline i.MX cpufreq reads the speed fuse, and the DTS
 connects the AXP152 DCDC4 supply (small regulator patch under that board's
 `patches/linux/`). Only 792/996 MHz are exposed. The selected speed is stored in
-`/etc/galdrun-cpu.conf`; RAM deployments must preserve it in their private
-overlay. `test_connector3_cpu_power_web.cjs <url>` is an explicit hardware
+`/etc/galdrun-cpu.conf`; the image ships `CPU_MHZ=792` there (`ram/post-build.sh`,
+as Connector 2 ships 300): without the file the client keeps the kernel's
+performance policy at 996 MHz, which held the closed box at about 70 °C. `test_connector3_cpu_power_web.cjs <url>` is an explicit hardware
 integration check that changes/restores speed and standby. Connector 3's
 persistent image installs `board/connector3/raumfeld-suspend`; the existing
 client detects that executable to enable manual and timed deep sleep.
@@ -335,7 +336,9 @@ seconds of writes. Invariant: on the Hardware path the samples stay muted
 from device open until the room's first SET_VOLUME is on the control
 (`StreamPlayback::awaitsHardwareLevel`), because the MCU boots unmuted at 100
 and the deferred set would otherwise let the start play at that level; a start
-for a room the server never sent a volume releases the hold. Clock trim is transient and belongs
+for a room the server never sent a volume releases the hold. As a second guard,
+`mcu-buttons.cpp` `initializeAudio` sets the MCU level to 0 (while still muted)
+before unmuting at boot, so any path past that hold starts silent, not at 100. Clock trim is transient and belongs
 to synchronization; soundbar DSP commands are not exposed. MCU volume/mute API
 readbacks passed, but their audible effect remains a pending hardware test,
 explicitly deferred by the user; both RCA channels playing are confirmed.

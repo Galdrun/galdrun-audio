@@ -56,7 +56,6 @@ public sealed partial class PlaybackViewModel : ObservableObject
     public bool IsScrubbing => _scrubbing;
     public string PositionText => _scrubbing || HasPosition ? FormatPosition(ProgressSeconds) : "—:—";
     public string LengthText => Current?.Station is not null ? "LIVE" : TrackLengthSeconds > 0 ? FormatPosition(TrackLengthSeconds) : "—:—";
-    public string QueueCount => Items.Count == 1 ? "1 track" : $"{Items.Count} tracks";
     public string QueuePosition => Queue?.Current is { } id && Queue.Items.ToList().FindIndex(item => item.Id == id) is var index && index >= 0
         ? $"{index + 1} / {Queue.Items.Count}" : "";
     private static string FormatPosition(double seconds) => TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
@@ -93,8 +92,11 @@ public sealed partial class PlaybackViewModel : ObservableObject
             var result = await api.SetAutoFillAsync(zone, !on, ct);
             ct.ThrowIfCancellationRequested();
             Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
+            AutoFillSwitched?.Invoke(result.AutoFill?.Enabled ?? !on);
         });
     }
+    // AutoFill was switched from here: on or off (the shell says so for a moment).
+    public event Action<bool>? AutoFillSwitched;
     public ObservableCollection<RoomChoice> Membership { get; } = [];
     public string? CurrentArtwork => Current?.Item.ArtworkId;
     public bool CanSeekCurrent => IsSeekCandidate(Current);
@@ -190,6 +192,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
         }
         while (Items.Count > desired.Length) Items.RemoveAt(Items.Count - 1);
         SelectedItem = Items.FirstOrDefault(r => r.Item.Id == selectedId);
+        if (_marked.RemoveWhere(id => !Items.Any(row => row.Item.Id == id)) > 0) MarksUpdated();
+        OnPropertyChanged(nameof(CanClear)); OnPropertyChanged(nameof(MarkAllLabel));
         CanSeek = IsSeekCandidate(SelectedItem?.Item ?? Current);
         Rooms = _snapshot.Rooms.Where(r => r.Desired.Zone == SelectedZone || r.Actual?.Zone == SelectedZone).ToArray();
         var volumes = Rooms.Select(r => RoomVolumes.FirstOrDefault(v => v.Client == r.Client) ?? NewRoomVolume(r.Client)).ToArray();
@@ -211,7 +215,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
             nameof(ZoneMuted), nameof(ZoneMuteLabel), nameof(CanSetZoneVolume), nameof(CanMuteZone),
             nameof(CanAutoFill), nameof(IsAutoFillOn), nameof(AutoFillLabel),
             nameof(TrackLengthSeconds), nameof(ProgressMaximum), nameof(CanScrub), nameof(HasPosition),
-            nameof(PositionText), nameof(LengthText), nameof(QueuePosition), nameof(QueueCount), nameof(IsRepeatEnabled), nameof(IsRepeatOne) }) OnPropertyChanged(property);
+            nameof(PositionText), nameof(LengthText), nameof(QueuePosition), nameof(IsRepeatEnabled), nameof(IsRepeatOne) }) OnPropertyChanged(property);
         RefreshProgress();
     }
 
@@ -503,6 +507,89 @@ public sealed partial class PlaybackViewModel : ObservableObject
         var index = Items.IndexOf(row) + (direction == "up" ? -1 : 1);
         if (index >= 0 && index < Items.Count) await api.MoveQueueAsync(zone, row.Item.Id, index, ct);
     });
+    // The queue page's Edit: rows marked for deletion by their item id, shown with a check box instead of their
+    // number and a grip to move them (QueueView).
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EditLabel))] private bool _isEditing;
+    public string EditLabel => IsEditing ? "Done" : "Edit";
+    private readonly HashSet<long> _marked = [];
+    public event Action? MarksChanged;
+    public bool IsMarked(QueueRow row) => _marked.Contains(row.Item.Id);
+    public bool HasMarked => _marked.Count > 0;
+    public string DeleteMarkedLabel => _marked.Count == 0 ? "Delete" : $"Delete ({_marked.Count})";
+    public string MarkAllLabel => Items.Count > 0 && _marked.Count == Items.Count ? "None" : "All";
+    private void MarksUpdated()
+    {
+        foreach (var property in new[] { nameof(HasMarked), nameof(DeleteMarkedLabel), nameof(MarkAllLabel) }) OnPropertyChanged(property);
+        MarksChanged?.Invoke();
+    }
+    partial void OnIsEditingChanged(bool value) { _marked.Clear(); MarksUpdated(); }
+    [RelayCommand] private void ToggleEdit() => IsEditing = !IsEditing;
+    public void ToggleMark(QueueRow row)
+    {
+        if (!_marked.Remove(row.Item.Id)) _marked.Add(row.Item.Id);
+        MarksUpdated();
+    }
+    [RelayCommand] private void MarkAll()
+    {
+        var all = MarkAllLabel == "All";
+        _marked.Clear();
+        if (all) foreach (var row in Items) _marked.Add(row.Item.Id);
+        MarksUpdated();
+    }
+    // One request per row: the server removes queue items one at a time.
+    [RelayCommand] private Task DeleteMarkedAsync() => _execute(async (api, ct) =>
+    {
+        if (SelectedZone is not { } zone) return;
+        foreach (var id in _marked.ToArray())
+        {
+            await api.RemoveQueueAsync(zone, id, ct);
+            _marked.Remove(id); MarksUpdated();
+        }
+    });
+
+    // Clear: every row but the playing one, after a question (MainView's ClearDialog).
+    [ObservableProperty] private bool _isConfirmingClear;
+    public int ClearableCount => Items.Count(row => !row.IsCurrent);
+    public bool CanClear => ClearableCount > 0;
+    public string ClearQuestion => (ClearableCount == 1 ? "1 track" : $"{ClearableCount} tracks") + " will be removed from the queue."
+        + (Items.Any(row => row.IsCurrent) ? " The playing track stays." : "");
+    [RelayCommand] private void AskClear() { OnPropertyChanged(nameof(ClearQuestion)); IsConfirmingClear = CanClear; }
+    [RelayCommand] private void CancelClear() => IsConfirmingClear = false;
+    [RelayCommand] private Task ClearAsync() => _execute(async (api, ct) =>
+    {
+        IsConfirmingClear = false;
+        if (SelectedZone is not { } zone) return;
+        foreach (var row in Items.Where(row => !row.IsCurrent).ToArray()) await api.RemoveQueueAsync(zone, row.Item.Id, ct);
+    });
+
+    // Save: the queue as a playlist at the top level, named in MainView's SaveDialog. A name in use is said there
+    // and offers to replace that playlist.
+    [ObservableProperty] private bool _isSavingQueue;
+    [ObservableProperty] private string _saveName = "";
+    [ObservableProperty] private string _saveError = "";
+    [ObservableProperty] private bool _canReplacePlaylist;
+    public event Action<Playlist>? QueueSaved;
+    partial void OnSaveNameChanged(string value) { SaveError = ""; CanReplacePlaylist = false; }
+    [RelayCommand] private void AskSave() { SaveName = ""; SaveError = ""; CanReplacePlaylist = false; IsSavingQueue = !IsEmpty; }
+    [RelayCommand] private void CancelSave() => IsSavingQueue = false;
+    [RelayCommand] private Task SaveQueueAsync() => SaveQueueAsync(false);
+    [RelayCommand] private Task ReplacePlaylistAsync() => SaveQueueAsync(true);
+    private Task SaveQueueAsync(bool overwrite) => _execute(async (api, ct) =>
+    {
+        var name = SaveName.Trim();
+        if (SelectedZone is not { } zone) return;
+        if (name.Length == 0) { SaveError = "Enter a name for the playlist."; return; }
+        try
+        {
+            var saved = await api.SaveQueueAsync(zone, name, overwrite, ct);
+            IsSavingQueue = false;
+            QueueSaved?.Invoke(saved.Playlist);
+        }
+        catch (ApiException e) when (e.Code == "alreadyExists")
+        { SaveError = $"A playlist named \"{name}\" already exists."; CanReplacePlaylist = true; }
+        catch (ApiException e) { SaveError = e.Message; }
+    });
+
     [RelayCommand] private Task RemoveItemAsync(QueueRow? row) => _execute(async (api, ct) =>
     { if (SelectedZone is { } zone && row is not null) await api.RemoveQueueAsync(zone, row.Item.Id, ct); });
     [RelayCommand] private Task MoveToAsync(QueueRowMove? move) => _execute(async (api, ct) =>
@@ -563,6 +650,11 @@ public sealed partial class RoomVolume : ObservableObject
     {
         if (await RoomArt.PictureAsync(pictures, Client) is not { } picture) return;
         _picture = picture; OnPropertyChanged(nameof(Picture));
+    }
+    // After the picture was set or removed: its own again, or its art.
+    public async Task ReloadPictureAsync(ArtworkCache pictures)
+    {
+        _picture = await RoomArt.PictureAsync(pictures, Client); OnPropertyChanged(nameof(Picture));
     }
     // The server's state, except what is still being sent from here.
     internal void Apply(RoomView room)

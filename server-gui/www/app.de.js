@@ -1055,6 +1055,12 @@ i18n.add('de-AT', {
   'services.tidal.authRequired': 'Anmeldung erforderlich',
   'services.tidal.unavailable': 'Nicht erreichbar',
   'services.tidal.disabled': 'Deaktiviert',
+  'services.qobuz': 'Qobuz',
+  'services.qobuzSignIn': 'Melden Sie sich einmal mit Ihrer Qobuz-E-Mail und Ihrem Passwort an, um Ihr Konto zu verknüpfen. Beides geht nur an Qobuz; der Server behält nur das Anmelde-Token. Die Qobuz-Anwendung (App-ID und Secret) wird in der Konfigurationsdatei des Servers festgelegt.',
+  'services.qobuzEmail': 'E-Mail',
+  'services.qobuzPassword': 'Passwort',
+  'services.qobuzSignInButton': 'Bei Qobuz anmelden',
+  'services.qobuzNotSetUp': 'Nicht eingerichtet: providers.qobuz.appId und appSecret in der Konfigurationsdatei des Servers eintragen',
   'services.whereLibrarysMissing': 'Wo fehlende Cover und Interpretenbilder der Bibliothek gesucht werden; Gefundenes wird auf dem Server gespeichert. Eine Änderung sucht erneut nach Nichtgefundenem. <code>GET artwork</code>',
   // ai
   'ai.loginsInProgress': 'laufende Anmeldungen {n}/{max} · höchstens {models} Modelle zwischengespeichert',

@@ -25,6 +25,7 @@ using Multiroom.Server.Providers;
 using Multiroom.Server.Providers.AddIns;
 using Multiroom.Server.Providers.Covers;
 using Multiroom.Server.Providers.Local;
+using Multiroom.Server.Providers.Qobuz;
 using Multiroom.Server.Providers.Tidal;
 using Multiroom.Server.Providers.TuneIn;
 using Multiroom.Server.Providers.WebRadio;
@@ -118,6 +119,9 @@ public static partial class ServerHost
         // Tidal's apps are the config's alone: a change is an edit of the file.
         // Every on-demand streaming provider takes the one streaming setting.
         builder.Services.AddTidal(settings.Tidal, settings.Streaming, Path.Combine(settings.DataDirectory, "tidal"));
+        // Qobuz only with an app id in the config, as Tidal's apps.
+        if (settings.Qobuz is not null)
+            builder.Services.AddQobuz(settings.Qobuz, settings.Streaming, Path.Combine(settings.DataDirectory, "qobuz"));
         if (settings.TuneIn is not null)
             builder.Services.AddTuneIn(settings.TuneIn, Path.Combine(settings.DataDirectory, "tunein"));
         builder.Services.AddSingleton<ProviderRegistry>();

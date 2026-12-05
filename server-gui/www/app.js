@@ -206,6 +206,7 @@ const ICONS = {
   // Where an item comes from, by provider (SOURCE_ICONS).
   nas: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.3h18M3 14.7h18M14 6.7h4M14 12h4M14 17.3h4"/><circle cx="6.5" cy="6.7" r=".6" fill="currentColor"/><circle cx="6.5" cy="12" r=".6" fill="currentColor"/><circle cx="6.5" cy="17.3" r=".6" fill="currentColor"/>',
   tidal: '<path fill="currentColor" d="M6 6l3 3-3 3-3-3zM12 6l3 3-3 3-3-3zM18 6l3 3-3 3-3-3zM12 12l3 3-3 3-3-3z"/>',
+  qobuz: '<circle cx="11.5" cy="11.5" r="7.5"/><path d="M15 15l5 5"/>',
   tower: '<circle cx="12" cy="9" r="1.6"/><path d="M12 10.6 8.5 21M12 10.6 15.5 21M9.7 17.3h4.6M8.3 5.6a5 5 0 0 0 0 6.8M15.7 5.6a5 5 0 0 1 0 6.8M5.4 3a9 9 0 0 0 0 12M18.6 3a9 9 0 0 1 0 12"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   bars: '<path d="M6 20v-7M12 20V5M18 20v-10"/>',
@@ -5677,7 +5678,7 @@ const sourceLabel = (text) => tt(SOURCE_LABELS[text] ?? text);
 // An item's artwork that, held under the pointer for half a second, shows
 // how it sounds (two lines) and where it comes from (its source's icon) in a
 // popover beside it.
-const SOURCE_ICONS = { local: 'nas', tidal: 'tidal', tunein: 'tower', webradio: 'globe' };
+const SOURCE_ICONS = { local: 'nas', tidal: 'tidal', qobuz: 'qobuz', tunein: 'tower', webradio: 'globe' };
 const INFO_DELAY_MS = 500;
 let infoTimer = null;
 function infoArt(x, slot) {
@@ -5959,7 +5960,7 @@ function renderStatus() {
   const st = S.status;
   if (!st) return;
   renderAiStatus(); // its counts: status ai.proposals
-  if (page === 'services') renderTidalState(st);
+  if (page === 'services') { renderTidalState(st); renderQobuzState(st); }
   if (page === 'ai') renderAi();
   if (page === 'settings') loadCores().catch(() => {}); // a server before core discovery answers 404
 }
@@ -6285,6 +6286,27 @@ function renderTidalState(st) {
     ? h('span', { class: p.state === 'ready' ? 'good' : 'warn', title: p.detail }, tt(label[p.state] ?? p.state))
     : h('span', { class: 'muted' }, tt('services.tidalIsNot')));
 }
+
+// Qobuz signs in by email and password, sent to the server once and kept by
+// neither page nor server (only Qobuz's token is). Not in the request log.
+function renderQobuzState(st) {
+  const p = st.providers.find((x) => x.id === 'qobuz');
+  const label = { ready: 'services.tidal.ready', authRequired: 'services.tidal.authRequired', unavailable: 'services.tidal.unavailable', disabled: 'services.tidal.disabled' };
+  patch($('#qobuzState'), p
+    ? h('span', { class: p.state === 'ready' ? 'good' : 'warn', title: p.detail }, tt(label[p.state] ?? p.state))
+    : h('span', { class: 'muted' }, tt('services.qobuzNotSetUp')));
+  for (const el of $('#qobuzForm').elements) el.disabled = !p;
+}
+$('#qobuzForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const body = { email: form.elements.email.value, password: form.elements.password.value };
+  form.elements.password.value = '';
+  act(async () => {
+    const status = await api('POST', 'providers/qobuz/login', body, { quiet: true });
+    renderQobuzState({ providers: [{ id: 'qobuz', ...status }] });
+  }, () => tt('services.accountLinked'));
+});
 
 $('#setResampler').addEventListener('click', () => act(() => api('PUT', 'core/resampler', { resampler: $('#resampler').value }), (r) => `${tt('services.resampler', { name: r.resampler })}${r.changed ? ` ${tt('services.changed')}` : ''}`
   + (r.renegotiated?.length ? `; ${tt('services.reNegotiating', { rooms: r.renegotiated.join(', ') })}` : '')
@@ -7330,7 +7352,7 @@ const onShow = {
   ai: () => act(loadAi),
   aiStatus: () => { act(loadProposals); act(loadAiUsage); },
   assistant: () => { renderChat(); act(loadChats); act(loadChatModels); },
-  services: () => { if (S.status) renderTidalState(S.status); act(loadArtwork); },
+  services: () => { if (S.status) { renderTidalState(S.status); renderQobuzState(S.status); } act(loadArtwork); },
   // The GUI settings pick up a change made in another browser.
   settings: () => { loadGuiSettings(); act(loadCores); act(loadCoreAudio); loadPlayback(); loadLogging(); },
   playlists: () => act(loadPlaylists),

@@ -40,7 +40,7 @@ public partial class QueueView : UserControl
         {
             row.Classes.Remove("revealed");
             if (!_dragging) row.ClearValue(RenderTransformProperty);
-            MarkSelected(row);
+            MarkSelected(row); ShowMark(row);
         };
         QueueList.Tapped += RowTapped;
         // A fling still gliding ends when the list jumps to the playing track. The gesture event only bubbles and
@@ -54,9 +54,10 @@ public partial class QueueView : UserControl
         AttachedToVisualTree += (_, _) => PrefetchArtwork();
         DataContextChanged += (_, _) =>
         {
-            if (_model is { } old) { old.Items.CollectionChanged -= ItemsChanged; old.PropertyChanged -= ModelChanged; }
+            if (_model is { } old) { old.Items.CollectionChanged -= ItemsChanged; old.PropertyChanged -= ModelChanged; old.MarksChanged -= ShowMarks; }
             _model = DataContext as PlaybackViewModel;
-            if (_model is { } now) { now.Items.CollectionChanged += ItemsChanged; now.PropertyChanged += ModelChanged; }
+            if (_model is { } now) { now.Items.CollectionChanged += ItemsChanged; now.PropertyChanged += ModelChanged; now.MarksChanged += ShowMarks; }
+            ShowEditing();
             PrefetchArtwork();
         };
     }
@@ -71,7 +72,18 @@ public partial class QueueView : UserControl
     {
         if (e.PropertyName == nameof(PlaybackViewModel.Artwork)) PrefetchArtwork();
         if (e.PropertyName == nameof(PlaybackViewModel.SelectedItem)) foreach (var row in QueueList.Children) MarkSelected(row);
+        if (e.PropertyName == nameof(PlaybackViewModel.IsEditing)) ShowEditing();
     }
+    // Edit shows each row's check box and grip (class editing on the list); a marked row is ticked.
+    private void ShowEditing()
+    {
+        QueueList.Classes.Set("editing", _model?.IsEditing == true);
+        foreach (var row in QueueList.Children) row.Classes.Remove("revealed");
+        ShowMarks();
+    }
+    private void ShowMarks() { foreach (var row in QueueList.Children) ShowMark(row); }
+    private void ShowMark(Control row) =>
+        row.Classes.Set("marked", _model?.IsEditing == true && row.DataContext is QueueRow item && _model.IsMarked(item));
     private void MarkSelected(Control row) =>
         row.Classes.Set("selected", row.DataContext is QueueRow item && ReferenceEquals(item, _model?.SelectedItem));
     private void PrefetchArtwork()
@@ -112,11 +124,12 @@ public partial class QueueView : UserControl
         QueueScroll.UpdateLayout();
     }
 
-    // A tap plays its row; not one on the row's grip or buttons.
+    // A tap plays its row, or in Edit marks it; not one on the row's grip or buttons.
     private void RowTapped(object? sender, TappedEventArgs e)
     {
         if (_moved || OnGrip(e.Source) || e.Source is Visual visual && visual.GetSelfAndVisualAncestors().OfType<Button>().Any()) return;
         if (ContainerOf(e.Source)?.DataContext is not QueueRow row || DataContext is not PlaybackViewModel model) return;
+        if (model.IsEditing) { model.ToggleMark(row); return; }
         model.SelectedItem = row; model.StartItemCommand.Execute(null);
     }
 
@@ -140,6 +153,7 @@ public partial class QueueView : UserControl
         {
             if (_dragItem is null)
             {
+                if (_model?.IsEditing == true) return; // No delete to swipe in while editing.
                 // Swiping right reveals the delete button (it slides in from the left);
                 // swiping a revealed row back to the left hides it again.
                 if (Math.Abs(delta.X) > Math.Abs(delta.Y) * 1.5)

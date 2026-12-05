@@ -17,6 +17,18 @@ public class MainActivity : AvaloniaMainActivity
         base.OnCreate(savedInstanceState);
         PartialPresentation.Enable(this);
     }
+
+    // The volume keys set the selected zone's volume while the app is in front; with no zone, the phone's own.
+    public override bool DispatchKeyEvent(global::Android.Views.KeyEvent? e)
+    {
+        if (e?.KeyCode is global::Android.Views.Keycode.VolumeUp or global::Android.Views.Keycode.VolumeDown && App.VolumeKey is { } step)
+        {
+            // The release too, where the press was taken (0 asks without changing anything).
+            var direction = e.Action != global::Android.Views.KeyEventActions.Down ? 0 : e.KeyCode == global::Android.Views.Keycode.VolumeUp ? 1 : -1;
+            if (step(direction)) return true;
+        }
+        return base.DispatchKeyEvent(e);
+    }
 }
 
 [Application]

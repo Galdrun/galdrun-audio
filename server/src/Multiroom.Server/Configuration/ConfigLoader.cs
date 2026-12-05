@@ -6,6 +6,7 @@ using Multiroom.Server.Ai;
 using Multiroom.Server.Library;
 using Multiroom.Server.Library.Smb;
 using Multiroom.Server.Providers.Covers;
+using Multiroom.Server.Providers.Qobuz;
 using Multiroom.Server.Providers.Streaming;
 using Multiroom.Server.Providers.Tidal;
 using Multiroom.Server.Providers.TuneIn;
@@ -29,7 +30,7 @@ public enum ConfigError
 
 // What the rest of the server reads: every path absolute, every default applied.
 // Media, Api and Tidal are classes, so this record's ToString never prints
-// media.token, api.token or the Tidal client secret; AiProviderConfig is
+// media.token, api.token, the Tidal client secret or the Qobuz app secret; AiProviderConfig is
 // a class for the same reason.
 public sealed record ServerSettings(
     string? ConfigPath,
@@ -50,7 +51,8 @@ public sealed record ServerSettings(
     IReadOnlyList<AiProviderConfig>? AiProviders = null,
     ArtworkSettings? Artwork = null,
     GuiEndpointOptions? Gui = null,
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null,
+    QobuzSettings? Qobuz = null);
 
 // Config is the JSON file, then GALDRUN_-prefixed environment variables
 // (GALDRUN_logging__level=debug), then the command line (--logging:level=debug),
@@ -287,6 +289,10 @@ public static class ConfigLoader
         if (!tuneIn.IsSuccess)
             return tuneIn.Failure;
 
+        var qobuz = ResolveQobuz(options.Providers.Qobuz);
+        if (!qobuz.IsSuccess)
+            return qobuz.Failure;
+
         return new ServerSettings(configPath, dataDirectory, logging.Level, logFile, logging.MaxBytes, core.Host,
             core.Port, new MediaEndpointOptions(mediaBind, media.Port, mediaToken), api.Value, library.Value,
             tidal.Value, options.Playback.AutoResume,
@@ -294,7 +300,7 @@ public static class ConfigLoader
             tuneIn.Value, core.DiscoveryPort,
             ai.Value, new ArtworkSettings(options.Artwork.MusicBrainz,
                 string.IsNullOrWhiteSpace(options.Artwork.FanartTvKey) ? null : options.Artwork.FanartTvKey.Trim()),
-            gui.Value, warnings);
+            gui.Value, warnings, qobuz.Value);
     }
 
     // The same ports as the API's are refused, and the API's own. This
@@ -441,6 +447,30 @@ public static class ConfigLoader
         return new TidalSettings(clientId, string.IsNullOrEmpty(tidal.ClientSecret) ? null : tidal.ClientSecret,
             tidal.Quality, tidal.ArtworkCacheBytes, playbackId,
             string.IsNullOrEmpty(tidal.PlaybackClientSecret) ? null : tidal.PlaybackClientSecret);
+    }
+
+    // Null without an app id. An app id needs its secret, which signs every
+    // stream request, and a secret without an app id would be ignored.
+    private static Result<QobuzSettings?, ConfigError> ResolveQobuz(QobuzOptions qobuz)
+    {
+        var appId = string.IsNullOrWhiteSpace(qobuz.AppId) ? null : qobuz.AppId.Trim();
+        var secret = string.IsNullOrWhiteSpace(qobuz.AppSecret) ? null : qobuz.AppSecret.Trim();
+        if (appId is null)
+        {
+            return secret is null
+                ? (QobuzSettings?)null
+                : Result.Fail(ConfigError.MissingValue, "providers.qobuz.appId");
+        }
+        if (secret is null)
+            return Result.Fail(ConfigError.MissingValue, "providers.qobuz.appSecret");
+        if (!Enum.IsDefined(qobuz.Quality))
+            return Result.Fail(ConfigError.OutOfRange, $"providers.qobuz.quality: {qobuz.Quality}");
+        if (qobuz.ArtworkCacheBytes < QobuzSettings.MinimumArtworkCacheBytes)
+        {
+            return Result.Fail(ConfigError.OutOfRange,
+                $"providers.qobuz.artworkCacheBytes: at least {QobuzSettings.MinimumArtworkCacheBytes}, was {qobuz.ArtworkCacheBytes}");
+        }
+        return new QobuzSettings(appId, secret, qobuz.Quality, qobuz.ArtworkCacheBytes);
     }
 
     // A folder need not exist: a share that is down at startup is the

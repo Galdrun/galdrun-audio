@@ -59,4 +59,45 @@ public sealed partial class MultiroomClient
     // A room that is not connected, gone for good (server phase 39).
     public Task<JsonElement?> ForgetRoomAsync(string client, CancellationToken ct) =>
         SendAsync(HttpMethod.Delete, $"rooms/{Escape(client)}", null, ct);
+    // A room's device settings through the core: key is network, leds, power, bluetooth or update (the client's
+    // version and the newest package). Each answers JSON as the core or the update service gives it.
+    public Task<JsonElement> RoomDeviceAsync(string client, string key, CancellationToken ct) =>
+        GetAsync<JsonElement>($"rooms/{Escape(client)}/{Escape(key)}", ct);
+    public Task<JsonElement?> PatchRoomDeviceAsync(string client, string key, object body, CancellationToken ct) =>
+        SendAsync(HttpMethod.Patch, $"rooms/{Escape(client)}/{Escape(key)}", body, ct);
+    // standbyOn, standbyOff, toggleStandby or deepSleep.
+    public Task<JsonElement?> RoomPowerAsync(string client, string action, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/power", new { action }, ct);
+    public Task<JsonElement?> UpdateClientAsync(string client, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/update", null, ct);
+    public Task<JsonElement?> WakeRoomAsync(string client, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/wake", null, ct);
+    public Task<JsonElement?> RescanAudioAsync(string client, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/rescan", null, ct);
+    public Task<JsonElement?> RemoveRoomImageAsync(string client, CancellationToken ct) =>
+        SendAsync(HttpMethod.Delete, $"rooms/{Escape(client)}/image", null, ct);
+    public async Task SetRoomImageAsync(string client, byte[] image, string contentType, CancellationToken ct)
+    {
+        using var request = Request(HttpMethod.Put, $"rooms/{Escape(client)}/image");
+        request.Content = new ByteArrayContent(image);
+        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        using var response = await OpenAsync(request, ct).ConfigureAwait(false);
+    }
+    // The house's equalizer profiles (built in and own): name, builtIn, preampDb, bands.
+    public Task<JsonElement> EqualizerProfilesAsync(CancellationToken ct) => GetAsync<JsonElement>("equalizer/profiles", ct);
+    // A profile copied into the room and switched on.
+    public Task<JsonElement?> ApplyEqualizerProfileAsync(string client, string profile, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/equalizer/profile", new { profile }, ct);
+    public Task<JsonElement?> SaveEqualizerProfileAsync(string name, double preampDb, object bands, CancellationToken ct) =>
+        SendAsync(HttpMethod.Put, $"equalizer/profiles/{Escape(name)}", new { preampDb, bands }, ct);
+    // The household's listeners (GET users): their names.
+    public async Task<IReadOnlyList<string>> UserNamesAsync(CancellationToken ct) =>
+        (await GetAsync<JsonElement>("users", ct).ConfigureAwait(false)).EnumerateArray()
+            .Select(u => u.TryGetProperty("name", out var name) ? name.GetString() : null).OfType<string>().ToArray();
+    // Every client the core hears, and pointing one at this core or at none (always through the core).
+    public Task<DiscoveredClients> DiscoveredClientsAsync(CancellationToken ct) => GetAsync<DiscoveredClients>("clients/discovered", ct);
+    public Task<JsonElement?> AttachClientAsync(string client, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"clients/{Escape(client)}/attach", null, ct);
+    public Task<JsonElement?> DetachClientAsync(string client, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"clients/{Escape(client)}/detach", null, ct);
 }

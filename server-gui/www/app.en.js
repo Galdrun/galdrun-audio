@@ -1057,6 +1057,12 @@ i18n.add('en-US', {
   'services.tidal.authRequired': 'Sign-in required',
   'services.tidal.unavailable': 'Unavailable',
   'services.tidal.disabled': 'Disabled',
+  'services.qobuz': 'Qobuz',
+  'services.qobuzSignIn': 'Sign in once with your Qobuz email and password to link your account. They go to Qobuz only; the server keeps just the sign-in token. The Qobuz application (app ID and secret) is set in the server\'s config file.',
+  'services.qobuzEmail': 'Email',
+  'services.qobuzPassword': 'Password',
+  'services.qobuzSignInButton': 'Sign in to Qobuz',
+  'services.qobuzNotSetUp': 'Not set up: add providers.qobuz.appId and appSecret to the server\'s config file',
   // ai
   'ai.loginsInProgress': 'logins in progress {n}/{max} · models cached at most {models}',
   'ai.noAiProviders': 'no AI providers',

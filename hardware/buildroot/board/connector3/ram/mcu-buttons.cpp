@@ -224,8 +224,11 @@ bool initializeAudio(int uart, int input, std::array<bool, buttons.size()>& pres
     // Establish the proven boot baseline even before the client opens ALSA.
     // The client sends the actual rate on every subsequent device open.
     const bool rate = awake && setSampleRate(uart, input, pressed, bytes, 48000);
-    const bool unmuted = rate && setAudio(uart, input, pressed, bytes, 0x10, 0);
-    std::fprintf(stderr, "MCU audio source 0x100: %d; power On: %d; unmuted: %d\n", source, awake, unmuted);
+    // The MCU boots at level 100; start silent until the client sets the room volume.
+    const bool silent = rate && setAudio(uart, input, pressed, bytes, 0x11, 0);
+    const bool unmuted = silent && setAudio(uart, input, pressed, bytes, 0x10, 0);
+    std::fprintf(stderr, "MCU audio source 0x100: %d; power On: %d; volume 0: %d; unmuted: %d\n",
+                 source, awake, silent, unmuted);
     return unmuted;
 }
 int createAudioSocket()
@@ -354,7 +357,7 @@ void selfTest()
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
     assert(fcntl(pair[0], F_SETFL, O_NONBLOCK) == 0); // Match the real UART, including timeouts.
     std::thread emulator([&] {
-        uint32_t power = 2, mute = 1, pendingMute = 1, source = 0x201, rate = 0, indication = 0;
+        uint32_t power = 2, mute = 1, pendingMute = 1, source = 0x201, rate = 0, indication = 0, volume = 100;
         bool mutePending = false, synced = false, bootloader = true;
         Header packet{};
         while (recv(pair[1], packet.data(), packet.size(), MSG_WAITALL) == static_cast<ssize_t>(packet.size())) {
@@ -389,11 +392,13 @@ void selfTest()
                     rate = le32(packet.data() + 4);
                     assert((rate & 0xff000000u) == 0x01000000u);
                 }
+                if (command == 0x11) volume = le32(packet.data() + 4);
                 if (command == 0x20) indication = le32(packet.data() + 4);
             } else {
                 if (command == 0x16) assert(le32(packet.data() + 4) == 0x01000000u);
                 const auto reply = request(2, command, command == 0x50 ? power : command == 0x10 ? mute :
-                    command == 0x15 ? source : command == 0x16 ? rate : command == 0x20 ? indication : 67, 99);
+                    command == 0x11 ? volume : command == 0x15 ? source : command == 0x16 ? rate :
+                    command == 0x20 ? indication : 67, 99);
                 assert(write(pair[1], reply.data(), reply.size()) == static_cast<ssize_t>(reply.size()));
                 if (command == 0x10 && mutePending) { mute = pendingMute; mutePending = false; }
             }
@@ -421,7 +426,7 @@ void selfTest()
     assert(exchange(pair[0], -1, pressed, buffer, 1, 0x50, value) && value == 0);
     assert(setAudio(pair[0], -1, pressed, buffer, 0x10, 0));
     assert(exchange(pair[0], -1, pressed, buffer, 1, 0x10, value) && value == 0);
-    assert(exchange(pair[0], -1, pressed, buffer, 1, 0x11, value) && value == 67);
+    assert(exchange(pair[0], -1, pressed, buffer, 1, 0x11, value) && value == 0); // boot level
     assert(!exchange(pair[0], -1, pressed, buffer, 1, 0x80, value));
     shutdown(pair[0], SHUT_RDWR);
     emulator.join();

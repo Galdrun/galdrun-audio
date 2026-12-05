@@ -19,6 +19,9 @@ install -m 0644 "$release/licenses/"* "$target/opt/galdrun-client/licenses/"
 install -m 0644 "$release/build-info.txt" "$target/opt/galdrun-client/build-info.txt"
 install -m 0644 "$board/client-default.json" "$target/opt/galdrun-client/client-default.json"
 install -m 0644 "$board/client-board.json" "$target/etc/galdrun-board.json"
+# The client's CPU setting starts at 792 MHz (the kernel's performance default would hold 996 MHz and keep the
+# closed, passively cooled box at about 70 °C); the client web page changes it, kept in the writable /etc.
+printf 'CPU_MHZ=792\n' > "$target/etc/galdrun-cpu.conf"
 install -m 0755 "$board/galdrun-bluetooth" "$target/usr/sbin/galdrun-bluetooth"
 install -D -m 0644 "$board/bluetooth-main.conf" "$target/etc/bluetooth/main.conf"
 common="$project/board/common/overlay"

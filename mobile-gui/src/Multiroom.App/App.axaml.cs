@@ -8,6 +8,9 @@ namespace Multiroom.App;
 public partial class App : Application
 {
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    // The phone's volume keys (Android's activity): +1 up, -1 down; true when the app took the press. Set by the
+    // shown MainView.
+    public static Func<int, bool>? VolumeKey { get; set; }
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

@@ -4,6 +4,7 @@ using Multiroom.Server.Abstractions;
 using Multiroom.Server.Configuration;
 using Multiroom.Server.Library;
 using Multiroom.Server.Providers.Streaming;
+using Multiroom.Server.Providers.Qobuz;
 using Multiroom.Server.Providers.Tidal;
 using Multiroom.Server.Web.Gui;
 
@@ -45,6 +46,34 @@ public sealed class ConfigLoaderTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(5), settings.Library.PollInterval);
         Assert.Null(settings.Tidal.ClientId);
         Assert.Equal(TidalQuality.Lossless, settings.Tidal.Quality);
+    }
+
+    [Fact]
+    public void Qobuz_is_there_only_with_an_app_and_its_secret_is_in_no_ToString()
+    {
+        Assert.Null(ConfigLoader.Load(["--config", Config("{}")], _dir.Path).Value.Qobuz);
+        var result = ConfigLoader.Load(["--config", Config("""
+            { "providers": { "qobuz": { "appId": " 123 ", "appSecret": "app-secret", "quality": "hiRes192" } } }
+            """)], _dir.Path);
+
+        Assert.True(result.IsSuccess, result.ToString());
+        var qobuz = result.Value.Qobuz!;
+        Assert.Equal(("123", "app-secret", QobuzQuality.HiRes192), (qobuz.AppId, qobuz.AppSecret, qobuz.Quality));
+        Assert.Equal(QobuzSettings.DefaultArtworkCacheBytes, qobuz.ArtworkCacheBytes);
+        Assert.DoesNotContain("app-secret", result.Value.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{ "appSecret": "s" }""", ConfigError.MissingValue, "providers.qobuz.appId")]
+    [InlineData("""{ "appId": "1" }""", ConfigError.MissingValue, "providers.qobuz.appSecret")]
+    [InlineData("""{ "appId": "1", "appSecret": "s", "artworkCacheBytes": 1000 }""", ConfigError.OutOfRange, "providers.qobuz.artworkCacheBytes")]
+    public void A_qobuz_section_that_cannot_be_used_is_refused(string qobuz, ConfigError code, string key)
+    {
+        var result = ConfigLoader.Load(["--config", Config($$"""{ "providers": { "qobuz": {{qobuz}} } }""")], _dir.Path);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(code, result.Failure.Code);
+        Assert.StartsWith(key, result.Failure.Detail, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -83,13 +83,15 @@ public sealed record AutoFillView(bool Enabled, bool Filling = false, string? Wa
 public sealed record SleepTimerView(bool Active, DateTimeOffset? EndsAt = null, int RemainingSeconds = 0);
 public sealed record RoomDesired(string? Zone = null, string? AudioControl = null,
     double? Volume = null, bool? Muted = null, ulong? OutputLatencyMs = null,
-    double? EffectiveVolume = null, bool? EffectiveMuted = null, bool Grouped = false);
+    double? EffectiveVolume = null, bool? EffectiveMuted = null, bool Grouped = false,
+    JsonElement? Equalizer = null, double? MaxVolumeDb = null);
 public sealed record RoomActual(string Client, bool Connected, bool Member, string? Device = null,
     JsonElement? Capabilities = null, string? Zone = null, JsonElement? Settings = null, RoomPlan? Plan = null,
     string? NotReadyReason = null, string? StartDetail = null, JsonElement? Sync = null,
     ulong? BufferedMs = null, JsonElement? Playback = null, ulong? Rejoins = null,
     JsonElement? System = null, ulong? SystemAgeMs = null, JsonElement? AudioDevices = null,
-    JsonElement? DriftCorrection = null, string? PowerState = null)
+    JsonElement? DriftCorrection = null, string? PowerState = null, JsonElement? VolumeControl = null, string? Address = null,
+    uint? BufferMs = null, JsonElement? Health = null, bool? DeepSleep = null, string? WakeOnLan = null, string? LocalSource = null)
 {
     // In deep sleep with Wake-on-LAN ("sleep"): the core wakes it to play. "sleepButtonOnly" needs its POWER button.
     [JsonIgnore] public bool CanPlay => Connected || PowerState == "sleep";
@@ -97,19 +99,28 @@ public sealed record RoomActual(string Client, bool Connected, bool Member, stri
 // DriftActuator: none, resampling or hardwareClock; a bitperfect plan corrected
 // through the client's own clock is still bitperfect.
 public sealed record RoomPlan(bool BitPerfect, string Reason, JsonElement OutputFormat, bool DriftCorrected,
-    JsonElement? SourceFormat = null, string? Description = null, string? DriftActuator = null);
+    JsonElement? SourceFormat = null, string? Description = null, string? DriftActuator = null, JsonElement? Equalizer = null);
 // Name is what people call the room (server phase 39); Client stays the key
 // of every request.
-public sealed record RoomView(string Client, RoomDesired Desired, RoomActual? Actual = null, string? Name = null)
+public sealed record RoomView(string Client, RoomDesired Desired, RoomActual? Actual = null, string? Name = null, string? User = null)
 {
     public string DisplayName => string.IsNullOrEmpty(Name) ? Client : Name;
 }
+// A client the core hears on its network, a room or not (GET clients/discovered). Server is where it says it is
+// pointed: "" nowhere, null for a client from before it said. Connected: a room of this core; AttachedHere: pointed
+// here, no session (yet).
+public sealed record DiscoveredClient(string Client, string Address, bool Present, bool Connected,
+    string? ClientVersion = null, string? Platform = null, string? Server = null, bool AttachedHere = false,
+    string? Name = null, string? Host = null);
+public sealed record DiscoveredClients(IReadOnlyList<DiscoveredClient> Clients, ulong Forgotten);
 public sealed record NodeReference(string Provider, string Id);
 public sealed record AddItems(IReadOnlyList<Track>? Tracks = null, RadioStation? Station = null,
     long? Playlist = null, long? Favorite = null, NodeReference? Node = null, int? Index = null,
     bool Next = false, bool Replace = false);
 public sealed record ApiError(string Error, string Message);
 public sealed record Playlist(long Id, string Name, int Position, DateTimeOffset Created, int Count);
+// Skipped: queue items the playlist did not take.
+public sealed record QueueSaved(Playlist Playlist, int Skipped);
 public sealed record PlaylistEntry(long Id, MediaItem Item)
 {
     [JsonIgnore] public Track? Track => Item as Track;
@@ -158,4 +169,6 @@ public enum AudioControl { BitPerfect, Auto }
 public enum DriftCorrection { Resampling, HardwareClock, Auto }
 public sealed record RoomPatch(AudioControl? AudioControl = null,
     ulong? OutputLatencyMs = null, double? Volume = null, bool? Muted = null, string? Name = null,
-    DriftCorrection? DriftCorrection = null);
+    DriftCorrection? DriftCorrection = null, string? AudioDeviceId = null, uint? BufferMs = null,
+    string? VolumeControl = null, bool? Normalization = null, double? MaxVolumeDb = null, string? User = null,
+    JsonElement? Equalizer = null);

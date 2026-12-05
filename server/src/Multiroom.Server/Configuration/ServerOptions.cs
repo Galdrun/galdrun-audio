@@ -1,5 +1,6 @@
 using Multiroom.Server.Abstractions;
 using Multiroom.Server.Library;
+using Multiroom.Server.Providers.Qobuz;
 using Multiroom.Server.Providers.Streaming;
 using Multiroom.Server.Providers.Tidal;
 
@@ -45,7 +46,7 @@ public sealed class PlaybackOptions
     public bool AutoResume { get; set; }
 }
 
-// How on-demand streaming providers (Tidal) hold a track while it plays:
+// How on-demand streaming providers (Tidal, Qobuz) hold a track while it plays:
 // only a window of pieces around where the core reads.
 public sealed class StreamingOptions
 {
@@ -61,6 +62,8 @@ public sealed class StreamingOptions
 public sealed class ProvidersOptions
 {
     public TidalOptions Tidal { get; set; } = new();
+
+    public QobuzOptions Qobuz { get; set; } = new();
 
     public TuneInOptions TuneIn { get; set; } = new();
 }
@@ -95,6 +98,21 @@ public sealed class TidalOptions
     public long? CacheBytes { get; set; }
 
     public long ArtworkCacheBytes { get; set; } = TidalSettings.DefaultArtworkCacheBytes;
+}
+
+// Qobuz is registered only with an app id. The app id and secret are those of
+// a Qobuz app; the secret signs the stream requests and is never logged
+// (rule 7). Both are only ever read from here; the account signs in through
+// POST /api/v1/providers/qobuz/login.
+public sealed class QobuzOptions
+{
+    public string? AppId { get; set; }
+
+    public string? AppSecret { get; set; }
+
+    public QobuzQuality Quality { get; set; } = QobuzQuality.Lossless;
+
+    public long ArtworkCacheBytes { get; set; } = QobuzSettings.DefaultArtworkCacheBytes;
 }
 
 // The folders the indexer keeps in the library database, searched and browsed

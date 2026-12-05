@@ -5,7 +5,7 @@ your music; every room plays it **in sync** with the other rooms of its zone,
 **bit-perfect** where the sound card allows. A room can be a PC, a Raspberry Pi,
 an ESP32 audio board or a Teufel Raumfeld Connector 2 with a custom firmware.
 
-- **Music sources**: local folders and SMB shares, Tidal ([unofficial](#tidal)), TuneIn and
+- **Music sources**: local folders and SMB shares, Tidal ([unofficial](#tidal)), Qobuz ([unofficial](#qobuz)), TuneIn and
   web radio, with one search across all of them.
 - **Zones and rooms**: group rooms into zones, one queue per zone, per-room volume
   and equalizer.
@@ -103,10 +103,26 @@ working at any time, and TIDAL's terms of service may not permit it.
   deleted when it stops. Galdrun is not a downloader.
 - You use it at your own risk and are responsible for following TIDAL's terms.
 
+## Qobuz
+
+The Qobuz integration is **unofficial** in the same way as the Tidal one: it is
+not made, endorsed or supported by Qobuz, uses an interface Qobuz does not offer
+to third parties, can stop working at any time, and Qobuz's terms may not permit it.
+
+- You need your own paid Qobuz streaming subscription; tracks your account may
+  only preview are not played.
+- Galdrun ships **no** Qobuz app ID or secret; you enter your own in the server's
+  config file (`providers.qobuz.appId`, `appSecret`). Please don't ask for or
+  post them in issues.
+- You sign in once on the server's Services page with your Qobuz email and
+  password. They are sent to Qobuz only; the server keeps just Qobuz's sign-in token.
+- Tracks are held only while they play, as with Tidal. Galdrun is not a downloader.
+- You use it at your own risk and are responsible for following Qobuz's terms.
+
 ## Trademarks
 
 Galdrun is an independent project. It is not affiliated with, endorsed by or
-supported by Lautsprecher Teufel GmbH or TIDAL. Teufel, Raumfeld and TIDAL are
+supported by Lautsprecher Teufel GmbH, TIDAL or Qobuz. Teufel, Raumfeld, TIDAL and Qobuz are
 trademarks of their owners and are used here only to name the hardware Galdrun
 runs on and the services it works with.
 Installing the Galdrun firmware replaces the device's original software; Teufel's

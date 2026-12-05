@@ -9,8 +9,52 @@ like any client ([server.md](server.md)).
 
 - `src/Multiroom.App/MainView.axaml` and `ShellViewModel.cs`: the shell, its
   pages (shown by `IsVisible`, never removed) and navigation.
+- `src/Multiroom.App/ClientsView.axaml` and `ClientsViewModel.cs`: the Clients
+  page, as the server GUI's: rooms from the session's snapshots joined by id
+  with `GET clients/discovered`, read every 5 s only while the page shows
+  (quietly: a failure shows only the rooms). Attach/detach and forget; a room's
+  volume and mute reuse `RoomVolume`. It also holds the Diagnostics text.
+- `src/Multiroom.App/ClientDetailView.axaml` and `ClientDetailViewModel.cs`:
+  one client's page (page "Client", opened by a tap on a Clients row), as the
+  server GUI's room page: a header (rename, volume, rejoin, wake, picture,
+  forget) and its sections as rows, each opened as a page of its own
+  (`Section`; back closes it first). Settings are sent as they change, one
+  `PATCH rooms/{client}` field each; Device reads `rooms/{client}/network`,
+  `leds`, `power`, `bluetooth` and `update` when it opens. Sliders and arrow
+  fields (buffer in 500 ms steps, max volume, output latency) send a moment
+  after the last move (`SendDelay`). The equalizer (`EqualizerViewModel.cs`,
+  `EqCurve.cs`) is the web interface's: Basic and Advanced bands, profiles,
+  preamp with automatic headroom, the response computed with the core's
+  biquads; it sends the whole equalizer. The buttons stay in the web interface.
+  Sync & buffer follows the server's `rooms.sync` event and Diagnostics its
+  `system.metrics` (CPU, memory, temperature), each once a second and
+  dispatched only while a client's page shows; each measure is drawn with
+  `Sparkline.cs` over the samples since the page opened. Capabilities shows
+  the same features and format grid for every client, marked where it has them.
+- Android's volume keys (`MainActivity.DispatchKeyEvent` → `App.VolumeKey` →
+  `ShellViewModel.StepZoneVolume`) set the selected zone's volume while the
+  app is in front; with no zone the phone sets its own.
+- The menu (`ShellViewModel.MenuPages`) lists only Home, Clients, Settings and
+  Servers for now; the other pages stay reachable from the header, zone bar
+  and Home. The hamburger opens `MainView`'s `MenuRail` (icons from
+  `MenuIcons.cs`), open from page to page until the hamburger closes it (back
+  only folds its names), and narrows `BodyHost` and
+  `ChooserHost` by its width (a margin: a render shift cut the page's right
+  side off); the rail's arrow slides the names (`MenuPanel`) out beside it.
+  The Servers and manual pages have the plain GALDRUN chrome only before a
+  server is connected (`IsSetup`), the usual header and menu after.
+  Its lists use a plain `StackPanel`: a virtualizing panel realized while the
+  drawer was hidden kept only its first row until scrolled.
+- `ShellViewModel.Notify` shows a short note over the page (`NoticeToast`),
+  e.g. AI proposals (AutoFill) switched on or off.
 - `src/Multiroom.App/QueueView.axaml.cs`: the queue (drag, swipe, tap) on
-  `RecyclingRowPanel.cs`, one `QueueRowView` per visible row.
+  `RecyclingRowPanel.cs`, one `QueueRowView` per visible row. Its Clear, Save
+  and Edit are icons in `MainView`'s header while the queue shows (beside
+  AutoFill; while editing: delete marked, mark all, Done). Clear and Save ask
+  in `MainView`'s `ClearDialog` and
+  `SaveDialog` (state in `PlaybackViewModel`); Clear and Edit's delete send one
+  `DELETE` per item (no bulk API). Edit (class `editing` on the list) shows a
+  check box instead of the number and the grip; only then can rows be moved.
 - `src/Multiroom.App/SearchView.axaml` and `SearchViewModel.cs`: the Search
   page. It searches one kind at a time (`types`/`mediaType` of `/api/v1/search`)
   as you type, in all sources or one (`providers=`). Audiobooks use `types=books`:

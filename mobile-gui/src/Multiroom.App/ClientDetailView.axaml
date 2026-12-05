@@ -1,0 +1,511 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.ClientDetailView" x:DataType="vm:ClientDetailViewModel">
+ <!-- One client's page (ClientDetailViewModel): its header and its sections as rows, each opened as a page of its own:
+      the section's icon and name, then its settings with a line between each (as the web interface's room rows), a
+      muted label above a control and a note below where it says more. -->
+ <UserControl.Resources>
+  <SolidColorBrush x:Key="SliderTrackValueFill" Color="#CBEC97" />
+  <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#D6F2AC" />
+  <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#D6F2AC" />
+  <SolidColorBrush x:Key="SliderTrackFill" Color="#2E3638" />
+  <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#353E40" />
+  <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#353E40" />
+  <SolidColorBrush x:Key="SliderThumbBackground" Color="#EEF1ED" />
+  <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#FFFFFF" />
+  <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
+  <!-- Switches in the app's green, not Fluent's blue. -->
+  <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#CBEC97" />
+  <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#D6F2AC" />
+  <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#D6F2AC" />
+  <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#101315" />
+  <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#101315" />
+  <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#101315" />
+  <DataTemplate x:Key="Option" x:DataType="vm:SettingOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+  <!-- A measure: its name, its value large, a detail and its graph over the samples since the page opened. -->
+  <DataTemplate x:Key="FigureTile" x:DataType="vm:ClientFigure">
+   <StackPanel Spacing="3" Margin="0,0,12,18">
+    <TextBlock Text="{Binding Label}" Foreground="#9BA6A3" FontSize="12" TextTrimming="CharacterEllipsis" />
+    <TextBlock Text="{Binding Value}" FontSize="20" FontWeight="SemiBold" />
+    <TextBlock Text="{Binding Detail}" Foreground="#9BA6A3" FontSize="12" TextWrapping="Wrap"
+     IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <vm:Sparkline Points="{Binding Points}" IsOff="{Binding Off}" Height="34" Margin="0,4,0,0" IsVisible="{Binding Points.Count}" />
+   </StackPanel>
+  </DataTemplate>
+  <!-- A fact: its name at the left, its value at the right. -->
+  <DataTemplate x:Key="FactRow" x:DataType="vm:ClientFact">
+   <Grid ColumnDefinitions="Auto,*" Margin="0,5">
+    <TextBlock Text="{Binding Label}" Foreground="#9BA6A3" FontSize="13" Margin="0,0,16,0" />
+    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13" TextAlignment="Right" TextWrapping="Wrap" Classes.warn="{Binding Warn}" />
+   </Grid>
+  </DataTemplate>
+ </UserControl.Resources>
+ <UserControl.Styles>
+  <!-- A setting on a section's page: a line above it, no panel. -->
+  <Style Selector="Border.setting"><Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="BorderThickness" Value="0,1,0,0" /><Setter Property="Padding" Value="0,16" /></Style>
+  <Style Selector="StackPanel.field"><Setter Property="Spacing" Value="6" /></Style>
+  <Style Selector="StackPanel.field > TextBlock.label"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="13" /></Style>
+  <Style Selector="TextBlock.note"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="12" /><Setter Property="TextWrapping" Value="Wrap" /></Style>
+  <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="#EBCB8B" /></Style>
+  <Style Selector="TextBlock.part"><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,0,0,10" /></Style>
+  <Style Selector="TextBlock.colhead"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="11" /><Setter Property="TextAlignment" Value="Right" /></Style>
+  <Style Selector="TextBlock.accent"><Setter Property="Foreground" Value="#CBEC97" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Border.mark"><Setter Property="Background" Value="#252D30" /></Style>
+  <Style Selector="Border.mark.on"><Setter Property="Background" Value="#CBEC97" /></Style>
+  <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
+  <!-- A short fixed choice as a row of segments (single select): every choice in view, the picked one lit. -->
+  <Style Selector="ListBox.segments">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="ItemTemplate" Value="{StaticResource Option}" />
+   <Setter Property="ItemsPanel"><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></Setter>
+   <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.segments ListBoxItem">
+   <Setter Property="MinHeight" Value="40" /><Setter Property="Padding" Value="4,0" /><Setter Property="Margin" Value="0,0,1,0" />
+   <Setter Property="Background" Value="#1B2123" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ListBox.segments ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.segments ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#1B2123" /></Style>
+  <Style Selector="ListBox.segments ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.segments ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#2C372F" /></Style>
+  <Style Selector="ListBox.segments ListBoxItem TextBlock"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" />
+   <Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
+  <Style Selector="ListBox.segments ListBoxItem:selected TextBlock"><Setter Property="Foreground" Value="#CBEC97" /></Style>
+  <Style Selector="ListBox.segments:disabled"><Setter Property="Opacity" Value="0.5" /></Style>
+  <Style Selector="Button.action">
+   <Setter Property="Background" Value="#252D30" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="14,0" />
+   <Setter Property="Height" Value="40" /><Setter Property="MinHeight" Value="40" /><Setter Property="Margin" Value="0,0,8,8" /><Setter Property="FontSize" Value="14" />
+  </Style>
+  <Style Selector="Button.action:disabled"><Setter Property="Opacity" Value="0.4" /></Style>
+  <Style Selector="Button.action.danger"><Setter Property="Foreground" Value="#F4BA9D" /></Style>
+  <Style Selector="Button.sectionrow">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="4,12" />
+   <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Path.icon">
+   <Setter Property="Stroke" Value="#CBEC97" /><Setter Property="StrokeThickness" Value="1.6" /><Setter Property="StrokeLineCap" Value="Round" />
+   <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" />
+  </Style>
+  <Style Selector="Path.speaker">
+   <Setter Property="Stroke" Value="#A0A8AB" /><Setter Property="StrokeThickness" Value="1.5" /><Setter Property="StrokeLineCap" Value="Round" />
+   <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="20" /><Setter Property="Height" Value="20" />
+  </Style>
+  <Style Selector="Path.speaker.off"><Setter Property="Stroke" Value="#F4BA9D" /></Style>
+  <Style Selector="Button.mute">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="0" />
+   <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" /><Setter Property="HorizontalContentAlignment" Value="Center" />
+   <Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="BorderThickness" Value="1" />
+  </Style>
+ </UserControl.Styles>
+ <Grid>
+  <!-- The overview: the header, then a row per section. -->
+  <ScrollViewer x:Name="Overview" IsVisible="{Binding IsOverview}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel Spacing="16" MaxWidth="760">
+    <Grid ColumnDefinitions="88,*">
+     <Border Width="88" Height="88" CornerRadius="12" ClipToBounds="True" Background="#252D30" VerticalAlignment="Top">
+      <Grid>
+       <Image Source="{Binding Row.Picture, FallbackValue={x:Null}}" Stretch="UniformToFill" />
+       <Path IsVisible="{Binding !Row.HasRoom, FallbackValue=True}" Width="32" Height="32" Stroke="#9BA6A3" StrokeThickness="1.6" StrokeJoin="Round" Stretch="Uniform"
+        Data="M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0" />
+      </Grid>
+     </Border>
+     <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="4" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !IsRenaming}">
+       <TextBlock x:Name="ClientName" Text="{Binding Row.Name, FallbackValue=''}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+       <Button x:Name="RenameButton" Grid.Column="1" Classes="mute" BorderThickness="0" Command="{Binding StartRenameCommand}" IsEnabled="{Binding Connected}"
+        AutomationProperties.Name="Rename" ToolTip.Tip="Rename (while connected)">
+        <Path Classes="speaker" Data="M 4,20 L 8.5,19 L 19,8.5 L 15.5,5 L 5,15.5 Z M 13.5,7 L 17,10.5" />
+       </Button>
+      </Grid>
+      <StackPanel Spacing="8" IsVisible="{Binding IsRenaming}">
+       <TextBox x:Name="RenameBox" Text="{Binding RenameText}" MaxLength="64" AutomationProperties.Name="Room name" />
+       <StackPanel Orientation="Horizontal">
+        <Button Classes="action" Content="Save" Command="{Binding SaveRenameCommand}" />
+        <Button Classes="action" Content="Cancel" Command="{Binding CancelRenameCommand}" />
+       </StackPanel>
+      </StackPanel>
+      <TextBlock Text="{Binding Row.Detail, FallbackValue=''}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+      <TextBlock Text="{Binding Row.Address, FallbackValue=''}" Classes="note" TextWrapping="NoWrap" />
+     </StackPanel>
+    </Grid>
+    <ItemsControl ItemsSource="{Binding Row.Chips, FallbackValue={x:Null}}">
+     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientChip">
+      <Border Background="#1B2123" CornerRadius="4" Padding="7,3" Margin="0,0,6,6"><TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" FontSize="12" /></Border>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Text="{Binding OfflineNote}" Classes="note warn" IsVisible="{Binding HasOfflineNote}" />
+    <StackPanel Spacing="16" IsVisible="{Binding HasRoom}">
+     <!-- The room's own volume and mute, as on the Clients page. -->
+     <Grid ColumnDefinitions="*,Auto,Auto" IsEnabled="{Binding Row.CanSetVolume, FallbackValue=False}">
+      <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" Margin="0,-8"
+       Value="{Binding Row.Room.Volume, Mode=TwoWay, FallbackValue=0}" AutomationProperties.Name="Room volume" />
+      <TextBlock Grid.Column="1" Text="{Binding Row.Room.VolumeText, FallbackValue=''}" Classes="note" FontSize="13" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center" />
+      <Button Grid.Column="2" Classes="mute" Margin="10,0,0,0" Command="{Binding Row.Room.ToggleMuteCommand, FallbackValue={x:Null}}"
+       AutomationProperties.Name="{Binding Row.Room.MuteLabel, FallbackValue=''}">
+       <Grid>
+        <Path Classes="speaker" IsVisible="{Binding !Row.Room.Muted, FallbackValue=True}" Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 12,6.5 Q 16,10 12,13.5 M 15,3 Q 22,10 15,17" />
+        <Path Classes="speaker off" IsVisible="{Binding Row.Room.Muted, FallbackValue=False}" Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 13,7 L 19,13 M 19,7 L 13,13" />
+       </Grid>
+      </Button>
+     </Grid>
+     <WrapPanel>
+      <Button Classes="action" Content="Rejoin" Command="{Binding RejoinCommand}" IsEnabled="{Binding CanRejoin}" />
+      <Button Classes="action" Content="Wake" Command="{Binding WakeCommand}" IsVisible="{Binding CanWake}" />
+      <Button x:Name="SetPictureButton" Classes="action" Content="Picture…" Click="PickPicture" />
+      <Button Classes="action" Content="Remove picture" Command="{Binding RemovePictureCommand}" />
+      <Button Classes="action danger" Content="{Binding ForgetLabel}" Command="{Binding ForgetCommand}" IsEnabled="{Binding CanForget}"
+       ToolTip.Tip="Only a room that is not connected can be forgotten" />
+     </WrapPanel>
+    </StackPanel>
+    <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}">
+     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientSection">
+      <Button Classes="sectionrow" Command="{Binding $parent[vm:ClientDetailView].((vm:ClientDetailViewModel)DataContext).OpenSectionCommand, FallbackValue={x:Null}}"
+       CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Title}">
+       <Grid ColumnDefinitions="Auto,*,Auto">
+        <Path Classes="icon" Data="{Binding Icon}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+         <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+         <TextBlock Text="{Binding Summary}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        </StackPanel>
+        <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
+       </Grid>
+      </Button>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- A section's page: its icon and name, then its settings one under the other, a line between each. -->
+  <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsOverview}">
+   <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,0,0,8">
+    <Path Classes="icon" Data="{Binding SectionIcon}" VerticalAlignment="Center" />
+    <TextBlock x:Name="SectionTitle" Text="{Binding Section, FallbackValue=''}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+   </StackPanel>
+   <Grid Grid.Row="1">
+
+  <!-- Audio. -->
+  <ScrollViewer IsVisible="{Binding IsAudio}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <Border Classes="setting" IsVisible="{Binding AudioDevices.Count}"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Output device" />
+     <Grid ColumnDefinitions="*,Auto">
+      <ComboBox x:Name="AudioDevicePicker" ItemsSource="{Binding AudioDevices}" SelectedItem="{Binding SelectedAudioDevice}" ItemTemplate="{StaticResource Option}" AutomationProperties.Name="Output device" />
+      <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Rescan" Command="{Binding RescanCommand}" />
+     </Grid>
+     <TextBlock Text="{Binding AudioDeviceNote}" Classes="note warn" IsVisible="{Binding AudioDeviceNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Audio control" />
+     <ListBox Classes="segments" ItemsSource="{x:Static vm:ClientDetailViewModel.AudioControls}" SelectedItem="{Binding SelectedAudioControl}" AutomationProperties.Name="Audio control" />
+     <TextBlock Text="{Binding BitPerfectNote}" Classes="note" />
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding SelectedVolumeControl, Converter={x:Static ObjectConverters.IsNotNull}}"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Volume control" />
+     <ListBox Classes="segments" ItemsSource="{x:Static vm:ClientDetailViewModel.VolumeControls}" SelectedItem="{Binding SelectedVolumeControl}" AutomationProperties.Name="Volume control" />
+     <TextBlock Text="{Binding VolumeControlNote}" Classes="note" />
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding HasNormalization}">
+     <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+       <TextBlock Text="Normalization" FontWeight="SemiBold" />
+       <TextBlock Text="All tracks equally loud; in software, so not under Force Bit-Perfect." Classes="note" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding Normalization}" IsEnabled="{Binding !IsStrict}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Normalization" />
+     </Grid>
+    </Border>
+    <Border Classes="setting" IsVisible="{Binding HasDriftCorrection}"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Drift correction" />
+     <ListBox Classes="segments" ItemsSource="{x:Static vm:ClientDetailViewModel.DriftCorrections}" SelectedItem="{Binding SelectedDriftCorrection}" AutomationProperties.Name="Drift correction" />
+     <TextBlock Text="{Binding DriftCorrectionNote}" Classes="note" />
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding HasBuffer}"><StackPanel Classes="field">
+     <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="Buffer size" /><TextBlock Grid.Column="1" Text="{Binding BufferText}" FontWeight="SemiBold" /></Grid>
+     <Slider x:Name="BufferSlider" Minimum="1000" Maximum="11000" TickFrequency="500" IsSnapToTickEnabled="True" SmallChange="500" LargeChange="1000"
+      Value="{Binding BufferMs}" AutomationProperties.Name="Buffer size" />
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Equalizer: on/off, a profile, Basic or Advanced bands over the response, the preamp, reset and save. -->
+  <ScrollViewer IsVisible="{Binding IsEqualizer}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760" DataContext="{Binding Eq}" x:DataType="vm:EqualizerViewModel">
+    <Border Classes="setting">
+     <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+       <TextBlock Text="Equalizer" FontWeight="SemiBold" />
+       <TextBlock Text="{Binding Status}" Classes="note" />
+      </StackPanel>
+      <ToggleSwitch x:Name="EqualizerSwitch" Grid.Column="1" IsChecked="{Binding Enabled}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Equalizer" />
+     </Grid>
+    </Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Profile" />
+     <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" ItemTemplate="{StaticResource Option}" PlaceholderText="Apply a profile…" AutomationProperties.Name="Apply a profile" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Spacing="12">
+     <Grid ColumnDefinitions="*,*" Height="40">
+      <Button Classes="tab" Classes.selected="{Binding !IsAdvanced}" Command="{Binding UseBasicCommand}" BorderThickness="0"><TextBlock Text="Basic" /></Button>
+      <Button Grid.Column="1" Classes="tab" Classes.selected="{Binding IsAdvanced}" Command="{Binding UseAdvancedCommand}"><TextBlock Text="Advanced" /></Button>
+     </Grid>
+     <Grid Height="140">
+      <vm:EqCurve Points="{Binding Response}" Range="12" />
+      <!-- Basic: ten sliders over the response, the frequencies under them. -->
+      <ItemsControl x:Name="BasicBands" ItemsSource="{Binding Bands}" IsVisible="{Binding ShowBasic}">
+       <!-- Only the knobs: a fill from the bottom would hide the response behind them. -->
+       <ItemsControl.Resources>
+        <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackFill" Color="#262E30" />
+       </ItemsControl.Resources>
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:EqBand">
+        <Slider Orientation="Vertical" Minimum="-12" Maximum="12" TickFrequency="0.5" IsSnapToTickEnabled="True" SmallChange="0.5" LargeChange="1"
+         Value="{Binding GainDb}" HorizontalAlignment="Center" AutomationProperties.Name="{Binding FrequencyLabel, StringFormat='{}{0} Hz gain'}" />
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </Grid>
+     <ItemsControl ItemsSource="{Binding Bands}" IsVisible="{Binding ShowBasic}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:EqBand">
+       <StackPanel HorizontalAlignment="Center"><TextBlock Text="{Binding FrequencyLabel}" Classes="note" HorizontalAlignment="Center" /><TextBlock Text="{Binding GainLabel}" FontSize="11" HorizontalAlignment="Center" /></StackPanel>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     <StackPanel Spacing="8" IsVisible="{Binding ShowOther}">
+      <TextBlock Text="These bands are not the ten of Basic; edit them under Advanced, or start over with Basic." Classes="note" />
+      <Button Classes="action" Content="Replace with Basic" Command="{Binding ResetCommand}" />
+     </StackPanel>
+     <!-- Advanced: a row per band. -->
+     <ItemsControl x:Name="AdvancedBands" ItemsSource="{Binding Bands}" IsVisible="{Binding IsAdvanced}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:EqBand">
+       <Grid ColumnDefinitions="*,*,*,Auto" RowDefinitions="Auto,Auto">
+        <ComboBox Grid.ColumnSpan="3" ItemsSource="{x:Static vm:EqBand.Types}" SelectedItem="{Binding Type}" ItemTemplate="{StaticResource Option}" Margin="0,0,0,6" AutomationProperties.Name="Band type" />
+        <Button Grid.Column="3" Classes="mute" Margin="8,0,0,6" BorderThickness="0" Command="{Binding $parent[vm:ClientDetailView].((vm:ClientDetailViewModel)DataContext).Eq.RemoveBandCommand, FallbackValue={x:Null}}"
+         CommandParameter="{Binding}" AutomationProperties.Name="Remove band">
+         <Path Classes="speaker off" Data="M 5,5 L 15,15 M 15,5 L 5,15" />
+        </Button>
+        <NumericUpDown Grid.Row="1" Value="{Binding FrequencyHz}" Minimum="10" Maximum="24000" Increment="1" FormatString="0" Margin="0,0,6,0" AutomationProperties.Name="Frequency Hz" ToolTip.Tip="Hz" />
+        <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding GainDb}" Minimum="-24" Maximum="24" Increment="0.5" FormatString="0.0" Margin="0,0,6,0" IsEnabled="{Binding UsesGain}" AutomationProperties.Name="Gain dB" ToolTip.Tip="dB" />
+        <NumericUpDown Grid.Row="1" Grid.Column="2" Value="{Binding Q}" Minimum="0.1" Maximum="10" Increment="0.1" FormatString="0.00" AutomationProperties.Name="Q" ToolTip.Tip="Q" />
+       </Grid>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     <Button Classes="action" Content="Add band" Command="{Binding AddBandCommand}" IsEnabled="{Binding CanAddBand}" IsVisible="{Binding IsAdvanced}" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="Preamp" /><TextBlock Grid.Column="1" Text="{Binding PreampText}" FontWeight="SemiBold" /></Grid>
+     <Slider Minimum="-30" Maximum="12" TickFrequency="0.1" IsSnapToTickEnabled="True" SmallChange="0.5" LargeChange="1" Value="{Binding PreampDb}" IsEnabled="{Binding !AutoPreamp}" AutomationProperties.Name="Preamp" />
+     <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{Binding PeakText}" Classes="note" Classes.warn="{Binding MayClip}" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+       <TextBlock Text="Auto" Classes="note" VerticalAlignment="Center" />
+       <ToggleSwitch IsChecked="{Binding AutoPreamp}" OnContent="" OffContent="" AutomationProperties.Name="Automatic preamp" />
+      </StackPanel>
+     </Grid>
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Save as profile" />
+     <Grid ColumnDefinitions="*,Auto">
+      <TextBox Text="{Binding ProfileName}" PlaceholderText="Profile name" MaxLength="64" AutomationProperties.Name="Profile name" />
+      <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Save" Command="{Binding SaveProfileCommand}" />
+     </Grid>
+     <Button Classes="action" Content="Reset" Command="{Binding ResetCommand}" Margin="0,8,0,0" />
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Sync & buffer: the measures with their graphs, then the room's own timing. -->
+  <ScrollViewer IsVisible="{Binding IsSync}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <TextBlock Text="Measured while the room is connected." Classes="note" IsVisible="{Binding !Figures.Count}" Margin="0,0,0,12" />
+    <ItemsControl ItemsSource="{Binding Figures}" ItemTemplate="{StaticResource FigureTile}">
+     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+
+    </ItemsControl>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="Max volume" /><TextBlock Grid.Column="1" Text="{Binding MaxVolumeText}" FontWeight="SemiBold" /></Grid>
+     <Grid ColumnDefinitions="Auto,*,Auto">
+      <Button Classes="mute" Command="{Binding MaxVolumeStepCommand}" CommandParameter="-1" AutomationProperties.Name="One dB less">
+       <Path Classes="speaker" Data="M 5,10 L 15,10" />
+      </Button>
+      <Slider x:Name="MaxVolumeSlider" Grid.Column="1" Margin="10,-8" Minimum="-60" Maximum="0" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3"
+       Value="{Binding MaxVolumeDb}" AutomationProperties.Name="Max volume" />
+      <Button Grid.Column="2" Classes="mute" Command="{Binding MaxVolumeStepCommand}" CommandParameter="1" AutomationProperties.Name="One dB more">
+       <Path Classes="speaker" Data="M 5,10 L 15,10 M 10,5 L 10,15" />
+      </Button>
+     </Grid>
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="Output latency" /><TextBlock Grid.Column="1" Text="{Binding LatencyText}" FontWeight="SemiBold" /></Grid>
+     <!-- The slider for the rough value, - and + a millisecond each. -->
+     <Grid ColumnDefinitions="Auto,*,Auto">
+      <Button Classes="mute" Command="{Binding LatencyStepCommand}" CommandParameter="-1" AutomationProperties.Name="One millisecond less">
+       <Path Classes="speaker" Data="M 5,10 L 15,10" />
+      </Button>
+      <Slider x:Name="LatencySlider" Grid.Column="1" Margin="10,-8" Minimum="0" Maximum="{x:Static vm:ClientDetailViewModel.MaxLatencyMs}" TickFrequency="1" IsSnapToTickEnabled="True"
+       SmallChange="1" LargeChange="10" Value="{Binding OutputLatencyMs}" AutomationProperties.Name="Output latency" />
+      <Button Grid.Column="2" Classes="mute" Command="{Binding LatencyStepCommand}" CommandParameter="1" AutomationProperties.Name="One millisecond more">
+       <Path Classes="speaker" Data="M 5,10 L 15,10 M 10,5 L 10,15" />
+      </Button>
+     </Grid>
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Device: read from the device when opened. -->
+  <ScrollViewer IsVisible="{Binding IsDevice}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <TextBlock Text="Reading the device's settings…" Classes="note" IsVisible="{Binding IsDeviceLoading}" Margin="0,0,0,8" />
+    <TextBlock Text="{Binding DeviceNote}" Classes="note warn" IsVisible="{Binding DeviceNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
+    <Border Classes="setting" IsVisible="{Binding HasEthernet}"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Ethernet speed" />
+     <ListBox Classes="segments" ItemsSource="{x:Static vm:ClientDetailViewModel.EthernetSpeeds}" SelectedItem="{Binding SelectedEthernet}" AutomationProperties.Name="Ethernet speed" />
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding HasLeds}">
+     <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+       <TextBlock Text="LEDs" FontWeight="SemiBold" />
+       <TextBlock Text="Boot and firmware update indications stay on." Classes="note" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding LedsOn}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="LEDs" />
+     </Grid>
+    </Border>
+    <Border Classes="setting" IsVisible="{Binding HasBluetooth}"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Bluetooth quality" />
+     <ListBox Classes="segments" ItemsSource="{x:Static vm:ClientDetailViewModel.BluetoothQualities}" SelectedItem="{Binding SelectedBluetooth}"
+      IsEnabled="{Binding !BluetoothBusy}" AutomationProperties.Name="Bluetooth quality" />
+     <TextBlock Text="Bluetooth restarts with a new quality." Classes="note" />
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding HasPower}"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Power" />
+     <TextBlock Text="{Binding PowerState}" FontWeight="SemiBold" />
+     <WrapPanel>
+      <Button Classes="action" Content="Standby" Command="{Binding PowerCommand}" CommandParameter="standbyOn" />
+      <Button Classes="action" Content="Wake" Command="{Binding PowerCommand}" CommandParameter="standbyOff" />
+      <Button Classes="action danger" Content="Deep sleep" Command="{Binding PowerCommand}" CommandParameter="deepSleep" IsVisible="{Binding HasDeepSleep}" />
+     </WrapPanel>
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding HasPower}"><StackPanel Classes="field">
+     <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="Standby after" /><TextBlock Grid.Column="1" Text="{Binding StandbyText}" FontWeight="SemiBold" /></Grid>
+     <Slider x:Name="StandbySlider" Minimum="0" Maximum="{x:Static vm:ClientDetailViewModel.IdleSteps}" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1"
+      Value="{Binding StandbyStep}" AutomationProperties.Name="Standby after" />
+     <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasDeepSleep}" Margin="0,8,0,0"><TextBlock Classes="label" Text="Deep sleep after" /><TextBlock Grid.Column="1" Text="{Binding DeepSleepText}" FontWeight="SemiBold" /></Grid>
+     <Slider x:Name="DeepSleepSlider" Minimum="0" Maximum="{x:Static vm:ClientDetailViewModel.IdleSteps}" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="1"
+      Value="{Binding DeepSleepStep}" IsVisible="{Binding HasDeepSleep}" AutomationProperties.Name="Deep sleep after" />
+     <TextBlock Text="Deep sleep counts from the same idle start as standby." Classes="note" IsVisible="{Binding HasDeepSleep}" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Client update" />
+     <TextBlock Text="{Binding UpdateVersion}" FontWeight="SemiBold" />
+     <Button Classes="action" Content="{Binding UpdateLabel}" Command="{Binding UpdateCommand}" IsVisible="{Binding CanUpdate}" />
+     <TextBlock Text="{Binding UpdateNote}" Classes="note" IsVisible="{Binding UpdateNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+
+  <ScrollViewer IsVisible="{Binding IsListening}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Listener" />
+     <ComboBox ItemsSource="{Binding Listeners}" SelectedItem="{Binding SelectedListener}" ItemTemplate="{StaticResource Option}" AutomationProperties.Name="Listener" />
+     <TextBlock Text="Their likes, plays and book positions. A zone with rooms of different listeners belongs to the household." Classes="note" />
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Capabilities: the same features and format grid for every client, marked where it has them. -->
+  <ScrollViewer IsVisible="{Binding IsCapabilities}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <ItemsControl x:Name="FeatureList" ItemsSource="{Binding Features}">
+     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientFeature">
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="Auto,*">
+        <Border Width="28" Height="28" CornerRadius="14" VerticalAlignment="Top" Classes="mark" Classes.on="{Binding Available}">
+         <Panel>
+          <Path IsVisible="{Binding Available}" Data="M 8,14.5 L 12,18.5 L 20,9.5" Stroke="#101315" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="28" Height="28" />
+          <Path IsVisible="{Binding !Available}" Data="M 10,10 L 18,18 M 18,10 L 10,18" Stroke="#9BA6A3" StrokeThickness="1.8" StrokeLineCap="Round" Width="28" Height="28" />
+         </Panel>
+        </Border>
+        <StackPanel Grid.Column="1" Margin="14,2,0,0" Spacing="3">
+         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+         <TextBlock Text="{Binding Detail}" Classes="note" />
+        </StackPanel>
+       </Grid>
+      </Border>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Border Classes="setting"><StackPanel Spacing="10">
+     <TextBlock Text="Formats" FontWeight="SemiBold" />
+     <TextBlock Text="{Binding FormatNote}" Classes="note" />
+     <!-- Sample rates down, sample types across; a dot where the device plays it. -->
+     <Grid ColumnDefinitions="76,*" Margin="0,4,0,0">
+      <ItemsControl Grid.Column="1" ItemsSource="{x:Static vm:ClientDetailViewModel.SampleTypes}">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingOption">
+        <TextBlock Text="{Binding Label}" Classes="note" FontSize="11" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </Grid>
+     <ItemsControl x:Name="FormatGrid" ItemsSource="{Binding FormatRows}">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:FormatRow">
+       <Grid ColumnDefinitions="76,*" Height="30">
+        <TextBlock Text="{Binding Rate}" FontSize="13" VerticalAlignment="Center" Classes.accent="{Binding Preferred}" />
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding Types}">
+         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+         <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:Boolean">
+          <Panel>
+           <Ellipse Width="10" Height="10" Fill="#CBEC97" IsVisible="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+           <Ellipse Width="6" Height="6" Fill="#2E3638" IsVisible="{Binding !$self.DataContext}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Panel>
+         </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </Grid>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Diagnostics: the device's figures live, the device, the playback plan and the settings as the core has them. -->
+  <ScrollViewer IsVisible="{Binding IsDiagnostics}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <Border Classes="setting" IsVisible="{Binding SystemFigures.Count}" BorderThickness="0"><StackPanel>
+     <TextBlock Classes="part" Text="System" />
+     <ItemsControl x:Name="SystemTiles" ItemsSource="{Binding SystemFigures}" ItemTemplate="{StaticResource FigureTile}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+     </ItemsControl>
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding DeviceFacts.Count}"><StackPanel>
+     <TextBlock Classes="part" Text="Device" />
+     <ItemsControl ItemsSource="{Binding DeviceFacts}" ItemTemplate="{StaticResource FactRow}" />
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding PlaybackFacts.Count}"><StackPanel>
+     <TextBlock Classes="part" Text="Playback" />
+     <ItemsControl x:Name="PlaybackFactList" ItemsSource="{Binding PlaybackFacts}" ItemTemplate="{StaticResource FactRow}" />
+    </StackPanel></Border>
+    <Border Classes="setting" IsVisible="{Binding SettingRows.Count}"><StackPanel>
+     <TextBlock Classes="part" Text="Settings" />
+     <Grid ColumnDefinitions="1.3*,*,*,*" Margin="0,0,0,4">
+      <TextBlock Grid.Column="1" Text="Wanted" Classes="colhead" />
+      <TextBlock Grid.Column="2" Text="Sent" Classes="colhead" />
+      <TextBlock Grid.Column="3" Text="Core" Classes="colhead" />
+     </Grid>
+     <ItemsControl ItemsSource="{Binding SettingRows}">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingRow">
+       <Grid ColumnDefinitions="1.3*,*,*,*" Margin="0,5">
+        <TextBlock Text="{Binding Setting}" Foreground="#9BA6A3" FontSize="13" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Text="{Binding Desired}" FontSize="13" TextAlignment="Right" />
+        <TextBlock Grid.Column="2" Text="{Binding Effective}" FontSize="13" TextAlignment="Right" />
+        <TextBlock Grid.Column="3" Text="{Binding Core}" FontSize="13" TextAlignment="Right" Classes.warn="{Binding Differs}" />
+       </Grid>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     <TextBlock Text="Sent is wanted with the zone's volume and mute applied; a core value in yellow differs from it." Classes="note" Margin="0,8,0,0" />
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+   </Grid>
+  </Grid>
+ </Grid>
+</UserControl>

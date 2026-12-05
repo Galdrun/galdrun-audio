@@ -120,6 +120,7 @@ public partial class MainView : UserControl
                 _zoneSetup.Changed();
                 if (_model.IsZoneSetup) _zoneSetup.SlideIn();
             }
+            if (e.PropertyName == nameof(ShellViewModel.IsQueue) && !_model.IsQueue) _model.Playback.IsEditing = false;
             if (e.PropertyName == nameof(ShellViewModel.IsQueue))
             {
                 _queue.Changed();
@@ -129,7 +130,15 @@ public partial class MainView : UserControl
                 Avalonia.Threading.Dispatcher.UIThread.Post(QueuePage.ScrollToCurrent, Avalonia.Threading.DispatcherPriority.Loaded);
             }
         };
+        _model.Playback.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlaybackViewModel.IsSavingQueue) && _model.Playback.IsSavingQueue)
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => SaveName.Focus(), Avalonia.Threading.DispatcherPriority.Loaded);
+        };
         AttachedToVisualTree += (_, _) => { if (TopLevel.GetTopLevel(this) is { } top) top.BackRequested += SystemBack; };
+        Func<int, bool> volumeKey = _model.StepZoneVolume;
+        AttachedToVisualTree += (_, _) => App.VolumeKey = volumeKey;
+        DetachedFromVisualTree += (_, _) => { if (App.VolumeKey == volumeKey) App.VolumeKey = null; };
         DetachedFromVisualTree += (_, _) => { if (TopLevel.GetTopLevel(this) is { } top) top.BackRequested -= SystemBack; };
         // A right click (or the mouse's back button) is the desktop's system back, wherever it lands, unless it
         // opened something there (a Home cover's sheet). Lists and buttons mark pointer events handled, so look past that.
@@ -162,10 +171,12 @@ public partial class MainView : UserControl
     // The menus show the page, never set it on their own: Browse is not among them (OneWay selection).
     private void PagePicked(object? sender, SelectionChangedEventArgs e)
     {
-        if (e.AddedItems is [string page]) { _model.SelectedPage = page; _model.IsMenuOpen = false; }
+        if (e.AddedItems is [string page]) _model.SelectedPage = page;
     }
     // On the queue already, its button brings the playing track back to the middle, as opening the queue does.
     private void QueueTapped(object? sender, RoutedEventArgs e) { if (_model.IsQueue) QueuePage.ScrollToCurrent(); }
-    private void MenuScrimTapped(object? sender, TappedEventArgs e) => _model.IsMenuOpen = false;
+    private void ClearScrimTapped(object? sender, TappedEventArgs e) => _model.Playback.IsConfirmingClear = false;
+    private void SaveScrimTapped(object? sender, TappedEventArgs e) => _model.Playback.IsSavingQueue = false;
+    private void MenuScrimTapped(object? sender, TappedEventArgs e) => _model.IsMenuExpanded = false;
     private void SheetScrimTapped(object? sender, Avalonia.Input.TappedEventArgs e) => _model.Home.CloseSheet();
 }

@@ -127,7 +127,6 @@ public sealed class QueueInteractionTests
         try
         {
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Assert.Equal("2 tracks", view.FindControl<TextBlock>("QueueCount")!.Text);
             Assert.Equal([(true, "First"), (false, "Second")], model.Items.Select(r => (r.IsCurrent, r.Title)));
             Assert.Equal(2, model.Items[1].Number);
             var rows = Rows(view);
@@ -146,6 +145,7 @@ public sealed class QueueInteractionTests
     public void Dragging_the_handle_moves_the_row_and_reorders_the_queue()
     {
         var (model, paths, bodies) = Model();
+        model.IsEditing = true; // The grip shows only in Edit.
         var view = new QueueView { DataContext = model };
         var window = new Window { Width = 500, Height = 400, Content = view };
         try
@@ -181,6 +181,7 @@ public sealed class QueueInteractionTests
     public void Dropping_a_row_on_itself_leaves_the_queue_unchanged()
     {
         var (model, paths, _) = Model();
+        model.IsEditing = true;
         var view = new QueueView { DataContext = model };
         var window = new Window { Width = 500, Height = 400, Content = view };
         try
@@ -200,6 +201,30 @@ public sealed class QueueInteractionTests
     }
 
     [AvaloniaFact]
+    public void Edit_shows_check_boxes_and_grips_and_a_tap_marks_instead_of_playing()
+    {
+        var (model, paths, _) = Model();
+        var view = new QueueView { DataContext = model };
+        var window = new Window { Width = 500, Height = 400, Content = view };
+        try
+        {
+            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            var rows = Rows(view);
+            Border Part(string name) => rows[0].GetVisualDescendants().OfType<Border>().First(border => border.Classes.Contains(name));
+            Assert.False(Part("rowcheck").IsVisible); Assert.False(Part("grip").IsVisible);
+            model.IsEditing = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.True(Part("rowcheck").IsVisible); Assert.True(Part("grip").IsVisible);
+            Assert.False(rows[0].GetVisualDescendants().OfType<Panel>().First(panel => panel.Classes.Contains("numbers")).IsVisible);
+            var tap = rows[0].TranslatePoint(new Point(120, rows[0].Bounds.Height / 2), window)!.Value;
+            window.MouseDown(tap, MouseButton.Left); window.MouseUp(tap, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+            Assert.Contains("marked", rows[0].Classes); Assert.True(model.HasMarked); Assert.Empty(paths); // Marked, not played.
+            model.IsEditing = false; Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain("marked", rows[0].Classes); Assert.False(Part("rowcheck").IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Swiping_right_slides_in_the_left_delete_button_and_delete_removes_the_item()
     {
         var (model, paths, _) = Model();
@@ -211,7 +236,7 @@ public sealed class QueueInteractionTests
             var rows = Rows(view);
             var delete = rows[0].GetVisualDescendants().OfType<Button>().First(button => button.Classes.Contains("rowdelete"));
             var grip = rows[0].GetVisualDescendants().OfType<Border>().First(border => border.Classes.Contains("grip"));
-            Assert.False(delete.IsVisible); Assert.True(grip.IsVisible);
+            Assert.False(delete.IsVisible); Assert.False(grip.IsVisible); // The grip shows only in Edit.
             var press = rows[0].TranslatePoint(new Point(60, rows[0].Bounds.Height / 2), window)!.Value;
             window.MouseDown(press, MouseButton.Left);
             window.MouseMove(press + new Vector(90, 0)); Dispatcher.UIThread.RunJobs();

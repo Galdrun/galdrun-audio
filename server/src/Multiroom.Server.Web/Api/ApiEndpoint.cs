@@ -162,6 +162,7 @@ public sealed partial class ApiEndpoint(
         MapCollections(app);
         MapLibrary(app);
         MapTidal(app);
+        MapQobuz(app);
         MapArtwork(app);
         MapServer(app);
         MapLikes(app);

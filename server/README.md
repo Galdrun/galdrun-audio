@@ -6,7 +6,7 @@ what to play; the core streams it in sync to the [clients](../client/README.md).
 You control everything in the browser, through the API, or by asking an AI.
 
 - **Music sources**: your own files (local folders and SMB shares, with a
-  library, covers and metadata from MusicBrainz), Tidal (unofficial, see the [main README](../README.md#tidal)), TuneIn and
+  library, covers and metadata from MusicBrainz), Tidal (unofficial, see the [main README](../README.md#tidal)), Qobuz (unofficial, see the [main README](../README.md#qobuz)), TuneIn and
   web radio. One search across all of them.
 - **Zones and rooms**: group rooms into zones, one queue per zone, playlists,
   favourites, likes, play history, audiobook positions and AutoFill when a queue

@@ -137,6 +137,9 @@ public sealed partial class MultiroomClient : IDisposable
         SendAsync(HttpMethod.Patch, $"zones/{Escape(zone)}/queue", new { repeat, shuffle }, ct);
     public Task<JsonElement?> MoveQueueAsync(string zone, long item, int index, CancellationToken ct) =>
         SendAsync(HttpMethod.Patch, $"zones/{Escape(zone)}/queue/items/{item}", new { index }, ct);
+    // The queue as a stored playlist at the top level; 409 alreadyExists for a name in use, unless overwrite.
+    public Task<QueueSaved> SaveQueueAsync(string zone, string name, bool overwrite, CancellationToken ct) =>
+        SendTypedAsync<QueueSaved>(HttpMethod.Post, $"zones/{Escape(zone)}/queue/save", new { name, overwrite }, ct);
     public Task<JsonElement?> RemoveQueueAsync(string zone, long item, CancellationToken ct) =>
         SendAsync(HttpMethod.Delete, $"zones/{Escape(zone)}/queue/items/{item}", null, ct);
     public Task<JsonElement?> SetClientsAsync(string zone, IReadOnlyList<string> clients, CancellationToken ct) =>

@@ -1,0 +1,662 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Multiroom.App.Api;
+
+namespace Multiroom.App;
+
+// A choice in one of the page's pickers: what is sent, and what is shown.
+public sealed record SettingOption(string Value, string Label);
+// A feature of the client's device on the Capabilities page, marked where it has it.
+public sealed record ClientFeature(string Title, string Detail, bool Available);
+// A sample rate of the Capabilities grid: one mark per SampleTypes column, lit where the device plays it.
+public sealed record FormatRow(string Rate, bool Preferred, IReadOnlyList<bool> Types);
+// A row of the client page's overview: a section and a line of what it holds; a tap opens the section.
+public sealed partial class ClientSection(string key, string title, string icon) : ObservableObject
+{
+    public string Key { get; } = key;
+    public string Title { get; } = title;
+    public string Icon { get; } = icon;
+    // Kept up to date in place (once a second for Sync & buffer and Diagnostics), its row staying as it is.
+    [ObservableProperty] private string _summary = "";
+}
+// A measure of Sync & buffer: its latest value and its values over the samples read while the page is open (the
+// rooms.sync event, once a second); Off dims one the room is not given (applied ppm on an uncorrected room).
+public sealed record ClientFigure(string Label, string Value, IReadOnlyList<double> Points, bool Off = false, string? Detail = null);
+// A line of Diagnostics: what it is and its value, warn where it needs a look.
+public sealed record ClientFact(string Label, string Value, bool Warn = false);
+// A setting as wanted, as sent (the zone's volume and mute applied) and as the core has it; Differs where the core's
+// is not what was sent.
+public sealed record SettingRow(string Setting, string Desired, string Effective, string Core, bool Differs);
+
+// One client's page, as the web interface's room page (server-gui roomSettings): a header with its picture, name,
+// state, zone, volume and actions, and its settings in sections, each opened as a page of its own (Section). The
+// room comes from the session's snapshots (ClientsViewModel.Update), the device's own settings are read when Device
+// opens. The equalizer is only switched on or off here; its curve and the buttons are set in the web interface.
+public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
+{
+    public const string Audio = "Audio", Equalizer = "Equalizer", Sync = "Sync & buffer", Device = "Device",
+        Listening = "Listening", Capabilities = "Capabilities", Diagnostics = "Diagnostics";
+    public static IReadOnlyList<SettingOption> AudioControls { get; } = [new("auto", "Auto"), new("bitPerfect", "Force Bit-Perfect")];
+    public static IReadOnlyList<SettingOption> VolumeControls { get; } =
+        [new("auto", "Auto"), new("hardware", "Hardware"), new("software", "Software"), new("disabled", "Disabled")];
+    public static IReadOnlyList<SettingOption> DriftCorrections { get; } =
+        [new("auto", "Auto"), new("resampling", "Resampling"), new("hardwareClock", "Hardware clock")];
+    public static IReadOnlyList<SettingOption> EthernetSpeeds { get; } =
+        [new("auto", "Auto"), new("10", "10 Mbps"), new("100", "100 Mbps")];
+    // The idle delays a slider offers, in minutes; 0 switches one off.
+    public static IReadOnlyList<int> IdleMinutes { get; } = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440];
+    public static double IdleSteps => IdleMinutes.Count - 1;
+    public static IReadOnlyList<SettingOption> BluetoothQualities { get; } = [new("high", "High"), new("medium", "Medium"), new("low", "Low")];
+
+    // The page was left for good (the room was forgotten).
+    public event Action? Closed;
+    private RoomView? _room;
+    private bool _applying;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading))] private ClientRow? _row;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading), nameof(SectionIcon), nameof(IsOverview), nameof(IsAudio), nameof(IsEqualizer), nameof(IsSync),
+        nameof(IsDevice), nameof(IsListening), nameof(IsCapabilities), nameof(IsDiagnostics))] private string? _section;
+    public string Heading => Section ?? Row?.Name ?? "Client";
+    public string SectionIcon => Sections.FirstOrDefault(s => s.Key == Section)?.Icon ?? "";
+    public bool IsOverview => Section is null;
+    public bool IsAudio => Section == Audio;
+    public bool IsEqualizer => Section == Equalizer;
+    public bool IsSync => Section == Sync;
+    public bool IsDevice => Section == Device;
+    public bool IsListening => Section == Listening;
+    public bool IsCapabilities => Section == Capabilities;
+    public bool IsDiagnostics => Section == Diagnostics;
+    [RelayCommand] private void OpenSection(string key)
+    {
+        Section = key;
+        if (key == Device) _ = LoadDeviceAsync();
+        if (key == Listening) _ = LoadListenersAsync();
+        if (key == Equalizer) _ = Eq.LoadProfilesAsync();
+    }
+
+    public string? Client { get; private set; }
+    public bool HasRoom => _room is not null;
+    public bool Connected => _room?.Actual?.Connected == true;
+    public string OfflineNote => _room is null ? "This client has no room here yet: attach it on the Clients page."
+        : _room.Actual is null ? "The room has never reported: its settings show once it connects."
+        : Connected ? "" : "The room is not connected: what its device keeps is set once it is back.";
+    public bool HasOfflineNote => OfflineNote.Length > 0;
+    [ObservableProperty] private IReadOnlyList<ClientSection> _sections = [];
+    // The rows, made once while the client has a room, their lines set anew with every snapshot and every second's
+    // figures.
+    private void UpdateSummaries()
+    {
+        if (_room is null) { Sections = []; return; }
+        if (Sections.Count == 0)
+            Sections =
+            [
+                new(Audio, "Audio", "M 3,9 L 7,9 L 12,4 L 12,20 L 7,15 L 3,15 Z M 16,8.5 Q 19,12 16,15.5"),
+                new(Equalizer, "Equalizer", "M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 20,18 M 9,4 L 9,8 M 15,10 L 15,14 M 7,16 L 7,20"),
+                new(Sync, "Sync & buffer", "M 12,21 a 8,8 0 1,0 0,-16 a 8,8 0 1,0 0,16 Z M 12,9 L 12,13 L 15,15 M 10,2 L 14,2"),
+                new(Device, "Device", "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0"),
+                new(Listening, "Listening", "M 9,11 a 3.5,3.5 0 1,0 0,-7 a 3.5,3.5 0 1,0 0,7 Z M 3,20 Q 3,14 9,14 Q 15,14 15,20 M 16,4.5 a 3.2,3.2 0 0,1 0,6.2 M 18,14.5 Q 21,15.5 21,20"),
+                new(Capabilities, "Capabilities", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
+                new(Diagnostics, "Diagnostics", "M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12"),
+            ];
+        var a = _room.Actual;
+        var device = _device.TryGetValue("update", out var u) ? ClientRow.Text(u, "version") : null;
+        foreach (var section in Sections)
+            section.Summary = section.Key switch
+            {
+                Audio => string.Join(" · ", new[] { SelectedAudioDevice?.Label, BitPerfectNote }.Where(t => !string.IsNullOrEmpty(t))),
+                Equalizer => Eq.Enabled ? "On" : "Off",
+                Sync => Figures.Count > 0 ? $"{Figures[0].Value} · {Figures.First(f => f.Label == "Buffer").Value}" : "Measured while the room is connected",
+                Device => "Network, LEDs, power and update" + (device is null ? "" : $" · v{device}"),
+                Listening => Listener.Length > 0 ? Listener : "The household",
+                Capabilities => string.Join(" · ", Features.Where(f => f.Available).Select(f => f.Title)) is { Length: > 0 } has ? has : FormatNote,
+                _ => a?.NotReadyReason is { } notReady ? $"Not ready: {notReady}" : DiagnosticsSummary(),
+            };
+    }
+
+    public void Open(string client, ClientRow? row, RoomView? room)
+    {
+        if (client != Client)
+        {
+            Client = client; Section = null; Sections = []; IsRenaming = false; ConfirmForget = false; ConfirmUpdate = false;
+            _device.Clear(); DeviceNote = ""; Listeners = []; _live = null; _history.Clear(); _liveSystem = null; _systemHistory.Clear();
+        }
+        Apply(row, room);
+    }
+
+    internal void Apply(ClientRow? row, RoomView? room)
+    {
+        Row = row; _room = room;
+        var a = room?.Actual; var d = room?.Desired; var s = a?.Settings;
+        _applying = true;
+        try
+        {
+            CanRejoin = Connected; CanWake = a?.PowerState == "sleep"; CanForget = room is not null && !Connected;
+            if (!CanForget) ConfirmForget = false;
+
+            // Audio.
+            var devices = ClientRow.Property(a?.AudioDevices, "devices");
+            var configured = ClientRow.Text(a?.AudioDevices, "configured") ?? "";
+            var selected = ClientRow.Text(a?.AudioDevices, "selected");
+            string NameOf(string? id) => devices?.ValueKind == JsonValueKind.Array
+                ? devices.Value.EnumerateArray().Where(x => ClientRow.Text(x, "id") == id).Select(x => ClientRow.Text(x, "name")).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? id ?? ""
+                : id ?? "";
+            AudioDevices = devices?.ValueKind == JsonValueKind.Array
+                ? [new SettingOption("", "System default" + (configured == "" && selected is { Length: > 0 } ? $" ({NameOf(selected)})" : "")),
+                    .. devices.Value.EnumerateArray().Select(x => new SettingOption(ClientRow.Text(x, "id") ?? "",
+                        (ClientRow.Text(x, "name") is { Length: > 0 } n ? n : ClientRow.Text(x, "id") ?? "") + (ClientRow.Flag(x, "isDefault") == true ? " (system default)" : "")))]
+                : [];
+            SelectedAudioDevice = AudioDevices.FirstOrDefault(o => o.Value == configured);
+            AudioDeviceNote = devices is null ? "" : configured != "" && selected != configured
+                ? $"The chosen device is missing; playing on {(selected is { Length: > 0 } ? NameOf(selected) : "nothing")}."
+                : string.IsNullOrEmpty(selected) ? "No usable output device." : "";
+            HasBuffer = a?.BufferMs is not null;
+            if (!Pending("buffer")) BufferMs = a?.BufferMs ?? 0;
+            var vc = a?.VolumeControl;
+            SelectedVolumeControl = VolumeControls.FirstOrDefault(o => o.Value == ClientRow.Text(vc, "configured"));
+            VolumeControlNote = ClientRow.Text(vc, "effective") is { } effective
+                ? $"→ {Label(VolumeControls, effective)}" + (ClientRow.Text(vc, "reason") is { } why ? $" ({why})" : "") : "";
+            HasNormalization = ClientRow.Flag(vc, "normalization") is not null;
+            Normalization = ClientRow.Flag(vc, "normalization") == true;
+            var dc = a?.DriftCorrection;
+            HasDriftCorrection = ClientRow.Text(dc, "mode") is not null;
+            SelectedDriftCorrection = DriftCorrections.FirstOrDefault(o => o.Value == ClientRow.Text(dc, "mode"));
+            DriftCorrectionNote = "→ " + (ClientRow.Text(dc, "actuator") switch { "hardwareClock" => "hardware clock", "resampling" => "resampling", _ => "not corrected" })
+                + (ClientRow.Text(dc, "disabledBy") is { } off && ClientRow.Flag(dc, "requested") == true && ClientRow.Flag(dc, "active") != true ? $": {off}" : "");
+            var audioControl = d?.AudioControl ?? ClientRow.Text(s, "audioControl") ?? "auto";
+            SelectedAudioControl = AudioControls.FirstOrDefault(o => o.Value == audioControl);
+            var bitPerfect = ClientRow.BitPerfect(a);
+            BitPerfectNote = a?.Plan is not { } plan ? "" : bitPerfect == true
+                ? plan.DriftActuator == "hardwareClock" ? "Bit-perfect, kept in step by the hardware clock" : "Bit-perfect"
+                : audioControl == "bitPerfect" ? "Force Bit-Perfect" : plan.BitPerfect ? "Not bit-perfect at this volume" : $"Resampled: {plan.Reason}";
+            IsStrict = audioControl == "bitPerfect";
+
+            Eq.Apply(d?.Equalizer ?? ClientRow.Property(s, "equalizer"), a?.Plan, room?.Client ?? "");
+
+            // Sync & buffer.
+            UpdateFigures();
+            if (!Pending("maxVolume")) MaxVolumeDb = d?.MaxVolumeDb ?? 0;
+            if (!Pending("latency")) OutputLatencyMs = (double?)(d?.OutputLatencyMs ?? (ulong?)ClientRow.Number(s, "outputLatencyMs")) ?? 0;
+
+            // Listening.
+            Listener = room?.User ?? "";
+            if (Listeners.All(o => o.Value != Listener)) Listeners = [.. Listeners, new(Listener, ListenerLabel(Listener))];
+            SelectedListener = Listeners.First(o => o.Value == Listener);
+
+            ApplyCapabilities(a);
+            UpdateDiagnostics();
+
+            var device = _device.TryGetValue("update", out var u) ? ClientRow.Text(u, "version") : null;
+            UpdateSummaries();
+        }
+        finally { _applying = false; }
+        foreach (var property in new[] { nameof(HasRoom), nameof(Connected), nameof(OfflineNote), nameof(HasOfflineNote) }) OnPropertyChanged(property);
+    }
+    private static string Label(IReadOnlyList<SettingOption> options, string value) => options.FirstOrDefault(o => o.Value == value)?.Label ?? value;
+
+    private Task PatchAsync(RoomPatch patch) => execute(async (api, ct) => { if (Client is { } client) await api.PatchRoomAsync(client, patch, ct); });
+    // A value moved on a slider or with arrows goes a moment after the last move (SendDelay); the room's snapshots
+    // leave it alone meanwhile.
+    public TimeSpan SendDelay { get; set; } = TimeSpan.FromMilliseconds(600);
+    private readonly Dictionary<string, IDisposable> _sends = [];
+    private bool Pending(string key) => _sends.ContainsKey(key);
+    private void SendPatchSoon(string key, RoomPatch patch) => SendSoon(key, () => PatchAsync(patch));
+    private void SendSoon(string key, Func<Task> send)
+    {
+        if (SendDelay <= TimeSpan.Zero) { _ = send(); return; }
+        if (_sends.Remove(key, out var waiting)) waiting.Dispose();
+        _sends[key] = Avalonia.Threading.DispatcherTimer.RunOnce(() => { _sends.Remove(key); _ = send(); }, SendDelay);
+    }
+    private EqualizerViewModel? _eq;
+    public EqualizerViewModel Eq => _eq ??= new(execute, () => Client);
+
+    // --- the header ---------------------------------------------------------------------------------------------
+    [ObservableProperty] private bool _isRenaming;
+    [ObservableProperty] private string _renameText = "";
+    [RelayCommand] private void StartRename() { if (!Connected) return; RenameText = Row?.Name ?? ""; IsRenaming = true; }
+    [RelayCommand] private void CancelRename() => IsRenaming = false;
+    [RelayCommand] private async Task SaveRenameAsync()
+    {
+        var name = RenameText.Trim();
+        IsRenaming = false;
+        if (name.Length > 0 && name != Row?.Name) await PatchAsync(new(Name: name));
+    }
+    [ObservableProperty] private bool _canRejoin;
+    [ObservableProperty] private bool _canWake;
+    [ObservableProperty] private bool _canForget;
+    [ObservableProperty] private bool _confirmForget;
+    public string ForgetLabel => ConfirmForget ? "Sure?" : "Forget";
+    partial void OnConfirmForgetChanged(bool value) => OnPropertyChanged(nameof(ForgetLabel));
+    [RelayCommand] private Task RejoinAsync() => execute(async (api, ct) => { if (Client is { } c) await api.RejoinRoomAsync(c, ct); });
+    [RelayCommand] private Task WakeAsync() => execute(async (api, ct) => { if (Client is { } c) await api.WakeRoomAsync(c, ct); });
+    [RelayCommand] private async Task ForgetAsync()
+    {
+        if (!CanForget) return;
+        if (!ConfirmForget) { ConfirmForget = true; return; }
+        ConfirmForget = false;
+        var forgotten = false;
+        await execute(async (api, ct) => { if (Client is { } c) { await api.ForgetRoomAsync(c, ct); forgotten = true; } });
+        if (forgotten) Closed?.Invoke();
+    }
+    // The room's own picture: set from a file the view picked, or removed for its art again.
+    public Task SetPictureAsync(byte[] image, string contentType) => execute(async (api, ct) =>
+    {
+        if (Client is not { } c) return;
+        await api.SetRoomImageAsync(c, image, contentType, ct);
+        if (Row?.Room is { } room && Artwork is { } pictures) await room.ReloadPictureAsync(pictures);
+    });
+    [RelayCommand] private Task RemovePictureAsync() => execute(async (api, ct) =>
+    {
+        if (Client is not { } c) return;
+        await api.RemoveRoomImageAsync(c, ct);
+        if (Row?.Room is { } room && Artwork is { } pictures) await room.ReloadPictureAsync(pictures);
+    });
+    public ArtworkCache? Artwork { get; set; }
+
+    // --- Audio --------------------------------------------------------------------------------------------------
+    [ObservableProperty] private IReadOnlyList<SettingOption> _audioDevices = [];
+    [ObservableProperty] private SettingOption? _selectedAudioDevice;
+    [ObservableProperty] private string _audioDeviceNote = "";
+    partial void OnSelectedAudioDeviceChanged(SettingOption? value) { if (!_applying && value is not null) _ = PatchAsync(new(AudioDeviceId: value.Value)); }
+    // Answered before the client has scanned; the room's next snapshot brings the new list.
+    [RelayCommand] private Task RescanAsync() => execute(async (api, ct) => { if (Client is { } c) await api.RescanAudioAsync(c, ct); });
+    // The room's own buffer in 500 ms steps from 1 to 11 s, as the client takes them; it refuses, never clamps, a size it
+    // cannot hold, so the value shown is the one it reports.
+    [ObservableProperty] private bool _hasBuffer;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BufferText))] private double _bufferMs;
+    public string BufferText => $"{BufferMs / 1000:0.0} s";
+    partial void OnBufferMsChanged(double value)
+    {
+        if (_applying || Client is null) return;
+        var ms = (uint)Math.Clamp(Math.Round(value / 500) * 500, 1000, 11000);
+        SendPatchSoon("buffer", new(BufferMs: ms));
+    }
+    [ObservableProperty] private SettingOption? _selectedVolumeControl;
+    [ObservableProperty] private string _volumeControlNote = "";
+    partial void OnSelectedVolumeControlChanged(SettingOption? value) { if (!_applying && value is not null) _ = PatchAsync(new(VolumeControl: value.Value)); }
+    [ObservableProperty] private bool _hasNormalization;
+    [ObservableProperty] private bool _normalization;
+    partial void OnNormalizationChanged(bool value) { if (!_applying) _ = PatchAsync(new(Normalization: value)); }
+    [ObservableProperty] private bool _hasDriftCorrection;
+    [ObservableProperty] private SettingOption? _selectedDriftCorrection;
+    [ObservableProperty] private string _driftCorrectionNote = "";
+    partial void OnSelectedDriftCorrectionChanged(SettingOption? value)
+    {
+        if (!_applying && value is not null && Enum.TryParse<DriftCorrection>(value.Value, true, out var mode)) _ = PatchAsync(new(DriftCorrection: mode));
+    }
+    [ObservableProperty] private SettingOption? _selectedAudioControl;
+    [ObservableProperty] private string _bitPerfectNote = "";
+    // Force Bit-Perfect allows no software volume and no normalization.
+    [ObservableProperty] private bool _isStrict;
+    partial void OnSelectedAudioControlChanged(SettingOption? value)
+    {
+        if (!_applying && value is not null && Enum.TryParse<AudioControl>(value.Value, true, out var mode)) _ = PatchAsync(new(AudioControl: mode));
+    }
+
+    // --- Sync & buffer ------------------------------------------------------------------------------------------
+    [ObservableProperty] private IReadOnlyList<ClientFigure> _figures = [];
+    // The latest rooms.sync entry for the open room (sync, bufferedMs, playback, rejoins), newer than its snapshot,
+    // and the samples read since it opened, for the graphs.
+    private JsonElement? _live;
+    private readonly record struct Sample(double? Drift, double? Offset, double? Applied, double? Buffered, double? ClockTarget);
+    private readonly List<Sample> _history = [];
+    private const int HistoryLength = 300;
+    // The rooms.sync event: every connected room's sync and buffer, once a second.
+    public void ApplySync(string data)
+    {
+        if (Client is null) return;
+        try
+        {
+            using var json = JsonDocument.Parse(data);
+            if (ClientRow.Property(json.RootElement, "rooms") is not { ValueKind: JsonValueKind.Array } rooms) return;
+            foreach (var room in rooms.EnumerateArray())
+                if (ClientRow.Text(room, "client") == Client) { _live = room.Clone(); break; }
+        }
+        catch (JsonException) { return; }
+        if (_live is not { } live) return;
+        var sync = ClientRow.Property(live, "sync");
+        _history.Add(new(ClientRow.Number(sync, "driftPpm"), ClientRow.Number(sync, "offsetUs"), ClientRow.Number(sync, "appliedPpm"),
+            ClientRow.Number(live, "bufferedMs"), ClientRow.Number(sync, "hardwareTargetPpm")));
+        if (_history.Count > HistoryLength) _history.RemoveAt(0);
+        UpdateFigures();
+        UpdateSummaries();
+    }
+    private void UpdateFigures()
+    {
+        var a = _room?.Actual;
+        if (a?.Connected != true) { Figures = []; return; }
+        var sync = ClientRow.Property(_live, "sync") ?? a.Sync;
+        var buffered = ClientRow.Number(_live, "bufferedMs") ?? a.BufferedMs;
+        var underruns = ClientRow.Number(ClientRow.Property(_live, "playback") ?? a.Playback, "underruns");
+        var rejoins = ClientRow.Number(_live, "rejoins") ?? a.Rejoins;
+        var uncorrected = a.Plan is { DriftCorrected: false };
+        // Corrected through its own clock (MATP section 61): the applied ppm is the trim the client programmed.
+        var clock = a.Plan?.DriftActuator == "hardwareClock";
+        static string Num(double? value, int digits) => value is { } v ? v.ToString("F" + digits, CultureInfo.CurrentCulture) : "—";
+        IReadOnlyList<double> Points(Func<Sample, double?> value) => [.. _history.Select(value).OfType<double>()];
+        var applied = ClientRow.Number(sync, "appliedPpm");
+        List<ClientFigure> figures =
+        [
+            new(uncorrected ? "Drift (not corrected)" : "Drift", $"{Num(ClientRow.Number(sync, "driftPpm"), 1)} ppm", Points(x => x.Drift)),
+            new("Offset from target", $"{Num(ClientRow.Number(sync, "offsetUs"), 0)} µs", Points(x => x.Offset)),
+            clock ? new("Hardware clock", $"{(applied > 0 ? "+" : "")}{Num(applied, 0)} ppm", Points(x => x.Applied))
+                : new(uncorrected ? "Applied (not corrected)" : "Applied correction", $"{Num(applied, 1)} ppm", Points(x => x.Applied), uncorrected),
+        ];
+        if (clock) figures.Add(new("Clock target (core)", $"{Num(ClientRow.Number(sync, "hardwareTargetPpm"), 1)} ppm", Points(x => x.ClockTarget)));
+        figures.Add(new("Buffer", buffered is { } ms ? $"{Num(ms / 1000.0, 1)} s" + (a.BufferMs is { } size ? $" of {Num(size / 1000.0, 1)} s" : "") : "—",
+            Points(x => x.Buffered)));
+        figures.Add(new("Underruns / rejoins", $"{Num(underruns, 0)} / {Num(rejoins, 0)}", []));
+        Figures = figures;
+    }
+    // The room's ceiling in whole dB (-60 to 0) and the device's output latency in ms, sent a moment after the last move.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MaxVolumeText))] private double _maxVolumeDb;
+    public string MaxVolumeText => $"{MaxVolumeDb:0} dB";
+    [RelayCommand] private void MaxVolumeStep(string step) => MaxVolumeDb = Math.Clamp(Math.Round(MaxVolumeDb) + int.Parse(step, CultureInfo.InvariantCulture), -60, 0);
+    partial void OnMaxVolumeDbChanged(double value) { if (!_applying && Client is not null) SendPatchSoon("maxVolume", new(MaxVolumeDb: Math.Clamp(Math.Round(value), -60, 0))); }
+    // A slider for the rough value, - and + for single milliseconds.
+    public const double MaxLatencyMs = 500;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LatencyText))] private double _outputLatencyMs;
+    public string LatencyText => $"{OutputLatencyMs:0} ms";
+    partial void OnOutputLatencyMsChanged(double value)
+    {
+        if (!_applying && Client is not null) SendPatchSoon("latency", new(OutputLatencyMs: (ulong)Math.Clamp(Math.Round(value), 0, MaxLatencyMs)));
+    }
+    [RelayCommand] private void LatencyStep(string step) => OutputLatencyMs = Math.Clamp(Math.Round(OutputLatencyMs) + int.Parse(step, CultureInfo.InvariantCulture), 0, MaxLatencyMs);
+
+    // --- Device -------------------------------------------------------------------------------------------------
+    private readonly Dictionary<string, JsonElement> _device = [];
+    [ObservableProperty] private bool _isDeviceLoading;
+    [ObservableProperty] private string _deviceNote = "";
+    public bool HasEthernet => ClientRow.Flag(DeviceOf("network"), "supported") == true;
+    public bool HasLeds => ClientRow.Flag(DeviceOf("leds"), "supported") == true;
+    public bool HasBluetooth => ClientRow.Text(DeviceOf("bluetooth"), "quality") is not null;
+    public bool BluetoothBusy => ClientRow.Flag(DeviceOf("bluetooth"), "busy") == true;
+    public bool HasPower => ClientRow.Flag(DeviceOf("power"), "supported") == true;
+    public bool HasDeepSleep => ClientRow.Flag(DeviceOf("power"), "deepSleep") == true;
+    public string PowerState => ClientRow.PowerLabel(ClientRow.Text(DeviceOf("power"), "state") ?? "unknown");
+    public string UpdateVersion => ClientRow.Text(DeviceOf("update"), "version") is { } v ? $"Version {v}" : "Version unknown";
+    public bool CanUpdate => ClientRow.Flag(DeviceOf("update"), "available") == true && ClientRow.Flag(DeviceOf("update"), "updating") != true;
+    public string UpdateLabel => ConfirmUpdate ? "Sure? Update now" : $"Update to {ClientRow.Text(DeviceOf("update"), "latest")}";
+    public string UpdateNote => DeviceOf("update") is not { } u ? _deviceErrors.GetValueOrDefault("update", "")
+        : ClientRow.Flag(u, "updating") == true ? "Updating: the client restarts into the new version."
+        : ClientRow.Flag(u, "trial") == true ? "On trial: the client keeps the new version once it has run a while."
+        : ClientRow.Flag(u, "supported") == false ? ClientRow.Text(u, "reason") ?? ""
+        : ClientRow.Flag(u, "available") == true ? "" : ClientRow.Text(u, "latest") is not null ? "Up to date." : "No package for this device.";
+    [ObservableProperty] private SettingOption? _selectedEthernet;
+    [ObservableProperty] private bool _ledsOn;
+    [ObservableProperty] private SettingOption? _selectedBluetooth;
+    // The idle delays as positions on IdleMinutes (a stepped slider each), sent together a moment after the last move.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StandbyText))] private double _standbyStep;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DeepSleepText))] private double _deepSleepStep;
+    public string StandbyText => IdleLabel(StandbyStep);
+    public string DeepSleepText => IdleLabel(DeepSleepStep);
+    private static int IdleAt(double step) => IdleMinutes[Math.Clamp((int)Math.Round(step), 0, IdleMinutes.Count - 1)];
+    private static string IdleLabel(double step) => IdleAt(step) switch { 0 => "Off", var m and >= 60 when m % 60 == 0 => $"{m / 60} h", var m and > 60 => $"{m / 60.0:0.#} h", var m => $"{m} min" };
+    // The step nearest to what the device reports.
+    private static double StepOf(double? seconds) =>
+        IdleMinutes.Select((m, i) => (Distance: Math.Abs(m - (seconds ?? 0) / 60), Index: i)).MinBy(x => x.Distance).Index;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private bool _confirmUpdate;
+    private readonly Dictionary<string, string> _deviceErrors = [];
+    private JsonElement? DeviceOf(string key) => _device.TryGetValue(key, out var value) ? value : null;
+
+    // Each read on its own: a device without Bluetooth refuses that one, an old client the update read.
+    public Task LoadDeviceAsync() => execute(async (api, ct) =>
+    {
+        if (Client is not { } client) return;
+        IsDeviceLoading = true;
+        try
+        {
+            foreach (var key in new[] { "network", "leds", "power", "bluetooth", "update" })
+                try { _device[key] = (await api.RoomDeviceAsync(client, key, ct)).Clone(); _deviceErrors.Remove(key); }
+                catch (ApiException e) { _device.Remove(key); _deviceErrors[key] = e.Message; }
+        }
+        finally { IsDeviceLoading = false; DeviceChanged(); }
+    });
+    private void DeviceChanged()
+    {
+        _applying = true;
+        try
+        {
+            SelectedEthernet = EthernetSpeeds.FirstOrDefault(o => ClientRow.Property(ClientRow.Property(ClientRow.Property(DeviceOf("network"), "network"), "ethernet"), "speedMbps") is { } speed
+                && speed.ToString() == o.Value);
+            LedsOn = ClientRow.Flag(DeviceOf("leds"), "off") != true;
+            SelectedBluetooth = BluetoothQualities.FirstOrDefault(o => o.Value == ClientRow.Text(DeviceOf("bluetooth"), "quality"));
+            if (!Pending("power"))
+            {
+                StandbyStep = StepOf(ClientRow.Number(DeviceOf("power"), "standbyAfterSeconds"));
+                DeepSleepStep = StepOf(ClientRow.Number(DeviceOf("power"), "deepSleepAfterSeconds"));
+            }
+        }
+        finally { _applying = false; }
+        DeviceNote = string.Join("\n", new[] { "network", "leds", "power" }.Select(k => _deviceErrors.GetValueOrDefault(k)).Where(e => !string.IsNullOrEmpty(e)));
+        foreach (var property in new[] { nameof(HasEthernet), nameof(HasLeds), nameof(HasBluetooth), nameof(BluetoothBusy), nameof(HasPower), nameof(HasDeepSleep),
+            nameof(PowerState), nameof(UpdateVersion), nameof(CanUpdate), nameof(UpdateLabel), nameof(UpdateNote) }) OnPropertyChanged(property);
+        UpdateSummaries();
+    }
+    private Task ChangeDeviceAsync(string key, object body) => execute(async (api, ct) =>
+    {
+        if (Client is not { } client) return;
+        if (await api.PatchRoomDeviceAsync(client, key, body, ct) is { } answer) _device[key] = answer.Clone();
+        DeviceChanged();
+    });
+    partial void OnSelectedEthernetChanged(SettingOption? value) { if (!_applying && value is not null) _ = ChangeDeviceAsync("network", new { speedMbps = value.Value }); }
+    partial void OnLedsOnChanged(bool value) { if (!_applying) _ = ChangeDeviceAsync("leds", new { off = !value }); }
+    partial void OnSelectedBluetoothChanged(SettingOption? value) { if (!_applying && value is not null) _ = ChangeDeviceAsync("bluetooth", new { quality = value.Value }); }
+    // Idle delays in minutes here, seconds on the client.
+    partial void OnStandbyStepChanged(double value) => SendPowerSoon();
+    partial void OnDeepSleepStepChanged(double value) => SendPowerSoon();
+    private void SendPowerSoon()
+    {
+        if (_applying || Client is null) return;
+        uint standby = (uint)IdleAt(StandbyStep) * 60, deep = (uint)IdleAt(DeepSleepStep) * 60;
+        SendSoon("power", () => ChangeDeviceAsync("power", HasDeepSleep
+            ? new { standbyAfterSeconds = standby, deepSleepAfterSeconds = deep } : new { standbyAfterSeconds = standby }));
+    }
+    [RelayCommand] private Task PowerAsync(string action) => execute(async (api, ct) =>
+    {
+        if (Client is not { } client) return;
+        await api.RoomPowerAsync(client, action, ct);
+        try { _device["power"] = (await api.RoomDeviceAsync(client, "power", ct)).Clone(); } catch (ApiException) { }
+        DeviceChanged();
+    });
+    // The server uploads the package; the client restarts into it and comes back by itself.
+    [RelayCommand] private Task UpdateAsync()
+    {
+        if (!ConfirmUpdate) { ConfirmUpdate = true; return Task.CompletedTask; }
+        ConfirmUpdate = false;
+        return execute(async (api, ct) =>
+        {
+            if (Client is not { } client) return;
+            if (await api.UpdateClientAsync(client, ct) is { } answer) _device["update"] = answer.Clone();
+            DeviceChanged();
+        });
+    }
+
+    // --- Listening ----------------------------------------------------------------------------------------------
+    // Who listens in the room (their likes, plays and book positions); "" is the household.
+    [ObservableProperty] private IReadOnlyList<SettingOption> _listeners = [];
+    [ObservableProperty] private string _listener = "";
+    [ObservableProperty] private SettingOption? _selectedListener;
+    private static string ListenerLabel(string name) => name.Length == 0 ? "The household" : name;
+    private Task LoadListenersAsync() => execute(async (api, ct) =>
+    {
+        var names = await api.UserNamesAsync(ct);
+        _applying = true;
+        try
+        {
+            Listeners = [.. new[] { "" }.Concat(names).Append(Listener).Distinct().Select(n => new SettingOption(n, ListenerLabel(n)))];
+            SelectedListener = Listeners.First(o => o.Value == Listener);
+        }
+        finally { _applying = false; }
+    });
+    partial void OnSelectedListenerChanged(SettingOption? value) { if (!_applying && value is not null && value.Value != Listener) _ = PatchAsync(new(User: value.Value)); }
+
+    // --- Capabilities and Diagnostics: read only ----------------------------------------------------------------
+    // Capabilities: the same features and the same format grid for every client, each marked where it has it.
+    [ObservableProperty] private IReadOnlyList<ClientFeature> _features = [];
+    [ObservableProperty] private IReadOnlyList<FormatRow> _formatRows = [];
+    [ObservableProperty] private string _formatNote = "";
+    public static IReadOnlyList<SettingOption> SampleTypes { get; } =
+        [new("int16", "16 bit"), new("int24", "24 bit"), new("int24in32", "24 in 32"), new("int32", "32 bit"), new("float32", "Float")];
+    private static readonly int[] Rates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000];
+    private void ApplyCapabilities(RoomActual? a)
+    {
+        var caps = a?.Capabilities is { ValueKind: JsonValueKind.Object } c ? c : (JsonElement?)null;
+        var hv = ClientRow.Property(caps, "hardwareVolume");
+        var hc = ClientRow.Property(caps, "hardwareClock");
+        var access = ClientRow.Text(caps, "accessMode");
+        string Db(double? v) => v is { } d ? d.ToString("0.#", CultureInfo.CurrentCulture) : "?";
+        Features =
+        [
+            new("Hardware volume", caps is null ? "Not reported yet" : ClientRow.Flag(hv, "available") != true ? "Not available: the volume is played in software" :
+                string.Join(" · ", new[] { ClientRow.Text(hv, "control"),
+                    ClientRow.Number(hv, "minDb") is { } min ? $"{Db(min)} … {Db(ClientRow.Number(hv, "maxDb"))} dB" : null,
+                    ClientRow.Number(hv, "steps") is { } steps ? $"{steps:0} steps" : null,
+                    ClientRow.Flag(hv, "hasMute") == true ? "mute" : null }.Where(t => t is not null)),
+                ClientRow.Flag(hv, "available") == true),
+            new("Hardware drift correction", caps is null ? "Not reported yet" : ClientRow.Flag(hc, "available") != true
+                    ? "Not available: a drifting room is resampled" : "The device's clock is trimmed; the samples stay bit-perfect" +
+                    (ClientRow.Number(hc, "minPpm") is { } lo ? $" · {Db(lo)} … {Db(ClientRow.Number(hc, "maxPpm"))} ppm" : ""),
+                ClientRow.Flag(hc, "available") == true),
+            new("Exclusive access", access is null ? "Not reported yet" : access == "exclusive"
+                    ? "The output is the client's alone" : "Shared: the system's mixer may change the samples", access == "exclusive"),
+        ];
+        var formats = ClientRow.Property(caps, "formats") is { ValueKind: JsonValueKind.Array } list
+            ? list.EnumerateArray().Select(f => (Rate: (int)(ClientRow.Number(f, "sampleRate") ?? 0), Type: ClientRow.Text(f, "sampleType") ?? "",
+                Channels: (int)(ClientRow.Number(f, "channels") ?? 0))).ToArray() : [];
+        var preferred = ClientRow.Number(caps, "preferredSampleRate");
+        FormatRows = [.. Rates.Union(formats.Select(f => f.Rate)).Where(r => r > 0).Order().Select(rate => new FormatRow(
+            $"{rate / 1000.0:0.##} kHz", rate == preferred,
+            [.. SampleTypes.Select(t => formats.Any(f => f.Rate == rate && f.Type == t.Value))]))];
+        var channels = formats.Select(f => f.Channels).Where(n => n > 0).Distinct().Order().ToArray();
+        FormatNote = formats.Length == 0 ? "No formats reported yet."
+            : $"{formats.Length} formats" + (channels.Length > 0 ? $" · {string.Join(", ", channels.Select(n => n switch { 1 => "mono", 2 => "stereo", _ => $"{n} channels" }))}" : "")
+            + (preferred is { } p ? $" · preferred {p / 1000:0.##} kHz" : "");
+    }
+    private static string Format(JsonElement f) => f.ValueKind != JsonValueKind.Object ? "—"
+        : string.Join(" ", new[] { ClientRow.Number(f, "sampleRate") is { } rate ? $"{rate / 1000:0.###} kHz" : null,
+            ClientRow.Text(f, "sampleType") is { } type ? SampleTypes.FirstOrDefault(t => t.Value == type)?.Label ?? type : null,
+            ClientRow.Number(f, "channels") is { } ch ? $"{ch} ch" : null }.Where(t => t is not null));
+    // --- Diagnostics: the device's figures live (system.metrics, once a second, with a graph each), the device, the
+    // playback plan and the settings as wanted, sent and kept by the core ---------------------------------------
+    [ObservableProperty] private IReadOnlyList<ClientFigure> _systemFigures = [];
+    [ObservableProperty] private IReadOnlyList<ClientFact> _deviceFacts = [];
+    [ObservableProperty] private IReadOnlyList<ClientFact> _playbackFacts = [];
+    [ObservableProperty] private IReadOnlyList<SettingRow> _settingRows = [];
+    private JsonElement? _liveSystem;
+    private readonly record struct SystemSample(double? Cpu, double? Memory, double? Temperature);
+    private readonly List<SystemSample> _systemHistory = [];
+    // The system.metrics event: this server's, the core's and every room's figures.
+    public void ApplySystem(string data)
+    {
+        if (Client is null) return;
+        try
+        {
+            using var json = JsonDocument.Parse(data);
+            if (ClientRow.Property(json.RootElement, "rooms") is not { ValueKind: JsonValueKind.Array } rooms) return;
+            foreach (var room in rooms.EnumerateArray())
+                if (ClientRow.Text(room, "client") == Client && ClientRow.Property(room, "metrics") is { ValueKind: JsonValueKind.Object } metrics)
+                { _liveSystem = metrics.Clone(); break; }
+        }
+        catch (JsonException) { return; }
+        if (_liveSystem is not { } m) return;
+        _systemHistory.Add(new(ClientRow.Number(m, "systemCpuPercent") ?? ClientRow.Number(m, "cpuPercent"), MemoryPercent(m), ClientRow.Number(m, "temperatureC")));
+        if (_systemHistory.Count > HistoryLength) _systemHistory.RemoveAt(0);
+        UpdateDiagnostics();
+        UpdateSummaries();
+    }
+    private static double? MemoryPercent(JsonElement? m) =>
+        ClientRow.Number(m, "systemMemoryTotalBytes") is > 0 and var total && ClientRow.Number(m, "systemMemoryAvailableBytes") is { } free
+            ? 100 * (1 - Math.Min(free, total) / total) : null;
+    private static string Bytes(double? bytes) => bytes switch
+    {
+        null => "—",
+        >= 1L << 30 => $"{bytes / (1L << 30):0.0} GB",
+        >= 100L << 20 => $"{bytes / (1L << 20):0} MB",
+        _ => $"{bytes / (1L << 20):0.0} MB",
+    };
+    private static string Duration(double? ms)
+    {
+        if (ms is not { } value) return "—";
+        var t = TimeSpan.FromMilliseconds(value);
+        return t.TotalDays >= 1 ? $"{(int)t.TotalDays} d {t.Hours} h" : t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes:00} min" : $"{t.Minutes} min";
+    }
+    private string DiagnosticsSummary()
+    {
+        var m = _liveSystem ?? _room?.Actual?.System;
+        var cpu = ClientRow.Number(m, "systemCpuPercent") ?? ClientRow.Number(m, "cpuPercent");
+        var memory = MemoryPercent(m);
+        return cpu is null && memory is null ? "The plan and the settings as the core has them"
+            : string.Join(" · ", new[] { cpu is { } c ? $"CPU {c:0} %" : null, memory is { } r ? $"RAM {r:0} %" : null,
+                ClientRow.Number(m, "temperatureC") is { } t ? $"{t:0} °C" : null }.Where(x => x is not null));
+    }
+    private void UpdateDiagnostics()
+    {
+        var r = _room; var a = r?.Actual; var d = r?.Desired; var s = a?.Settings;
+        var m = _liveSystem ?? a?.System;
+        IReadOnlyList<double> Points(Func<SystemSample, double?> value) => [.. _systemHistory.Select(value).OfType<double>()];
+        List<ClientFigure> figures = [];
+        if ((ClientRow.Number(m, "systemCpuPercent") ?? ClientRow.Number(m, "cpuPercent")) is { } cpu)
+            figures.Add(new("CPU", $"{cpu:0.0} %", Points(x => x.Cpu), Detail: ClientRow.Number(m, "cpuPercent") is { } own && ClientRow.Number(m, "systemCpuPercent") is not null
+                ? $"Galdrun {own:0.0} %" : null));
+        if (MemoryPercent(m) is { } memory)
+            figures.Add(new("Memory", $"{memory:0} %", Points(x => x.Memory), Detail:
+                $"{Bytes(ClientRow.Number(m, "systemMemoryTotalBytes") - ClientRow.Number(m, "systemMemoryAvailableBytes"))} of {Bytes(ClientRow.Number(m, "systemMemoryTotalBytes"))}"
+                + (ClientRow.Number(m, "memoryBytes") is { } mine ? $" · Galdrun {Bytes(mine)}" : "")));
+        if (ClientRow.Number(m, "temperatureC") is { } temperature)
+            figures.Add(new("Chip temperature", $"{temperature:0} °C", Points(x => x.Temperature), Detail: "the processor's own sensor"));
+        if (ClientRow.Number(m, "cpuMhz") is { } mhz) figures.Add(new("Clock", $"{mhz:0} MHz", [], Detail: ClientRow.Number(m, "cpuCores") is { } cores ? cores == 1 ? "1 core" : $"{cores:0} cores" : null));
+        foreach (var (label, total, free) in new[] { ("Internal RAM", "internalMemoryTotalBytes", "internalMemoryAvailableBytes"), ("PSRAM", "psramTotalBytes", "psramAvailableBytes") })
+            if (ClientRow.Number(m, total) is > 0 and var t && ClientRow.Number(m, free) is { } f)
+                figures.Add(new(label, $"{100 * (1 - f / t):0} %", [], Detail: $"{Bytes(t - f)} of {Bytes(t)}"));
+        SystemFigures = figures;
+
+        var wifi = ClientRow.Text(m, "networkLink") == "wifi";
+        DeviceFacts = [.. new ClientFact?[]
+        {
+            ClientRow.Text(m, "machineModel") is { } model ? new("Device", model) : null,
+            ClientRow.Text(m, "cpuModel") is { } cpuModel ? new("Processor", cpuModel + (ClientRow.Text(m, "cpuArchitecture") is { } arch ? $" ({arch})" : "")) : null,
+            ClientRow.Number(m, "uptimeMs") is { } up ? new("Galdrun running", Duration(up)) : null,
+            ClientRow.Number(m, "systemUptimeMs") is { } sysUp ? new("System running", Duration(sysUp)) : null,
+            ClientRow.Number(m, "threads") is { } threads ? new("Threads", $"{threads:0}" + (ClientRow.Number(m, "handles") is { } h ? $" · {h:0} handles" : "")) : null,
+            ClientRow.Text(m, "networkLink") is { } link ? new("Network", !wifi ? "Ethernet" : string.Join(" · ", new[] { "WLAN",
+                ClientRow.Number(m, "wifiRssiDbm") is { } dbm ? $"{dbm:0} dBm" : null, ClientRow.Number(m, "wifiChannel") is { } ch ? $"channel {ch:0}" : null,
+                ClientRow.Number(m, "wifiRxRateKbps") is { } kbps ? $"{kbps / 1000:0} Mbps" : null }.Where(x => x is not null)), wifi && ClientRow.Number(m, "wifiRssiDbm") is < -75) : null,
+        }.OfType<ClientFact>()];
+
+        var health = ClientRow.Property(_live, "health") ?? a?.Health;
+        var healthState = ClientRow.Text(health, "state");
+        var sync = ClientRow.Property(_live, "sync") ?? a?.Sync;
+        var buffered = ClientRow.Number(_live, "bufferedMs") ?? a?.BufferedMs;
+        PlaybackFacts = a is null ? [] : [.. new ClientFact?[]
+        {
+            new("State", !a.Connected ? "Not connected" : a.NotReadyReason is { } why ? $"Not ready: {why}" : "Ready", !a.Connected || a.NotReadyReason is not null),
+            healthState is { } state ? new("Health", state == "ok" ? "OK" : $"{state}" + (ClientRow.Number(health, "rejoins") is > 0 and var rj ? $" · {rj:0} rejoins" : "")
+                + (ClientRow.Number(health, "recentUnderruns") is > 0 and var u ? $" · {u:0} underruns lately" : ""), state != "ok") : null,
+            a.Plan is { } plan ? new("Plan", plan.Reason) : null,
+            a.Plan is { } p1 ? new("Output", Format(p1.OutputFormat)) : null,
+            a.Plan?.SourceFormat is { } source ? new("Source", Format(source)) : null,
+            a.Plan is { } p2 ? new("Drift", p2.DriftCorrected ? p2.DriftActuator == "hardwareClock" ? "Corrected by the hardware clock" : "Corrected by resampling" : "Not corrected") : null,
+            d?.Grouped == true ? new("Zone", "Shared with other rooms: kept in step unless Force Bit-Perfect") : null,
+            buffered is { } ms ? new("Buffered", $"{ms / 1000:0.0} s" + (a.BufferMs is { } size ? $" of {size / 1000.0:0.0} s" : "")) : null,
+            ClientRow.Number(sync, "offsetUs") is { } offset ? new("Offset", $"{offset:0} µs") : null,
+            a.StartDetail is { } start ? new("Start", start) : null,
+        }.OfType<ClientFact>()];
+
+        string V(object? v) => v switch { null => "—", bool b => b ? "yes" : "no", double x => x.ToString("0.##", CultureInfo.CurrentCulture), _ => Convert.ToString(v, CultureInfo.CurrentCulture) ?? "—" };
+        string Pct(double? v) => v is { } x ? $"{x * 100:0} %" : "—";
+        SettingRow Row(string name, string want, string sent, string core) => new(name, want, sent, core, core != "—" && sent != "—" && core != sent);
+        SettingRows = d is null ? [] :
+        [
+            Row("Audio control", V(d.AudioControl), V(d.AudioControl), V(ClientRow.Text(s, "audioControl"))),
+            Row("Volume", Pct(d.Volume), Pct(d.EffectiveVolume), Pct(ClientRow.Number(s, "volume"))),
+            Row("Muted", V(d.Muted), V(d.EffectiveMuted), V(ClientRow.Flag(s, "muted"))),
+            Row("Output latency", d.OutputLatencyMs is { } l ? $"{l} ms" : "—", d.OutputLatencyMs is { } l2 ? $"{l2} ms" : "—",
+                ClientRow.Number(s, "outputLatencyMs") is { } l3 ? $"{l3:0} ms" : "—"),
+            // None set is the full volume, 0 dB; the core keeps no copy of it.
+            Row("Max volume", $"{d.MaxVolumeDb ?? 0:0} dB", $"{d.MaxVolumeDb ?? 0:0} dB", "—"),
+        ];
+    }
+}

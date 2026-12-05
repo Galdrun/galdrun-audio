@@ -497,7 +497,9 @@ public sealed class NowPlayingTests
         var snapshot = PlaybackTests.Snapshot();
         vm.Apply(snapshot with { Zones = snapshot.Zones.Select(z => z with { AutoFill = new AutoFillView(false) }).ToArray() });
         Assert.True(vm.CanAutoFill); Assert.False(vm.IsAutoFillOn); Assert.Equal("AutoFill is off", vm.AutoFillLabel);
+        var switched = new List<bool>(); vm.AutoFillSwitched += switched.Add;
         await vm.ToggleAutoFillCommand.ExecuteAsync(null);
+        Assert.Equal([true], switched); // The shell says "AI proposals activated" for a moment.
         Assert.Equal("""{"autoFill":{"enabled":true}}""", body);
         Assert.True(vm.IsAutoFillOn);
         // A server without AutoFill shows no switch.

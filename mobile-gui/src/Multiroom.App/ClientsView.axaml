@@ -1,0 +1,135 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.ClientsView" x:DataType="vm:ClientsViewModel">
+ <!-- Every client the core hears and every room the server knows, a card each (the web interface's Clients page):
+      its picture, name, device and id, where it stands, its room's volume and mute, attach/detach and forget. -->
+ <UserControl.Resources>
+  <SolidColorBrush x:Key="SliderTrackValueFill" Color="#CBEC97" />
+  <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#D6F2AC" />
+  <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#D6F2AC" />
+  <SolidColorBrush x:Key="SliderTrackFill" Color="#2E3638" />
+  <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#353E40" />
+  <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#353E40" />
+  <SolidColorBrush x:Key="SliderThumbBackground" Color="#EEF1ED" />
+  <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#FFFFFF" />
+  <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
+ </UserControl.Resources>
+ <UserControl.Styles>
+  <Style Selector="Border.client"><Setter Property="Background" Value="#1B2123" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="12" /></Style>
+  <Style Selector="Button.open">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="0" />
+   <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Button.open:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.open:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="Button.icon">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="0" />
+   <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" /><Setter Property="HorizontalContentAlignment" Value="Center" />
+   <Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.attach">
+   <Setter Property="Background" Value="#2C372F" /><Setter Property="Foreground" Value="#CBEC97" /><Setter Property="CornerRadius" Value="0" />
+   <Setter Property="Height" Value="44" /><Setter Property="MinWidth" Value="96" /><Setter Property="Padding" Value="12,0" /><Setter Property="BorderThickness" Value="0" />
+   <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.attach:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.attach:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#2C372F" /><Setter Property="Foreground" Value="#CBEC97" />
+  </Style>
+  <Style Selector="Button.attach:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#151B1D" /><Setter Property="Foreground" Value="#5A6462" /></Style>
+  <Style Selector="Button.icon:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
+  <Style Selector="Path.speaker">
+   <Setter Property="Stroke" Value="#A0A8AB" /><Setter Property="StrokeThickness" Value="1.5" /><Setter Property="StrokeLineCap" Value="Round" />
+   <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="20" /><Setter Property="Height" Value="20" />
+  </Style>
+  <Style Selector="Path.speaker.off"><Setter Property="Stroke" Value="#F4BA9D" /></Style>
+  <Style Selector="Grid.muted Slider"><Setter Property="Opacity" Value="0.4" /></Style>
+ </UserControl.Styles>
+ <ScrollViewer VerticalScrollBarVisibility="Hidden">
+  <StackPanel Spacing="8" MaxWidth="760">
+   <TextBlock Text="No client heard yet." Classes="muted" IsVisible="{Binding IsEmpty}" />
+   <ItemsControl x:Name="ClientList" ItemsSource="{Binding Clients}">
+    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientRow">
+     <Border Classes="client">
+      <StackPanel Spacing="10">
+       <Grid>
+        <!-- A tap on who it is opens its page (ClientDetailView). -->
+        <Button Classes="open" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}: settings'}">
+        <Grid ColumnDefinitions="48,*">
+        <Border Width="48" Height="48" CornerRadius="10" ClipToBounds="True" Background="#252D30" VerticalAlignment="Top">
+         <Grid>
+          <Image Source="{Binding Picture}" Stretch="UniformToFill" IsVisible="{Binding HasRoom}" />
+          <!-- A client with no room yet: a speaker box. -->
+          <Path IsVisible="{Binding !HasRoom}" Width="24" Height="24" Stroke="#9BA6A3" StrokeThickness="1.6" StrokeJoin="Round"
+           Data="M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0" />
+         </Grid>
+        </Border>
+        <StackPanel Grid.Column="1" Margin="12,0,8,0" Spacing="2" VerticalAlignment="Center">
+         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" />
+         <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+         <TextBlock Text="{Binding Address}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis"
+          IsVisible="{Binding Address, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+        </Grid>
+        </Button>
+       </Grid>
+       <!-- Where it stands, and its buttons at the right: the name above keeps the whole width. -->
+       <Grid ColumnDefinitions="*,Auto">
+       <ItemsControl ItemsSource="{Binding Chips}" VerticalAlignment="Center">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientChip">
+         <Border Background="#101315" CornerRadius="4" Padding="7,3" Margin="0,0,6,6">
+          <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" FontSize="12" />
+         </Border>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="8,0,0,0">
+         <!-- Attach (a link) or detach (a broken link), as the web interface's icon; taking one from another core asks. -->
+         <Grid>
+          <Button x:Name="AttachButton" Classes="icon" Command="{Binding ToggleAttachCommand}" IsEnabled="{Binding CanAttach}"
+           AutomationProperties.Name="{Binding AttachLabel}" ToolTip.Tip="{Binding AttachLabel}">
+           <Panel>
+            <Path IsVisible="{Binding !Attached}" Width="20" Height="20" Stroke="#CBEC97" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+             Data="M 8.5,11.5 a 3.5,3.5 0 0,0 5,0 l 3,-3 a 3.5,3.5 0 0,0 -5,-5 l -1,1 M 11.5,8.5 a 3.5,3.5 0 0,0 -5,0 l -3,3 a 3.5,3.5 0 0,0 5,5 l 1,-1" />
+            <Path IsVisible="{Binding Attached}" Width="20" Height="20" Stroke="#EEF1ED" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+             Data="M 11,6 l 1.5,-1.5 a 3.5,3.5 0 0,1 5,5 L 16,11 M 9,14 l -1.5,1.5 a 3.5,3.5 0 0,1 -5,-5 L 4,9 M 3,3 L 17,17" />
+           </Panel>
+          </Button>
+          <TextBlock IsVisible="{Binding ConfirmAttach}" Text="Sure?" Foreground="#CBEC97" FontSize="11" FontWeight="SemiBold"
+           HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Background="#1B2123" />
+          <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding ToggleAttachCommand.IsRunning}" />
+         </Grid>
+         <Button x:Name="SettingsButton" Classes="icon" Command="{Binding OpenCommand}" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+          <Path Width="22" Height="22" Stretch="Uniform" Stroke="#EEF1ED" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+           Data="{x:Static vm:MenuIcons.Gear}" />
+         </Button>
+         <Button Classes="icon" Command="{Binding ForgetCommand}" IsEnabled="{Binding CanForget}"
+          AutomationProperties.Name="Forget" ToolTip.Tip="Forget">
+          <Grid>
+           <Path IsVisible="{Binding !ConfirmForget}" Width="20" Height="20" Stroke="#F4BA9D" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
+            Data="M 3,5 L 17,5 M 8,5 L 8,3 L 12,3 L 12,5 M 5,5 L 6,18 L 14,18 L 15,5 M 8.5,8.5 L 8.5,15 M 11.5,8.5 L 11.5,15" />
+           <TextBlock IsVisible="{Binding ConfirmForget}" Text="Sure?" Foreground="#F4BA9D" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </Grid>
+         </Button>
+        </StackPanel>
+       </Grid>
+       <!-- The room's own volume and mute, as on the volume page; none without a room. -->
+       <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasRoom}" Classes.muted="{Binding Room.Muted, FallbackValue=False}" IsEnabled="{Binding CanSetVolume}">
+        <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" Margin="0,-8"
+         Value="{Binding Room.Volume, Mode=TwoWay, FallbackValue=0}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} volume'}" />
+        <TextBlock Grid.Column="1" Text="{Binding Room.VolumeText, FallbackValue=''}" Classes="muted" FontSize="13" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Classes="icon" Margin="10,0,0,0" Command="{Binding Room.ToggleMuteCommand, FallbackValue={x:Null}}"
+         AutomationProperties.Name="{Binding Room.MuteLabel, FallbackValue=''}" ToolTip.Tip="{Binding Room.MuteLabel, FallbackValue=''}">
+         <Grid>
+          <Path Classes="speaker" IsVisible="{Binding !Room.Muted, FallbackValue=True}" Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 12,6.5 Q 16,10 12,13.5 M 15,3 Q 22,10 15,17" />
+          <Path Classes="speaker off" IsVisible="{Binding Room.Muted, FallbackValue=False}" Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 13,7 L 19,13 M 19,7 L 13,13" />
+         </Grid>
+        </Button>
+       </Grid>
+      </StackPanel>
+     </Border>
+    </DataTemplate></ItemsControl.ItemTemplate>
+   </ItemsControl>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>

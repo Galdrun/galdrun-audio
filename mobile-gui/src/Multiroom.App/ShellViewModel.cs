@@ -29,16 +29,21 @@ public partial class ShellViewModel : ObservableObject
     // The pages left on the way here, oldest first, for back. Opening one of them again returns to it, so a page
     // is in it once at most. Home is where it starts: back on Home leaves the app.
     private readonly List<string> _history = [];
-    public IReadOnlyList<string> Pages { get; } = ["Home", "Sources", "Search", "Browse", "Playlists", "Favourites", "Recommendations", "Queue", "Zones", "Rooms", "Diagnostics", "Now Playing", "Volume", "Zone Setup", "Settings", "Servers", "Server"];
-    // The menu's pages: Browse is reached from Sources, Home and Search.
-    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Sources", "Search", "Playlists", "Favourites", "Recommendations", "Queue", "Zones", "Rooms", "Diagnostics", "Now Playing", "Volume", "Settings", "Servers", "Server"];
+    public IReadOnlyList<string> Pages { get; } = ["Home", "Sources", "Search", "Browse", "Playlists", "Favourites", "Recommendations", "Queue", "Zones", "Clients", "Client", "Diagnostics", "Now Playing", "Volume", "Zone Setup", "Settings", "Servers", "Server"];
+    // The menu's pages, for now only these; the others are reached from the header, the zone bar and Home.
+    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Clients", "Settings", "Servers"];
+    // The menu: the hamburger opens a rail of icons beside the page, open until the hamburger closes it; its
+    // first entry expands it with the pages' names, folded again once a page is picked.
     [ObservableProperty] private bool _isMenuOpen;
+    [ObservableProperty] private bool _isMenuExpanded;
+    partial void OnIsMenuOpenChanged(bool value) { if (!value) IsMenuExpanded = false; }
     [RelayCommand] private void ToggleMenu() => IsMenuOpen = !IsMenuOpen;
+    [RelayCommand] private void ExpandMenu() { IsMenuOpen = true; IsMenuExpanded = !IsMenuExpanded; }
     public PlaybackViewModel Playback { get; }
     public BrowserViewModel Browser { get; }
     public SearchViewModel Search { get; }
     public CollectionsViewModel Collections { get; }
-    public RoomsViewModel Rooms { get; }
+    public ClientsViewModel Clients { get; }
     public ServersViewModel Servers { get; }
     public HomeViewModel Home { get; }
     public ShellViewModel(Func<TimeSpan, CancellationToken, IAsyncEnumerable<DiscoveredServer>>? discovery = null,
@@ -51,7 +56,11 @@ public partial class ShellViewModel : ObservableObject
         Browser = new(ReadAsync, () => Playback.SelectedZone, Playback.ZoneNameOf);
         Search = new(ReadAsync);
         Collections = new(WriteAsync, () => Playback.SelectedZone, Playback.ZoneNameOf);
-        Rooms = new(WriteAsync);
+        Clients = new(WriteAsync, () => _session?.Client);
+        Clients.DetailRequested += () => SelectedPage = "Client";
+        // Forgotten: back to the list.
+        Clients.Detail.Closed += () => { if (IsClient && !GoBack()) SelectedPage = "Clients"; };
+        Clients.Detail.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(ClientDetailViewModel.Heading) && IsClient) OnPropertyChanged(nameof(Heading)); };
         Servers = new(ConnectDiscoveredAsync, _discovery);
         Home = new(ReadAsync, () => Playback.SelectedZone, Playback.ZoneNameOf);
         Home.KeepQueueOnPlayNow = Browser.KeepQueueOnPlayNow = Collections.KeepQueueOnPlayNow = () => PlayNowKeepsQueue;
@@ -82,6 +91,7 @@ public partial class ShellViewModel : ObservableObject
         Browser.SheetRequested += item => Home.OpenSheetCommand.Execute(item);
         Browser.MarksChanged += () => _ = Home.RefreshAsync();
         // Update zone closes Zone Setup.
+        Playback.AutoFillSwitched += on => Notify(on ? "AI proposals activated" : "AI proposals deactivated");
         Playback.MembershipSaved += () => { if (IsZoneSetup && !GoBack()) SelectedPage = "Home"; };
         Playback.PropertyChanged += (_, args) =>
         {
@@ -101,19 +111,22 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private bool _connected;
     [ObservableProperty] private IReadOnlyList<ProviderView> _providers = [];
     [ObservableProperty] private ProviderView? _selectedProvider;
-    public string Heading => SelectedPage;
+    public string Heading => IsClient ? Clients.Detail.Heading : SelectedPage;
     public bool IsHome => SelectedPage == "Home";
     public bool IsSettings => SelectedPage == "Server";
     public bool IsServers => SelectedPage == "Servers";
-    // The two chooser pages share the plain fullscreen chrome: GALDRUN only on
-    // top, no navigation, no bottom bar.
-    public bool IsSetup => IsServers || IsSettings;
+    // The server list and the manual form. Before a server is connected they have the plain fullscreen chrome
+    // (IsSetup): GALDRUN only on top, no navigation; once one is, the usual header and menu, as any page. Never the
+    // bottom bar.
+    public bool IsChooser => IsServers || IsSettings;
+    public bool IsSetup => IsChooser && !HasSession;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsSetup))] private bool _hasSession;
     public bool IsSources => SelectedPage == "Sources";
     public bool IsQueue => SelectedPage == "Queue";
     public bool IsZones => SelectedPage == "Zones";
     public bool IsNowPlaying => SelectedPage == "Now Playing";
     // An album page starts with its cover, the volume page with its rooms: no brand, connection, heading or refresh above it.
-    public bool ShowContentHeader => !IsHome && !IsNowPlaying && !IsVolume && !IsZoneSetup && !IsQueue && !IsSearch && !(IsBrowser && !Browser.IsBrowsing);
+    public bool ShowContentHeader => !IsHome && !IsClients && !IsClient && !IsNowPlaying && !IsVolume && !IsZoneSetup && !IsQueue && !IsSearch && !(IsBrowser && !Browser.IsBrowsing);
     // Not on Now Playing: its transport buttons and the waking pill show what it waits for.
     public bool ShowTopProgress => IsBusy && _busyShown && !IsNowPlaying;
     public bool IsVolume => SelectedPage == "Volume";
@@ -122,11 +135,13 @@ public partial class ShellViewModel : ObservableObject
     // The chooser pages are pure pickers/forms: the bottom bar never shows
     // there, connected or not.
     // Zone Setup covers it (MainView), rather than hiding it, so Now Playing beneath keeps its place while Zone Setup rises.
-    public bool ShowZoneBar => Playback.HasZone && !IsZones && !IsVolume && !IsSetup;
+    public bool ShowZoneBar => Playback.HasZone && !IsZones && !IsVolume && !IsChooser;
     public bool IsSearch => SelectedPage == "Search";
     public bool IsBrowser => SelectedPage == "Browse";
     public bool IsCollections => SelectedPage is "Playlists" or "Favourites" or "Recommendations";
-    public bool IsRooms => SelectedPage == "Rooms";
+    public bool IsClients => SelectedPage == "Clients";
+    // One client's page, opened from Clients; its sections are pages of their own within it (back closes one).
+    public bool IsClient => SelectedPage == "Client";
     public bool IsDiagnostics => SelectedPage == "Diagnostics";
     // The app's own settings ("Server" is the manual connection form).
     public bool IsAppSettings => SelectedPage == "Settings";
@@ -236,6 +251,17 @@ public partial class ShellViewModel : ObservableObject
     // An error shows as a toast over the page for a few seconds; Error itself stays until the next request.
     public TimeSpan ErrorShown { get; set; } = TimeSpan.FromSeconds(5);
     [ObservableProperty] private bool _showError;
+    // A short note over the page that something took effect (AI proposals on or off), gone after NoticeShown.
+    public TimeSpan NoticeShown { get; set; } = TimeSpan.FromSeconds(2.5);
+    [ObservableProperty] private string _notice = "";
+    [ObservableProperty] private bool _showNotice;
+    private IDisposable? _hideNotice;
+    public void Notify(string text)
+    {
+        Notice = text; ShowNotice = true;
+        _hideNotice?.Dispose();
+        _hideNotice = DispatcherTimer.RunOnce(() => ShowNotice = false, NoticeShown);
+    }
     // Pending news from the server, behind the header bar's info icon instead of in a page.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasInfo))] private string _info = "";
     public bool HasInfo => Info.Length != 0;
@@ -301,17 +327,29 @@ public partial class ShellViewModel : ObservableObject
     {
         if (value != "Browse") _beforeBrowse = null;
         if (value != "Server") { _lostFrom = null; _resumeSearch = null; }
-        IsMenuOpen = false;
-        _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.SetVisible(IsSearch); Playback.CancelMarks();
+        IsMenuExpanded = false; // The rail stays open from page to page; only the names fold away.
+        _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.SetVisible(IsSearch); Clients.SetShown((IsClients || IsClient) && _session is not null); Playback.CancelMarks();
         foreach (var property in new[] { nameof(Heading), nameof(IsHome), nameof(IsSettings), nameof(IsSources), nameof(IsQueue),
             nameof(IsZones), nameof(IsBrowser), nameof(IsSearch), nameof(IsNowPlaying), nameof(ShowSideQueue),
-            nameof(IsCollections), nameof(IsRooms), nameof(IsDiagnostics), nameof(IsAppSettings), nameof(IsVolume), nameof(IsZoneSetup), nameof(IsServers),
-            nameof(IsSetup), nameof(ShowZoneBar), nameof(ShowContentHeader), nameof(ShowTopProgress) }) OnPropertyChanged(property);
+            nameof(IsCollections), nameof(IsClients), nameof(IsClient), nameof(IsDiagnostics), nameof(IsAppSettings), nameof(IsVolume), nameof(IsZoneSetup), nameof(IsServers),
+            nameof(IsChooser), nameof(IsSetup), nameof(ShowZoneBar), nameof(ShowContentHeader), nameof(ShowTopProgress) }) OnPropertyChanged(property);
         if (IsCollections) Collections.Page = value;
         if (!IsHome) { Home.OpenShelf = null; Home.CloseSheet(); }
         if (IsServers && !Servers.IsScanning && Servers.Servers.Count == 0) _ = Servers.ScanAsync();
-        if (_session is not null && (IsHome || value is "Playlists" or "Favourites" || IsRooms || IsDiagnostics)) _ = RefreshAsync();
+        if (_session is not null && (IsHome || value is "Playlists" or "Favourites" || IsDiagnostics)) _ = RefreshAsync();
         if (_session is not null && IsNowPlaying) _ = RefreshCurrentMarksAsync();
+    }
+    // The phone's volume keys while the app shows: the selected zone's volume by VolumeKeyStep, said for a moment.
+    // False with no zone to set (the phone then sets its own); 0 only asks.
+    public double VolumeKeyStep { get; set; } = 2;
+    public bool StepZoneVolume(int direction)
+    {
+        if (!Playback.HasZone || !Playback.CanSetZoneVolume) return false;
+        if (direction == 0) return true;
+        var volume = Math.Clamp(Playback.ZoneVolume + direction * VolumeKeyStep, 0, 100);
+        Playback.ZoneVolume = volume;
+        Notify($"{Playback.ZoneName} · {volume:0}%");
+        return true;
     }
     public void SetWidth(double width) { IsWide = width >= 1200; IsCompact = width < 700; }
     [RelayCommand] private void Navigate(string page) { if (Pages.Contains(page)) SelectedPage = page; }
@@ -334,7 +372,12 @@ public partial class ShellViewModel : ObservableObject
             _ = SearchAsync(resume.ServerId, resume.Startup);
             return true;
         }
-        if (IsMenuOpen) { IsMenuOpen = false; return true; }
+        // The rail stays (only the hamburger closes it); its names fold away first.
+        if (IsMenuExpanded) { IsMenuExpanded = false; return true; }
+        if (Playback.IsConfirmingClear) { Playback.IsConfirmingClear = false; return true; }
+        if (Playback.IsSavingQueue) { Playback.IsSavingQueue = false; return true; }
+        if (IsQueue && Playback.IsEditing) { Playback.IsEditing = false; return true; }
+        if (IsClient && Clients.Detail.Section is not null) { Clients.Detail.Section = null; return true; }
         if (Home.IsSheetOpen) { if (Home.IsActionsStep) Home.CloseSheet(); else Home.SheetBackCommand.Execute(null); return true; }
         if (IsVolume) { CloseVolume(); return true; }
         if (IsBrowser && Browser.CanBack) { Browser.BackCommand.Execute(null); return true; }
@@ -388,14 +431,14 @@ public partial class ShellViewModel : ObservableObject
             _connectedServerId = serverId;
             var client = _newClient(Address, Token);
             _connectedAddress = null;
-            var previous = _session; _session = null;
+            var previous = _session; _session = null; HasSession = false;
             if (previous is not null) await previous.DisposeAsync();
-            Browser.Artwork?.Dispose(); Browser.Reset(); Search.Reset(); Playback.Apply(new([], [])); Collections.Reset(); Rooms.Reset(); Home.Reset();
-            var session = new ControllerSession(client); _session = session;
+            Browser.Artwork?.Dispose(); Browser.Reset(); Search.Reset(); Playback.Apply(new([], [])); Collections.Reset(); Clients.Reset(); Home.Reset();
+            var session = new ControllerSession(client); _session = session; HasSession = true;
             // Each server keeps its pictures in its own folder beside the preferences; ids are unique per server only.
             var artworkFolder = Path.Combine(Path.GetDirectoryName(_preferencesPath)!, "Artwork", Convert.ToHexStringLower(
                 System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(serverId ?? client.BaseUri.Authority)))[..16]);
-            Browser.Artwork = new ArtworkCache(client, artworkFolder); Playback.Artwork = Search.Artwork = Browser.Artwork;
+            Browser.Artwork = new ArtworkCache(client, artworkFolder); Playback.Artwork = Search.Artwork = Clients.Artwork = Browser.Artwork;
             Connection = "Connecting…"; Connected = false;
             // A server that does not answer fails after ConnectTimeout, reported as too slow (RunAsync).
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -419,11 +462,14 @@ public partial class ShellViewModel : ObservableObject
                 }
             });
             session.RefreshFailed += message => Dispatch(session, () => Error = message);
-            session.PlaybackChanged += state => Dispatch(session, () => { Playback.Apply(state); Rooms.Apply(state); });
+            session.PlaybackChanged += state => Dispatch(session, () => { Playback.Apply(state); Clients.Apply(state); });
             session.ProvidersChanged += providers => Dispatch(session, () => Providers = providers);
             var artwork = Browser.Artwork;
             session.ArtworkFound += id => _ = artwork.AnnounceAsync(id);
             session.IndexerChanged += status => Dispatch(session, () => LibraryProgress(status));
+            // Only while a client's page shows: once a second otherwise for nothing.
+            session.RoomsSync += data => { if (SelectedPage == "Client") Dispatch(session, () => { if (IsClient) Clients.Detail.ApplySync(data); }); };
+            session.SystemMetrics += data => { if (SelectedPage == "Client") Dispatch(session, () => { if (IsClient) Clients.Detail.ApplySystem(data); }); };
             session.ContentInvalidated += type =>
             {
                 if (type is "resync" or "events.lost" or "core.eventsLost" or "core.synchronised")
@@ -443,6 +489,7 @@ public partial class ShellViewModel : ObservableObject
                     Dispatch(session, RefreshLibraryPage);
             };
             session.Start();
+            Clients.SetShown(IsClients || IsClient);
             await SavePreferencesAsync();
             SelectedPage = "Home";
             StopSearch();
@@ -462,7 +509,8 @@ public partial class ShellViewModel : ObservableObject
         if (IsBrowser) return Browser.RefreshAsync();
         if (IsSearch) return Search.RefreshAsync();
         if (IsCollections) return Collections.RefreshAsync();
-        if (IsRooms || IsDiagnostics) return Rooms.RefreshAsync(IsDiagnostics);
+        if (IsClients) return Clients.ReadDiscoveredAsync();
+        if (IsDiagnostics) return Clients.RefreshDiagnosticsAsync();
         return ReadAsync(async (api, ct) => { Providers = await api.ProvidersAsync(ct); _session?.Refresh(); });
     }
 
@@ -494,10 +542,10 @@ public partial class ShellViewModel : ObservableObject
     public async Task DisconnectAsync()
     {
         _connectedAddress = null;
-        Servers.Cancel();
+        Servers.Cancel(); Clients.SetShown(false);
         Playback.CancelMarks();
         _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.Cancel(); Browser.Artwork?.Dispose();
-        var previous = _session; _session = null;
+        var previous = _session; _session = null; HasSession = false;
         if (previous is not null) await previous.DisposeAsync();
         StopSearch(); _lostFrom = null;
         Connection = "Not connected"; Connected = false; Info = ""; _libraryChanges = null; _libraryUntilPass = null;

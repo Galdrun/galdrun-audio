@@ -23,6 +23,10 @@ public sealed class ControllerSession : IAsyncDisposable
     // The library indexer's progress (indexer.progress).
     public event Action<IndexerStatus>? IndexerChanged;
     public event Action<string>? RefreshFailed;
+    // Every connected room's sync and buffer, once a second (the event's JSON).
+    public event Action<string>? RoomsSync;
+    // This server's, the core's and every room's system figures, once a second (the event's JSON).
+    public event Action<string>? SystemMetrics;
 
     public ControllerSession(MultiroomClient client) => Client = client;
     public void Start() => _running ??= Task.WhenAll(WatchAsync(), RefreshLoopAsync());
@@ -60,6 +64,8 @@ public sealed class ControllerSession : IAsyncDisposable
                     Refresh(e.Type is "events.lost" or "core.eventsLost" or "core.synchronised");
                 if (e.Type == "artwork.changed" && ArtworkId(e.Data) is { } artwork) ArtworkFound?.Invoke(artwork);
                 if (e.Type == "indexer.progress" && Indexer(e.Data) is { } indexer) IndexerChanged?.Invoke(indexer);
+                if (e.Type == "rooms.sync") RoomsSync?.Invoke(e.Data);
+                if (e.Type == "system.metrics") SystemMetrics?.Invoke(e.Data);
                 ContentInvalidated?.Invoke(e.Type);
                 return Task.CompletedTask;
             }, connected =>

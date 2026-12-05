@@ -19,6 +19,18 @@
    <Setter Property="Width" Value="2.5" /><Setter Property="Height" Value="14" /><Setter Property="Fill" Value="#CBEC97" />
    <Setter Property="RadiusX" Value="1" /><Setter Property="RadiusY" Value="1" /><Setter Property="VerticalAlignment" Value="Bottom" />
   </Style>
+  <!-- Edit (class editing on the list): a check box instead of the number, and the grip. -->
+  <Style Selector="vm|RecyclingRowPanel.editing Panel.numbers"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector="Border.rowcheck"><Setter Property="IsVisible" Value="False" /><Setter Property="BorderBrush" Value="#50575A" /><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="vm|RecyclingRowPanel.editing Border.rowcheck"><Setter Property="IsVisible" Value="True" /></Style>
+  <Style Selector="vm|QueueRowView.marked Border.rowcheck"><Setter Property="BorderBrush" Value="#CBEC97" /><Setter Property="Background" Value="#CBEC97" /></Style>
+  <Style Selector="Path.rowtick"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector="vm|QueueRowView.marked Path.rowtick"><Setter Property="IsVisible" Value="True" /></Style>
+  <Style Selector="Border.grip"><Setter Property="IsVisible" Value="False" /></Style>
+  <!-- The length keeps 16 px from the row's right edge; in Edit the grip stands there instead. -->
+  <Style Selector="TextBlock.length"><Setter Property="Margin" Value="8,0,16,0" /></Style>
+  <Style Selector="vm|RecyclingRowPanel.editing TextBlock.length"><Setter Property="Margin" Value="8,0,0,0" /></Style>
+  <Style Selector="vm|RecyclingRowPanel.editing Border.grip"><Setter Property="IsVisible" Value="True" /></Style>
   <!-- As the web interface's queue: while a row is dragged it follows the finger, faded, and the rows it
        passes slide aside to show where it lands. -->
   <Style Selector="vm|QueueRowView.dragging"><Setter Property="Opacity" Value="0.45" /><Setter Property="ZIndex" Value="1" /></Style>
@@ -26,17 +38,13 @@
    <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="CubicEaseOut" /></Transitions></Setter>
   </Style>
  </UserControl.Styles>
- <!-- As the web interface's queue: a count above rows with their number (bars while playing), artwork, two lines
-      and length; the playing row is lit. A tap plays a row, its grip moves it, a swipe right shows its delete. -->
- <Grid RowDefinitions="Auto,*">
-  <StackPanel Orientation="Horizontal" Spacing="8" Margin="4,0,0,10" IsVisible="{Binding !IsEmpty}">
-   <Path Data="M 4,7 L 20,7 M 4,12 L 20,12 M 4,17 L 14,17" Stroke="#9BA6A3" StrokeThickness="1.7" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
-   <TextBlock x:Name="QueueCount" Text="{Binding QueueCount}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
-  </StackPanel>
+ <!-- As the web interface's queue: rows with their number (bars while playing), artwork, two lines
+      and length; the playing row is lit. A tap plays a row, a swipe right shows its delete. In Edit a tap marks a row and its grip moves it. -->
+ <Grid>
   <!-- Rows of one height, made once and given item after item while scrolling (RecyclingRowPanel). -->
-  <ScrollViewer Grid.Row="1" x:Name="QueueScroll" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Queue">
+  <ScrollViewer x:Name="QueueScroll" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Queue">
    <vm:RecyclingRowPanel x:Name="QueueList" ItemsSource="{Binding Items}" />
   </ScrollViewer>
-  <TextBlock Grid.Row="1" Text="Your queue is empty. Choose music from a source." IsVisible="{Binding IsEmpty}" Classes="muted" TextWrapping="Wrap" Margin="8" />
+  <TextBlock Text="Your queue is empty. Choose music from a source." IsVisible="{Binding IsEmpty}" Classes="muted" TextWrapping="Wrap" Margin="8" />
  </Grid>
 </UserControl>

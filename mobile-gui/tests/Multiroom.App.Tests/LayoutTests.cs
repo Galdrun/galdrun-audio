@@ -59,11 +59,70 @@ public sealed class LayoutTests
     }
 
     [AvaloniaFact]
+    public void Queue_actions_are_header_icons_and_edit_swaps_them()
+    {
+        var view = new MainView(loadPreferences: false);
+        var window = new Window { Width = 390, Height = 844, Content = view };
+        try
+        {
+            window.Show(); Dispatcher.UIThread.RunJobs();
+            var model = (ShellViewModel)view.DataContext!;
+            model.Playback.Apply(PlaybackTests.Snapshot());
+            Button Icon(string name) => view.FindControl<Button>(name)!;
+            Assert.False(Icon("EditQueueButton").IsEffectivelyVisible); // Only on the queue.
+            model.SelectedPage = "Queue"; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            foreach (var name in new[] { "ClearQueueButton", "SaveQueueButton", "EditQueueButton" }) Assert.True(Icon(name).IsEffectivelyVisible, name);
+            Assert.False(Icon("DoneEditingButton").IsEffectivelyVisible);
+            // The icons leave the header's title in view on a phone.
+            var title = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Queue" && t.IsEffectivelyVisible);
+            Assert.True(title.Bounds.Width > 30);
+            Icon("EditQueueButton").Command!.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.True(model.Playback.IsEditing);
+            foreach (var name in new[] { "DeleteMarkedButton", "MarkAllButton", "DoneEditingButton" }) Assert.True(Icon(name).IsEffectivelyVisible, name);
+            Assert.False(Icon("EditQueueButton").IsEffectivelyVisible); Assert.False(Icon("AutoFillButton").IsEffectivelyVisible);
+            Assert.False(Icon("DeleteMarkedButton").IsEnabled); // Nothing marked yet.
+            Assert.True(model.GoBack()); Assert.False(model.Playback.IsEditing); Assert.Equal("Queue", model.SelectedPage);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void The_servers_page_keeps_the_menu_once_connected()
+    {
+        var view = new MainView(loadPreferences: false);
+        var window = new Window { Width = 390, Height = 844, Content = view };
+        try
+        {
+            window.Show(); Dispatcher.UIThread.RunJobs();
+            var model = (ShellViewModel)view.DataContext!;
+            model.SelectedPage = "Servers"; Dispatcher.UIThread.RunJobs();
+            Assert.True(model.IsSetup); // Not connected: the plain chrome.
+            model.HasSession = true; model.IsMenuOpen = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.False(model.IsSetup); Assert.True(view.FindControl<Button>("HamburgerButton")!.IsEffectivelyVisible);
+            Assert.True(view.FindControl<Border>("MenuRail")!.IsEffectivelyVisible);
+            Assert.Equal(56, view.FindControl<Grid>("ChooserHost")!.Bounds.X, 0.5);
+            Assert.False(view.FindControl<Grid>("BodyHost")!.IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void Volume_keys_step_the_zones_volume_and_say_so()
+    {
+        var model = new ShellViewModel(preferencesPath: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        Assert.False(model.StepZoneVolume(1)); // No zone: the phone's own volume.
+        model.Playback.Apply(PlaybackTests.Snapshot() with { Zones = [.. PlaybackTests.Snapshot().Zones.Select(z => z with { Desired = new(Volume: 0.5) })] });
+        Assert.True(model.StepZoneVolume(0)); Assert.Equal(50, model.Playback.ZoneVolume);
+        Assert.True(model.StepZoneVolume(1));
+        Assert.True(model.ShowNotice); Assert.EndsWith("52%", model.Notice, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
     public void Back_returns_to_the_previous_page_until_home()
     {
         var model = (ShellViewModel)new MainView(loadPreferences: false).DataContext!;
-        foreach (var page in new[] { "Home", "Queue", "Rooms", "Now Playing" }) model.SelectedPage = page;
-        Assert.True(model.GoBack()); Assert.Equal("Rooms", model.SelectedPage);
+        foreach (var page in new[] { "Home", "Queue", "Clients", "Now Playing" }) model.SelectedPage = page;
+        Assert.True(model.GoBack()); Assert.Equal("Clients", model.SelectedPage);
         model.SelectedPage = "Queue"; // opening a page on the way back returns to it
         Assert.True(model.GoBack()); Assert.Equal("Home", model.SelectedPage);
         Assert.False(model.GoBack()); // Home: the system's back leaves the app
@@ -80,9 +139,9 @@ public sealed class LayoutTests
             window.Show(); Dispatcher.UIThread.RunJobs();
             var model = (ShellViewModel)view.DataContext!;
             model.Playback.Apply(PlaybackTests.Snapshot());
-            model.Rooms.Apply(new([], [RoomsTests.Room()]));
+            model.Clients.Apply(new([], [ClientsTests.Room()]));
             model.Collections.Recommendations = [new(new("fourth", "t:1", "Recommended song"), 1, [new("library", 1, "same artist")])];
-            foreach (var page in new[] { "Playlists", "Favourites", "Recommendations", "Rooms", "Diagnostics" })
+            foreach (var page in new[] { "Playlists", "Favourites", "Recommendations", "Clients", "Diagnostics" })
             {
                 model.SelectedPage = page; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var content = view.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToArray();
@@ -94,14 +153,14 @@ public sealed class LayoutTests
                     Assert.Contains(content.OfType<ListBox>(), l => l.Bounds.Height > 100 && l != view.FindControl<ListBox>("Navigation"));
                     Assert.Contains(content.OfType<Button>(), b => Equals(b.Content, "Play now") && b.Command == model.Collections.QueueCommand);
                 }
-                if (page == "Rooms") Assert.Contains(content.OfType<TextBlock>(), t => t.Text?.Contains("core reason EXACT", StringComparison.Ordinal) == true);
+                if (page == "Clients") Assert.Contains(content.OfType<TextBlock>(), t => t.Text == "not bit-perfect");
             }
             // The shell has no padding; every page keeps 16 px from the window's sides itself (16 from the navigation when shown).
             // Now Playing does inside, so its cover can run edge to edge (NowPlayingTests). The queue runs to the right
             // edge, where its scrollbar is, its rows keeping their own space there.
             var pages = view.FindControl<Grid>("Pages")!;
             var left = width < 700 ? 16 : view.FindControl<ListBox>("Navigation")!.TranslatePoint(new Point(view.FindControl<ListBox>("Navigation")!.Bounds.Width + 4 + 16, 0), window)!.Value.X;
-            foreach (var page in new[] { "Home", "Queue", "Zones", "Sources", "Playlists", "Rooms", "Diagnostics" })
+            foreach (var page in new[] { "Home", "Queue", "Zones", "Sources", "Playlists", "Clients", "Diagnostics" })
             {
                 model.SelectedPage = page; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 // The queue's sheet fills its clipping host and keeps the page's space inside (16 px at the left); it
@@ -255,17 +314,43 @@ public sealed class LayoutTests
             var hamburger = view.FindControl<Button>("HamburgerButton")!;
             var menu = hamburger.TranslatePoint(new Point(24, 24), window)!.Value;
             window.MouseDown(menu, MouseButton.Left); window.MouseUp(menu, MouseButton.Left); Dispatcher.UIThread.RunJobs();
-            // A drawer from the left, over the whole height but not the whole width; no Browse in it.
-            Assert.True(model.IsMenuOpen);
+            // A rail of icons at the left beneath the header; the page moves aside by its width and stays usable.
+            Assert.True(model.IsMenuOpen); Assert.False(model.IsMenuExpanded);
+            var rail = view.FindControl<Border>("MenuRail")!;
+            Assert.True(rail.IsEffectivelyVisible); Assert.Equal(56, rail.Bounds.Width); Assert.Equal(0, rail.Bounds.X);
+            // The page is laid out narrower, not moved off the right edge.
+            var body = view.FindControl<Grid>("BodyHost")!;
+            Assert.Equal(56, body.Bounds.X, 0.5); Assert.Equal(window.Bounds.Width, body.Bounds.Right, 0.5);
+            Assert.False(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
+            Assert.False(view.FindControl<Border>("MenuPanel")!.IsEnabled); // Its names wait under the rail.
+            var railPicker = view.FindControl<ListBox>("RailPicker")!;
+            Assert.Equal(4, railPicker.GetRealizedContainers().Count());
+            // Its first entry expands it over the page with the pages' names.
+            view.FindControl<Button>("ExpandMenuButton")!.Command!.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.True(model.IsMenuExpanded);
+            // The names slide out beside the rail, row beside row.
             var drawer = view.FindControl<Border>("MenuPanel")!;
-            Assert.Equal(280, drawer.Bounds.Width); Assert.Equal(window.Bounds.Height, drawer.Bounds.Height, 1);
-            Assert.True(drawer.IsEffectivelyVisible); Assert.Equal(0, drawer.Bounds.X);
+            Assert.Equal(224, drawer.Bounds.Width); Assert.True(drawer.IsEffectivelyVisible);
+            Assert.Equal(56, view.FindControl<Border>("MenuNamesHost")!.Bounds.X, 0.5); // Beside the rail (both may still be sliding).
+            Assert.True(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             var picker = view.FindControl<ListBox>("PagePicker")!;
-            Assert.DoesNotContain("Browse", picker.Items.OfType<string>()); Assert.Contains("Diagnostics", picker.Items.OfType<string>());
-            picker.SelectedItem = "Diagnostics"; Dispatcher.UIThread.RunJobs();
-            Assert.Equal("Diagnostics", model.SelectedPage); Assert.False(model.IsMenuOpen);
-            // The dimmed rest and back close it too; an open album (Browse) leaves the menus unselected.
-            model.IsMenuOpen = true; Assert.True(model.GoBack()); Assert.False(model.IsMenuOpen); Assert.Equal("Diagnostics", model.SelectedPage);
+            Assert.Equal(["Home", "Clients", "Settings", "Servers"], picker.Items.OfType<string>());
+            // Every entry is realized at once (a virtualizing panel once showed only Home until scrolled), its name centred in its row.
+            Assert.Equal(4, picker.GetRealizedContainers().Count());
+            var entry = (ListBoxItem)picker.ContainerFromIndex(1)!;
+            var name = entry.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Clients");
+            var middle = name.TranslatePoint(new Point(0, name.Bounds.Height / 2), entry)!.Value.Y;
+            Assert.InRange(middle, entry.Bounds.Height / 2 - 1, entry.Bounds.Height / 2 + 1);
+            // Back folds it back to the rail.
+            Assert.True(model.GoBack()); Assert.True(model.IsMenuOpen); Assert.False(model.IsMenuExpanded);
+            // Back leaves the rail open (it stays from page to page); the hamburger closes it.
+            Assert.True(model.IsMenuOpen); model.ToggleMenuCommand.Execute(null); Assert.False(model.IsMenuOpen);
+            Assert.DoesNotContain("shifted", view.FindControl<Grid>("BodyHost")!.Classes);
+            model.IsMenuOpen = true; model.IsMenuExpanded = true; Dispatcher.UIThread.RunJobs();
+            picker.SelectedItem = "Clients"; Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Clients", model.SelectedPage); Assert.True(model.IsMenuOpen); Assert.False(model.IsMenuExpanded); // The rail stays, the names fold away.
+            Assert.True(view.FindControl<Border>("MenuRail")!.IsVisible);
+            // An open album (Browse) leaves the menus unselected.
             model.SelectedPage = "Browse"; Dispatcher.UIThread.RunJobs();
             Assert.Equal("Browse", model.SelectedPage); Assert.Null(picker.SelectedItem);
             // No Now Playing icon in the top bar.
