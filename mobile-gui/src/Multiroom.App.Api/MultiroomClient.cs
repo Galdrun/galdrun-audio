@@ -109,6 +109,10 @@ public sealed partial class MultiroomClient : IDisposable
         catch (JsonException) { throw new ApiException(response.StatusCode, "invalidResponse", "The server returned an unexpected response."); }
     }
 
+    // Any route's JSON as the server answers it, for the settings pages (Settings, Providers), whose shapes follow
+    // the server's own and are read field by field.
+    public Task<JsonElement> JsonAsync(string path, CancellationToken ct) => GetAsync<JsonElement>(path, ct);
+    public Task<JsonElement?> SendJsonAsync(HttpMethod method, string path, object? body, CancellationToken ct) => SendAsync(method, path, body, ct);
     public Task<ServerStatus> StatusAsync(CancellationToken ct) => GetAsync<ServerStatus>("status", ct);
     public Task<IReadOnlyList<ProviderView>> ProvidersAsync(CancellationToken ct) => GetAsync<IReadOnlyList<ProviderView>>("providers", ct);
     public Task<IReadOnlyList<ZoneView>> ZonesAsync(CancellationToken ct) => GetAsync<IReadOnlyList<ZoneView>>("zones", ct);

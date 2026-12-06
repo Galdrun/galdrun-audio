@@ -30,8 +30,10 @@ public sealed class ClientDetailTests
         var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
         {
             var body = r.Content is null ? "" : await r.Content.ReadAsStringAsync(ct);
-            if (answer?.Invoke(r) is { } reply) { if (r.Method != HttpMethod.Get) sent.Add($"{r.Method} {r.RequestUri!.AbsolutePath} {body}".Trim()); return reply; }
-            if (r.Method == HttpMethod.Get) return FakeHttp.Json("{}");
+            // The client's own settings are read by relayed get commands: reads, not changes.
+            var read = r.Method == HttpMethod.Get || body.StartsWith("{\"command\":\"get", StringComparison.Ordinal);
+            if (answer?.Invoke(r) is { } reply) { if (!read) sent.Add($"{r.Method} {r.RequestUri!.AbsolutePath} {body}".Trim()); return reply; }
+            if (read) return FakeHttp.Json("{}");
             sent.Add($"{r.Method} {r.RequestUri!.AbsolutePath} {body}".Trim());
             return FakeHttp.Json("{}");
         }));
@@ -49,7 +51,7 @@ public sealed class ClientDetailTests
         clients.Clients[0].OpenCommand.Execute(null);
         var detail = clients.Detail;
         Assert.Equal(1, opened); Assert.Equal("kitchen-1", detail.Client); Assert.Equal("Kitchen", detail.Heading);
-        Assert.Equal(["Audio", "Equalizer", "Sync & buffer", "Device", "Listening", "Capabilities", "Diagnostics"], detail.Sections.Select(s => s.Key));
+        Assert.Equal(["Audio", "Equalizer", "Sync & buffer", "Device", "Network", "Bluetooth", "Listening", "Capabilities", "Diagnostics"], detail.Sections.Select(s => s.Key));
         Assert.Equal("System default (USB DAC) · Bit-perfect", detail.Sections[0].Summary);
         Assert.True(detail.CanRejoin); Assert.False(detail.CanForget);
         detail.OpenSectionCommand.Execute(ClientDetailViewModel.Audio);
@@ -233,6 +235,67 @@ public sealed class ClientDetailTests
         Assert.Equal("POST /api/v1/rooms/kitchen-1/update", sent[^1]);
     }
 
+    // The settings only the client's own web page had, relayed by the server and the core (POST rooms/{client}/control).
+    [Fact]
+    public async Task The_clients_own_settings_are_read_and_sent_through_the_relay()
+    {
+        var (clients, sent, api) = Model(r =>
+        {
+            if (!r.RequestUri!.AbsolutePath.EndsWith("/control", StringComparison.Ordinal)) return null;
+            var command = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().Result).RootElement.GetProperty("command").GetString();
+            return FakeHttp.Json("{\"client\":\"kitchen-1\",\"answer\":" + (command switch
+            {
+                "getCpu" or "setCpu" => """{"supported":true,"cpu":{"mhz":792,"configured":true,"defaultMhz":792,"currentMhz":792,"governor":"performance","frequenciesMhz":[792,996]}}""",
+                "getSsh" => """{"supported":true,"ssh":{"user":"root","enabled":false,"passwordSet":false,"running":false}}""",
+                "getActive" => """{"active":true}""",
+                "getNetwork" or "setNetwork" => """{"supported":true,"network":{"device":{"name":"","defaultName":"connector3"},"ethernet":{"speedMbps":"auto","ipMode":"dhcp","currentIp":"10.0.0.74"},"wifi":{"ssid":"Home","bssid":"aa:bb","radio":"","country":"AT","ipMode":"dhcp","passwordSet":true,"radios":[{"id":"50:1e","interface":"mlan0"}]}}}""",
+                "getDac" or "setDac" => """{"supported":true,"dac":{"codec":"PCM5122","card":"Card","controls":[{"name":"Digital Playback Volume","type":"integer","min":0,"max":255,"step":1,"values":[200,200]},{"name":"Output Switch","type":"boolean","min":0,"max":1,"step":1,"values":[1],"readOnly":true}]},"roomVolume":false}""",
+                "getAudioProfile" => """{"supported":false}""",
+                _ => "{}",
+            }) + "}");
+        });
+        using var _ = api;
+        clients.OpenDetail("kitchen-1");
+        var detail = clients.Detail;
+        detail.OpenSectionCommand.Execute(ClientDetailViewModel.Device);
+        await Task.Delay(100, Ct);
+        Assert.Equal(["792", "996"], detail.CpuSpeeds.Select(o => o.Value)); Assert.Equal("792", detail.CpuSpeed?.Value);
+        Assert.True(detail.HasSsh); Assert.False(detail.SshOn); Assert.Empty(sent);
+        detail.CpuSpeed = detail.CpuSpeeds[1];
+        await Task.Delay(50, Ct);
+        Assert.Equal("POST /api/v1/rooms/kitchen-1/control {\"command\":\"setCpu\",\"params\":{\"mhz\":996}}", sent[^1]);
+        // The two new SSH passwords must match.
+        detail.SshPassword = "a"; detail.SshRepeat = "b";
+        await Assert.ThrowsAsync<ArgumentException>(() => detail.SaveSshPasswordCommand.ExecuteAsync(null));
+
+        detail.OpenSectionCommand.Execute(ClientDetailViewModel.Network);
+        await Task.Delay(100, Ct);
+        Assert.True(detail.HasNetwork); Assert.Equal("Home", detail.WifiSsid); Assert.Equal("Empty: connector3", detail.DeviceNameHint);
+        detail.WifiSsid = "Garden"; detail.WifiPassword = "secret"; detail.DeviceName = "Kitchen box";
+        sent.Clear();
+        await detail.SaveNetworkCommand.ExecuteAsync(null); Assert.Empty(sent); // Asks first: the client reconnects.
+        await detail.SaveNetworkCommand.ExecuteAsync(null);
+        var network = System.Text.Json.JsonDocument.Parse(sent[^1][sent[^1].IndexOf('{')..]).RootElement;
+        Assert.Equal("setNetwork", network.GetProperty("command").GetString());
+        var p = network.GetProperty("params");
+        Assert.Equal("Kitchen box", p.GetProperty("device").GetProperty("name").GetString());
+        Assert.Equal("Garden", p.GetProperty("wifi").GetProperty("ssid").GetString());
+        Assert.Equal("", p.GetProperty("wifi").GetProperty("bssid").GetString()); // Another network: any access point.
+        Assert.Equal("secret", p.GetProperty("wifi").GetProperty("password").GetString());
+        Assert.Equal("auto", p.GetProperty("ethernet").GetProperty("speedMbps").GetString());
+        Assert.Equal("", detail.WifiPassword);
+
+        detail.OpenSectionCommand.Execute(ClientDetailViewModel.Audio);
+        await Task.Delay(100, Ct);
+        Assert.Equal("PCM5122", detail.DacName);
+        Assert.Equal(["Digital Playback Volume — left", "Digital Playback Volume — right", "Output Switch"], detail.DacControls.Select(c => c.Label));
+        Assert.False(detail.DacControls[2].Editable);
+        sent.Clear();
+        detail.DacControls[1].Value = 180;
+        await Task.Delay(50, Ct);
+        Assert.Equal("POST /api/v1/rooms/kitchen-1/control {\"command\":\"setDac\",\"params\":{\"card\":\"Card\",\"controls\":{\"Digital Playback Volume\":[200,180]}}}", Assert.Single(sent));
+    }
+
     [Fact]
     public async Task An_away_room_is_forgotten_after_a_second_tap_and_the_page_closes()
     {
@@ -263,7 +326,7 @@ public sealed class ClientDetailTests
             Assert.Equal("Client", model.SelectedPage); Assert.Equal("Kitchen", model.Heading);
             var page = view.GetVisualDescendants().OfType<ClientDetailView>().Single();
             Assert.True(page.IsEffectivelyVisible);
-            Assert.Equal(7, page.FindControl<ItemsControl>("SectionList")!.ItemCount);
+            Assert.Equal(9, page.FindControl<ItemsControl>("SectionList")!.ItemCount);
             model.Clients.Detail.OpenSectionCommand.Execute(ClientDetailViewModel.Diagnostics); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal("Diagnostics", model.Heading); Assert.True(page.FindControl<ItemsControl>("PlaybackFactList")!.IsEffectivelyVisible);
             Assert.True(model.GoBack()); Assert.Equal("Client", model.SelectedPage); Assert.True(model.Clients.Detail.IsOverview); Assert.Equal("Kitchen", model.Heading);

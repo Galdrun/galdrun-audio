@@ -1,0 +1,137 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.SettingsView" x:DataType="vm:SettingsViewModel">
+ <!-- The Settings page (SettingsViewModel), in a client's page's style: its sections as rows, each opened as a page of
+      its own with its icon and name, then its settings with a line between each. -->
+ <UserControl.Styles><StyleInclude Source="/SettingsStyles.axaml" /></UserControl.Styles>
+ <Grid>
+  <!-- While the page is read: a spinner in its middle instead of its rows and settings. -->
+  <Arc Classes="busy" Width="40" Height="40" StrokeThickness="3" IsVisible="{Binding IsLoading}" VerticalAlignment="Top" Margin="0,80,0,0" />
+  <Grid IsVisible="{Binding !IsLoading}">
+  <ScrollViewer IsVisible="{Binding IsOverview}" VerticalScrollBarVisibility="Hidden">
+   <vm:SectionOverview MaxWidth="760" />
+  </ScrollViewer>
+  <Grid RowDefinitions="Auto,*" IsVisible="{Binding !IsOverview}">
+   <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,0,0,8">
+    <Path Classes="icon" Data="{Binding SectionIcon}" VerticalAlignment="Center" />
+    <TextBlock x:Name="SectionTitle" Text="{Binding Heading}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+   </StackPanel>
+   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
+    <StackPanel MaxWidth="760">
+
+     <!-- App: this app's own. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=App}">
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Play now keeps the queue" FontWeight="SemiBold" />
+         <TextBlock Text="Off: Play now and Play in room replace the zone's queue. On: the music goes in after the playing track and starts at once." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch x:Name="PlayNowKeepsQueueSwitch" Grid.Column="1" IsChecked="{Binding Shell.PlayNowKeepsQueue}" OnContent="" OffContent="" Margin="12,0,0,0"
+         AutomationProperties.Name="Play now keeps the queue" />
+       </Grid>
+      </Border>
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Show performance" FontWeight="SemiBold" />
+         <TextBlock Text="The app's CPU use, once a second: the whole app in % of all cores, the UI and render threads in % of one core at its current clock." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch x:Name="ShowPerformanceSwitch" Grid.Column="1" IsChecked="{Binding Shell.ShowPerformance}" OnContent="" OffContent="" Margin="12,0,0,0"
+         AutomationProperties.Name="Show performance" />
+       </Grid>
+      </Border>
+     </StackPanel>
+
+     <!-- Server core: the cores this server hears; the one connected is lit. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='Server core'}">
+      <Border Classes="setting"><StackPanel Spacing="10">
+       <TextBlock Text="{Binding CoreNote}" Classes="note" />
+       <ItemsControl ItemsSource="{Binding Cores}">
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:CoreChoice">
+         <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,6">
+          <Border Width="28" Height="28" CornerRadius="14" Classes="mark" Classes.on="{Binding Connected}" VerticalAlignment="Center">
+           <Path IsVisible="{Binding Connected}" Data="M 8,14.5 L 12,18.5 L 20,9.5" Stroke="#101315" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="28" Height="28" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="14,0,8,0" Spacing="2" VerticalAlignment="Center">
+           <TextBlock Text="{Binding Id}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+           <TextBlock Text="{Binding Address, StringFormat='{}{0}'}" Classes="note" />
+           <TextBlock Text="{Binding Version, StringFormat='Version {0}'}" Classes="note" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="action" Margin="0" Content="{Binding UseLabel}" IsVisible="{Binding !Connected}"
+           Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).UseCoreCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+         </Grid>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+       <Button Classes="action" Content="Use the configured address" Command="{Binding UseConfiguredCoreCommand}" HorizontalAlignment="Left" />
+      </StackPanel></Border>
+     </StackPanel>
+
+     <!-- Playback. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Playback}">
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Group audiobooks" FontWeight="SemiBold" />
+         <TextBlock Text="On: a book goes in as one item with its chapters. Off: as single tracks." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding GroupBooks}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Group audiobooks" />
+       </Grid>
+      </Border>
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Resume audiobooks" FontWeight="SemiBold" />
+         <TextBlock Text="On: a book plays on from where its listener left it." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResumeBooks}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Resume audiobooks" />
+       </Grid>
+      </Border>
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Find liked radio songs" FontWeight="SemiBold" />
+         <TextBlock Text="On: a song liked off the radio is looked for in the library, then the streaming services, and plays as the track found." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding FindRadioLikes}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Find liked radio songs" />
+       </Grid>
+      </Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding SleepFade}" /></Border>
+     </StackPanel>
+
+     <!-- Core audio: the timings the running core takes, then the rest as it read them at its start. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='Core audio'}">
+      <TextBlock Text="{Binding AudioNote}" Classes="note warn" IsVisible="{Binding AudioNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
+      <ItemsControl ItemsSource="{Binding Timings}">
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:StepValue"><Border Classes="setting"><vm:StepSlider /></Border></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Classes="setting" IsVisible="{Binding AudioFixed.Count}"><StackPanel>
+       <TextBlock Classes="part" Text="Read at the core's start" />
+       <ItemsControl ItemsSource="{Binding AudioFixed}" ItemTemplate="{StaticResource FactRow}" />
+      </StackPanel></Border>
+     </StackPanel>
+
+     <!-- Resampler. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Resampler}">
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Resampler" />
+       <ListBox Classes="segments" ItemsSource="{Binding Resamplers}" SelectedItem="{Binding SelectedResampler}" AutomationProperties.Name="Resampler" />
+       <TextBlock Text="{Binding ResamplerNote}" Classes="note" IsVisible="{Binding ResamplerNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+       <TextBlock Text="How the core changes a stream's sample rate for a room that cannot play it, and keeps rooms in step. soxr varies its ratio smoothly; a change re-negotiates the rooms playing." Classes="note" />
+      </StackPanel></Border>
+     </StackPanel>
+
+     <!-- Logging. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Logging}">
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Log level" />
+       <ListBox Classes="segments" ItemsSource="{Binding LogLevels}" SelectedItem="{Binding SelectedLogLevel}" AutomationProperties.Name="Log level" />
+       <TextBlock Text="How much the server and its core write to their logs." Classes="note" />
+      </StackPanel></Border>
+     </StackPanel>
+
+    </StackPanel>
+   </ScrollViewer>
+  </Grid>
+  </Grid>
+ </Grid>
+</UserControl>

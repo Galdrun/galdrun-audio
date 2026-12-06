@@ -309,7 +309,7 @@ public sealed class HomeTests
             Assert.Equal(["For you", "Favourites", "Liked", "Last played"], labels.Where(text => text is "For you" or "Favourites" or "Liked" or "Last played"));
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), label => label.IsEffectivelyVisible && label.Text == "GALDRUN");
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), button => button.IsEffectivelyVisible && Equals(button.Content, "Refresh"));
-            var more = Assert.Single(home.GetVisualDescendants().OfType<Button>(), button => button.IsVisible && Equals(button.Content, "See all"));
+            var more = Assert.Single(home.GetVisualDescendants().OfType<Button>(), button => button.IsEnabled && Equals(button.Content, "See all")); // The empty shelves' are only hidden.
             // The label sits on the shelf title's centre line, not at the top of the button.
             double Middle(Visual v) => v.TranslatePoint(new Point(0, v.Bounds.Height / 2), home)!.Value.Y;
             Assert.Equal(Middle(home.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Favourites")),
@@ -523,5 +523,87 @@ public sealed class HomeTests
             Assert.Equal("Home", model.SelectedPage); Assert.Same(model.Home.Favourites, model.Home.OpenShelf);
         }
         finally { window.Close(); await model.DisconnectAsync(); }
+    }
+
+    // Each shelf on its own: one slow or failing read leaves the others, and spins while it is read.
+    [Fact]
+    public async Task Each_shelf_shows_as_soon_as_its_own_read_is_in_and_spins_until_then()
+    {
+        var favourites = new TaskCompletionSource<HttpResponseMessage>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => r.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/favorites" => favourites.Task,
+            "/api/v1/likes" => Task.FromResult(BrowserTests.Reply(new[] { new LikedItem(1, DateTimeOffset.UtcNow, new Track("local", "t:1", "Liked song")) })),
+            _ => Task.FromResult(FakeHttp.Json("""{"error":"notFound","message":"no"}""", System.Net.HttpStatusCode.NotFound)),
+        }));
+        var home = new HomeViewModel(action => action(api, TestContext.Current.CancellationToken), () => "living");
+        var refresh = home.RefreshAsync();
+        for (var i = 0; i < 100 && home.Liked.IsLoading; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.Equal("Liked song", Assert.Single(home.Liked.Items).Title); Assert.False(home.Liked.IsLoading);
+        Assert.True(home.Favourites.IsLoading); Assert.False(home.Favourites.ShowEmpty); // Spinning, no "none" text yet.
+        favourites.SetResult(FakeHttp.Json("""{"error":"failed","message":"slow disk"}""", System.Net.HttpStatusCode.InternalServerError));
+        await refresh;
+        Assert.False(home.Favourites.IsLoading); Assert.True(home.Favourites.ShowEmpty);
+        Assert.Single(home.Liked.Items); // Kept.
+    }
+
+    // A reconnect (after the phone slept) while Home shows: Reset empties it and no page change reads it again.
+    [Fact]
+    public async Task A_reconnect_while_on_home_reads_home_again()
+    {
+        var reads = 0;
+        var model = new ShellViewModel(preferencesPath: Path.Combine(Path.GetTempPath(), "galdrun-home-" + Guid.NewGuid().ToString("N") + ".json"),
+            clientFactory: (address, token) => new MultiroomClient(address, token, new FakeHttp((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath switch
+            {
+                "/api/v1/status" => FakeHttp.Json("""{"version":"0.1","core":{"connected":true,"connections":1,"zones":0,"rooms":0,"queuedEvents":0,"droppedEvents":0},"media":{},"library":{},"providers":[],"addIns":{},"events":{"subscribers":0,"held":0,"dropped":0}}"""),
+                "/api/v1/favorites" => Read(),
+                _ => FakeHttp.Json("[]"),
+            }))));
+        HttpResponseMessage Read()
+        {
+            Interlocked.Increment(ref reads);
+            return BrowserTests.Reply(new[] { new Favorite(1, DateTimeOffset.UtcNow, new Track("local", "t:1", "Kept song")) });
+        }
+        try
+        {
+            await model.ConnectCommand.ExecuteAsync(null);
+            for (var i = 0; i < 100 && model.Home.Favourites.IsEmpty; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Equal("Home", model.SelectedPage); Assert.Equal(1, reads);
+            await model.ConnectCommand.ExecuteAsync(null); // Again, already on Home.
+            for (var i = 0; i < 100 && model.Home.Favourites.IsEmpty; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Equal(2, reads); Assert.Equal("Kept song", Assert.Single(model.Home.Favourites.Items).Title);
+        }
+        finally { await model.DisconnectAsync(); }
+    }
+
+    // A shelf is one cover high whatever it holds: dummy covers while read, its "none" text once empty, its covers;
+    // its header ("See all" hidden, not removed, while empty) and so the shelves below it do not move either.
+    [AvaloniaFact]
+    public void A_shelf_keeps_its_height_loading_empty_or_filled()
+    {
+        var view = new MainView(loadPreferences: false);
+        var model = (ShellViewModel)view.DataContext!;
+        var window = new Window { Width = 390, Height = 844, Content = view };
+        try
+        {
+            window.Show(); model.SelectedPage = "Home"; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Grid Row() => view.GetVisualDescendants().OfType<Grid>().First(g => g.Name == "ShelfRow" && g.DataContext == model.Home.Favourites);
+            double Height() { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); return Row().Bounds.Height; }
+            double Shelf() => ((Visual)Row().GetVisualParent()!).Bounds.Height;
+            var shelf = Shelf();
+            var empty = Height();
+            Assert.True(model.Home.Favourites.ShowEmpty);
+            model.Home.Favourites.IsLoading = true;
+            Assert.True(model.Home.Favourites.ShowDummies); Assert.False(model.Home.Favourites.ShowEmpty);
+            Assert.Equal(empty, Height());
+            Assert.True(Row().GetVisualDescendants().OfType<StackPanel>().Single(p => p.Classes.Contains("dummies")).IsEffectivelyVisible);
+            model.Home.Favourites.Set([HomeItem.From(new Favorite(1, DateTimeOffset.UtcNow, new Track("local", "t:1", "Song")))]);
+            model.Home.Favourites.IsLoading = false;
+            Assert.False(model.Home.Favourites.ShowDummies);
+            Assert.Equal(empty, Height());
+            Assert.Equal(shelf, Shelf());
+            Assert.Equal(120, empty);
+        }
+        finally { window.Close(); }
     }
 }

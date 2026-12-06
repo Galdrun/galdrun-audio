@@ -5,7 +5,14 @@
   <!-- A menu entry: the page's icon and its name. -->
   <DataTemplate x:Key="MenuEntry" x:DataType="x:String">
    <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
-    <Path Classes="menuicon" Data="{Binding Converter={x:Static vm:MenuIcons.ForPage}}" />
+    <Panel>
+     <Path Classes="menuicon" Data="{Binding Converter={x:Static vm:MenuIcons.ForPage}}" />
+     <Border Classes="badge" IsVisible="{Binding Converter={x:Static vm:MenuIcons.IsUpdates}}">
+      <Border Classes="count" IsVisible="{Binding $parent[vm:MainView].((vm:ShellViewModel)DataContext).Updates.HasAvailable}">
+       <TextBlock Text="{Binding $parent[vm:MainView].((vm:ShellViewModel)DataContext).Updates.Available}" />
+      </Border>
+     </Border>
+    </Panel>
     <TextBlock Text="{Binding}" FontSize="15" VerticalAlignment="Center" />
    </StackPanel>
   </DataTemplate>
@@ -21,9 +28,20 @@
    <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /><Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="ListBoxItem:selected Path.menuicon"><Setter Property="Stroke" Value="#CBEC97" /></Style>
+  <!-- The Updates entry's badge: how many updates are available, on the icon's top right. -->
+  <Style Selector="Border.badge"><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /></Style>
+  <Style Selector="Border.badge > Border.count">
+   <Setter Property="Background" Value="#CBEC97" /><Setter Property="CornerRadius" Value="8" /><Setter Property="MinWidth" Value="16" /><Setter Property="Height" Value="16" />
+   <Setter Property="Padding" Value="4,0" /><Setter Property="HorizontalAlignment" Value="Right" /><Setter Property="VerticalAlignment" Value="Top" />
+   <Setter Property="Margin" Value="0,-6,-8,0" />
+  </Style>
+  <Style Selector="Border.badge > Border.count > TextBlock">
+   <Setter Property="Foreground" Value="#101315" /><Setter Property="FontSize" Value="10" /><Setter Property="FontWeight" Value="Bold" />
+   <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
   <!-- The open menu's rail takes its width from the page, which is laid out narrower (not moved, which cut its right
        side off); the rail slides in over the space. -->
-  <Style Selector="Grid#BodyHost.shifted, Grid#ChooserHost.shifted"><Setter Property="Margin" Value="56,0,0,0" /></Style>
+  <Style Selector="Grid#BodyHost.shifted, Grid#ChooserHost.shifted, Grid#ZoneSetupPage.shifted"><Setter Property="Margin" Value="56,0,0,0" /></Style>
   <!-- No padding around the pages: each keeps 16 px from the window's sides itself, so a page may run edge to edge
        (an album's cover, BrowserView). Pages with no heading above them start 16 px down. -->
   <Style Selector="Grid#Pages > :is(Control)"><Setter Property="Margin" Value="16,0,16,12" /></Style>
@@ -159,32 +177,9 @@
      <Grid IsVisible="{Binding IsClient}" Margin="16,16,16,12"><vm:ClientDetailView DataContext="{Binding Clients.Detail}" /></Grid>
      <Grid IsVisible="{Binding IsVolume}" Margin="16,16,16,12"><vm:VolumeView DataContext="{Binding Playback}" /></Grid>
      <ScrollViewer IsVisible="{Binding IsDiagnostics}"><TextBlock Text="{Binding Clients.Diagnostics}" TextWrapping="Wrap" /></ScrollViewer>
-     <ScrollViewer IsVisible="{Binding IsAppSettings}">
-      <StackPanel Spacing="12" MaxWidth="650" HorizontalAlignment="Stretch">
-       <TextBlock Text="Playback" Classes="section" />
-       <Border Classes="panel">
-        <Grid ColumnDefinitions="*,Auto">
-         <StackPanel Spacing="4" VerticalAlignment="Center">
-          <TextBlock Text="Play now keeps the queue" FontWeight="SemiBold" />
-          <TextBlock Text="Off: Play now and Play in room replace the zone's queue. On: the music goes in after the playing track and starts at once; the rest of the queue stays." Classes="muted" TextWrapping="Wrap" />
-         </StackPanel>
-         <ToggleSwitch x:Name="PlayNowKeepsQueueSwitch" Grid.Column="1" IsChecked="{Binding PlayNowKeepsQueue}" OnContent="" OffContent=""
-          VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Play now keeps the queue" />
-        </Grid>
-       </Border>
-       <TextBlock Text="Developer" Classes="section" Margin="0,12,0,0" />
-       <Border Classes="panel">
-        <Grid ColumnDefinitions="*,Auto">
-         <StackPanel Spacing="4" VerticalAlignment="Center">
-          <TextBlock Text="Show performance" FontWeight="SemiBold" />
-          <TextBlock Text="The app's CPU use, updated once a second: the whole app in % of all cores, the UI and render threads in % of one core at its current clock. A low clock makes light work look busy." Classes="muted" TextWrapping="Wrap" />
-         </StackPanel>
-         <ToggleSwitch x:Name="ShowPerformanceSwitch" Grid.Column="1" IsChecked="{Binding ShowPerformance}" OnContent="" OffContent=""
-          VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Show performance" />
-        </Grid>
-       </Border>
-      </StackPanel>
-     </ScrollViewer>
+     <Grid IsVisible="{Binding IsAppSettings}" Margin="16,16,16,12"><vm:SettingsView DataContext="{Binding Settings}" /></Grid>
+     <Grid IsVisible="{Binding IsProviders}" Margin="16,16,16,12"><vm:ProvidersView DataContext="{Binding ProviderSettings}" /></Grid>
+     <Grid IsVisible="{Binding IsUpdates}" Margin="16,16,16,12"><vm:UpdatesView DataContext="{Binding Updates}" /></Grid>
      <!-- Shown and hidden in MainView.axaml.cs: it slides down from the top when it opens and back up when it
           closes, clipped to the pages so it never passes over the header. -->
      <Grid x:Name="QueueHost" Margin="0" ClipToBounds="True" ZIndex="1">
@@ -298,7 +293,7 @@
     <vm:ZoneBar Grid.Row="2" x:Name="BottomZoneBar" IsVisible="{Binding ShowZoneBar}" />
     <!-- Zone Setup: shown and hidden in MainView.axaml.cs, as Now Playing. It rises over the pages and the zone bar
          together (with the page's background), so nothing beneath it is laid out anew while it moves. -->
-    <Grid x:Name="ZoneSetupPage" Grid.Row="1" Grid.RowSpan="2" Background="#101315">
+    <Grid x:Name="ZoneSetupPage" Grid.Row="1" Grid.RowSpan="2" Background="#101315" Classes.shifted="{Binding IsMenuOpen}">
      <vm:ZoneSetupView DataContext="{Binding Playback}" Margin="16,16,16,12" />
     </Grid>
     <!-- The menu, beneath the header: the hamburger slides in a rail of the pages' icons and moves the page aside by
@@ -341,7 +336,14 @@
         Background="Transparent" AutomationProperties.Name="Choose page">
         <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
         <ListBox.ItemTemplate><DataTemplate x:DataType="x:String">
-         <Path Classes="menuicon" Data="{Binding Converter={x:Static vm:MenuIcons.ForPage}}" ToolTip.Tip="{Binding}" AutomationProperties.Name="{Binding}" />
+         <Panel ToolTip.Tip="{Binding}" AutomationProperties.Name="{Binding}">
+          <Path Classes="menuicon" Data="{Binding Converter={x:Static vm:MenuIcons.ForPage}}" />
+          <Border Classes="badge" IsVisible="{Binding Converter={x:Static vm:MenuIcons.IsUpdates}}">
+      <Border Classes="count" IsVisible="{Binding $parent[vm:MainView].((vm:ShellViewModel)DataContext).Updates.HasAvailable}">
+       <TextBlock Text="{Binding $parent[vm:MainView].((vm:ShellViewModel)DataContext).Updates.Available}" />
+      </Border>
+     </Border>
+         </Panel>
         </DataTemplate></ListBox.ItemTemplate>
        </ListBox>
       </StackPanel>

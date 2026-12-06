@@ -58,6 +58,7 @@ internal sealed class FakeCore : IAsyncDisposable
         ["discovery.clients"] = [],
         ["client.attach"] = ["client", "server?"],
         ["client.detach"] = ["client"],
+        ["client.control"] = ["client", "command", "params?"],
         ["client.getNetwork"] = ["client"],
         ["client.setEthernetSpeed"] = ["client", "speedMbps"],
         ["client.getLeds"] = ["client"],

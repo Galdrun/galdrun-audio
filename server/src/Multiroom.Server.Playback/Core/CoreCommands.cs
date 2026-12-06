@@ -188,6 +188,11 @@ public sealed record ClientAttach(string Client, string? Server = null)
 
 public sealed record ClientDetach(string Client) : CoreCommand<ClientPointed>("client.detach");
 
+// One of the client's own settings commands (its web page's: Wi-Fi and addresses, CPU, SSH, DAC, audio profile,
+// Bluetooth headphones, ...), relayed whole by the core, which allows only those; the client checks the params.
+public sealed record ClientControl(string Client, string Command, System.Text.Json.JsonElement? Params = null)
+    : CoreCommand<ClientControlAnswer>("client.control");
+
 public sealed record ClientGetNetwork(string Client) : CoreCommand<ClientNetworkSettings>("client.getNetwork");
 public sealed record ClientSetEthernetSpeed(string Client, string SpeedMbps)
     : CoreCommand<ClientNetworkSettings>("client.setEthernetSpeed");

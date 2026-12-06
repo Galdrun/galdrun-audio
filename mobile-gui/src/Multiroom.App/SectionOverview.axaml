@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.SectionOverview" x:DataType="vm:SectionedViewModel">
+ <!-- A sectioned page's rows (Settings, Providers), as a client's page: icon, name, its line, a chevron; a tap opens it. -->
+ <UserControl.Styles><StyleInclude Source="/SettingsStyles.axaml" /></UserControl.Styles>
+ <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}">
+  <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientSection">
+   <Button Classes="sectionrow" Command="{Binding $parent[vm:SectionOverview].((vm:SectionedViewModel)DataContext).OpenSectionCommand, FallbackValue={x:Null}}"
+    CommandParameter="{Binding Key}" AutomationProperties.Name="{Binding Title}">
+    <Grid ColumnDefinitions="Auto,*,Auto">
+     <Path Classes="icon" Data="{Binding Icon}" VerticalAlignment="Center" />
+     <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+      <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Summary}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+       IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+     </StackPanel>
+     <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
+    </Grid>
+   </Button>
+  </DataTemplate></ItemsControl.ItemTemplate>
+ </ItemsControl>
+</UserControl>

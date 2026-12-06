@@ -209,6 +209,12 @@ Keep ownership straight when changing settings:
   existing provider; register in `ServerHost.cs`. Library schema changes add
   the next numbered `Library/Migrations/*.sql`, embedded by the library
   project and applied transactionally by `LibraryDatabase.Migrate()`.
+- A client's own settings that only its web page reached (Wi-Fi and
+  addresses, CPU, SSH, DAC, audio profile, Bluetooth headphones, active,
+  restart): `POST /api/v1/rooms/{client}/control {command, params}` sends the
+  core's `client.control` (`ClientControl` in `CoreCommands.cs`), which relays
+  the client's own control command whole; the answer is the client's. The
+  core holds the allowlist; the client checks the params.
 - Client updates: `Web/Updates/ClientUpdates.cs` behind
   `GET/POST /api/v1/rooms/{client}/update`, and `GET /api/v1/clients/updates`
   for the clients list (each client asked at most every 10 min, sooner when

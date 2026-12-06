@@ -135,6 +135,22 @@ public sealed partial class ApiTests
     }
 
     [Fact]
+    public async Task The_clients_own_settings_are_relayed_whole_through_the_core()
+    {
+        _core.Answer("client.control", p => new JsonObject { ["client"] = "roomA",
+            ["answer"] = new JsonObject { ["supported"] = true, ["cpu"] = new JsonObject { ["mhz"] = 792 } } });
+        await StartAsync();
+        var answer = await Ok(HttpMethod.Post, "rooms/roomA/control", """{"command":"setCpu","params":{"mhz":792}}""");
+        Assert.Equal(792, answer["answer"]!["cpu"]!["mhz"]!.GetValue<int>());
+        Assert.Equal(("client.control", """{"client":"roomA","command":"setCpu","params":{"mhz":792}}"""), (_core.All[^1].Command, _core.All[^1].Params));
+        await Ok(HttpMethod.Post, "rooms/roomA/control", """{"command":"getSsh"}""");
+        Assert.Equal(("client.control", """{"client":"roomA","command":"getSsh"}"""), (_core.All[^1].Command, _core.All[^1].Params));
+        await Refused(HttpMethod.Post, "rooms/roomA/control", "{}", HttpStatusCode.BadRequest, "invalidRequest");
+        _core.Refuse("client.control", "invalidArgument", "\"setClientId\" is not a client setting this relays");
+        await Refused(HttpMethod.Post, "rooms/roomA/control", """{"command":"setClientId"}""", HttpStatusCode.BadRequest, "invalidArgument");
+    }
+
+    [Fact]
     public async Task A_room_is_shown_and_its_zone_named_by_its_name_and_renamed_through_the_core()
     {
         _core.StatusBody = _core.StatusBody.Replace("""{"clientId":"roomA",""", """{"clientId":"roomA","name":"Kitchen",""",

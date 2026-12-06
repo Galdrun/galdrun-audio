@@ -57,6 +57,7 @@
     </Animation>
    </Style.Animations>
   </Style>
+  <Style Selector="Button.seeall.none"><Setter Property="Opacity" Value="0" /><Setter Property="IsHitTestVisible" Value="False" /></Style>
   <Style Selector="Border.kind TextBlock">
    <Setter Property="FontSize" Value="10" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#CBEC97" />
   </Style>
@@ -72,12 +73,32 @@
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
          <Path Data="{Binding Icon}" Stroke="#CBEC97" StrokeThickness="1.8" StrokeJoin="Round" StrokeLineCap="Round" Width="24" Height="24" VerticalAlignment="Center" />
          <TextBlock Text="{Binding Title}" Classes="section" VerticalAlignment="Center" />
+         <!-- While the shelf is read; it spins only while shown (Arc.busy). -->
+         <Arc Classes="busy" Width="18" Height="18" StrokeThickness="2.5" IsVisible="{Binding IsLoading}" Margin="4,0,0,0" />
         </StackPanel>
-        <Button Grid.Column="1" Content="See all" IsVisible="{Binding !IsEmpty}" Tag="{Binding}" Click="SeeAll"
+        <!-- Laid out even while the shelf is empty (only hidden), so the header keeps the button's height and the
+            shelves below do not move when covers come in. -->
+       <Button Grid.Column="1" Classes="seeall" Classes.none="{Binding IsEmpty}" IsEnabled="{Binding !IsEmpty}" Content="See all" Tag="{Binding}" Click="SeeAll"
          Background="Transparent" AutomationProperties.Name="{Binding Title, StringFormat='See all {0}'}" />
        </Grid>
-       <Border IsVisible="{Binding IsEmpty}" Classes="panel">
-        <TextBlock Text="{Binding Empty}" Classes="muted" TextWrapping="Wrap" />
+       <!-- One cover high whatever it holds, so the page never moves as shelves load: dummy covers while it is read
+            (static: nothing animates), its "none" text once read and empty, else its covers. -->
+       <Grid x:Name="ShelfRow" Height="120" ClipToBounds="True">
+       <StackPanel Classes="dummies" Orientation="Horizontal" Spacing="14" IsVisible="{Binding ShowDummies}" IsHitTestVisible="False">
+        <StackPanel.Styles>
+         <Style Selector="StackPanel.dummies > Border">
+          <Setter Property="Width" Value="120" /><Setter Property="Height" Value="120" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Background" Value="#1B2123" />
+         </Style>
+         <Style Selector="StackPanel.dummies Path">
+          <Setter Property="Data" Value="M 9,18 a 3,3 0 1,1 0.01,0 M 12,18 L 12,5 L 19,4 L 19,15 M 19,15 a 3,3 0 1,1 0.01,0" />
+          <Setter Property="Stroke" Value="#2E3638" /><Setter Property="StrokeThickness" Value="1.6" /><Setter Property="Width" Value="32" /><Setter Property="Height" Value="32" />
+          <Setter Property="Stretch" Value="Uniform" />
+         </Style>
+        </StackPanel.Styles>
+        <Border><Path /></Border><Border><Path /></Border><Border><Path /></Border><Border><Path /></Border><Border><Path /></Border><Border><Path /></Border>
+       </StackPanel>
+       <Border IsVisible="{Binding ShowEmpty}" Classes="panel" VerticalAlignment="Stretch">
+        <TextBlock Text="{Binding Empty}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
        </Border>
        <ListBox ItemsSource="{Binding Items}" ItemTemplate="{StaticResource Cover}" Background="Transparent"
         IsVisible="{Binding !IsEmpty}" ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -90,6 +111,7 @@
          <Setter Property="Focusable" Value="False" /><Setter Property="VerticalContentAlignment" Value="Top" />
         </Style></ListBox.Styles>
        </ListBox>
+       </Grid>
       </StackPanel>
      </DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>

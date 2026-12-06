@@ -2906,6 +2906,42 @@ MULTIROOM_TEST(control_api_proxies_firmware_settings_to_the_discovered_control_p
              std::string("unavailable"));
 }
 
+MULTIROOM_TEST(control_api_relays_the_clients_own_settings_commands_whole)
+{
+    ApiRig rig;
+    LineClient caller(rig.listener->port());
+    // Only the allowlisted commands; params an object.
+    CHECK_EQ(errorOf(caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"setClientId"}})")),
+             std::string("invalidArgument"));
+    CHECK_EQ(errorOf(caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"getCpu","params":1}})")),
+             std::string("invalidArgument"));
+    CHECK_EQ(errorOf(caller.request(R"({"command":"client.control","params":{"client":"missing","command":"getCpu"}})")),
+             std::string("notFound"));
+    {
+        FakeClientControl client(R"({"ok":true,"command":"setCpu","supported":true,"cpu":{"mhz":792,"currentMhz":792}})");
+        announce(rig, "kitchen", client.port(), "");
+        const auto result = caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"setCpu","params":{"mhz":792}}})");
+        CHECK(isOk(result));
+        CHECK_EQ(result.find("client")->asString(), std::string("kitchen"));
+        const auto* answer = result.find("answer");
+        CHECK(answer != nullptr && answer->find("ok") == nullptr && answer->find("command") == nullptr);
+        CHECK_EQ(static_cast<int>(answer->find("cpu")->find("mhz")->asDouble()), 792);
+        CHECK_EQ(client.request(), std::string(R"({"command":"setCpu","params":{"mhz":792}})"));
+    }
+    {
+        FakeClientControl client(R"({"ok":true,"supported":false})");
+        announce(rig, "kitchen", client.port(), "");
+        CHECK(isOk(caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"getSsh"}})")));
+        CHECK_EQ(client.request(), std::string(R"({"command":"getSsh","params":{}})"));
+    }
+    {
+        FakeClientControl client(R"({"ok":false,"error":"invalidArgument","message":"password too short"})");
+        announce(rig, "kitchen", client.port(), "");
+        CHECK_EQ(errorOf(caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"setSsh","params":{"enabled":true,"password":"x"}}})")),
+                 std::string("invalidArgument"));
+    }
+}
+
 MULTIROOM_TEST(control_api_proxies_power_settings_and_commands_to_the_client)
 {
     ApiRig rig;

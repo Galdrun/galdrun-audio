@@ -31,6 +31,12 @@ public sealed partial class ApiEndpoint
             (Delegate)((string client, HttpContext c) =>
                 WithBody<LedModeRequest, ClientLedSettings, CoreError>(c,
                     b => link.SendAsync(new ClientSetLeds(client, b.Off), c.RequestAborted))));
+        // The client's own settings that only its web page reached (Wi-Fi and addresses, CPU, SSH, DAC, audio
+        // profile, Bluetooth headphones, restart, ...): {command, params}, relayed whole through the core, which
+        // allows only those commands; the answer is the client's.
+        app.MapPost("/api/v1/rooms/{client}/control", (string client, HttpContext c) =>
+            WithBody<ClientControlRequest, ClientControlAnswer, CoreError>(c,
+                b => link.SendAsync(new ClientControl(client, b.Command, b.Params), c.RequestAborted)));
         // The device's Bluetooth: the SBC quality its headphones get.
         app.MapGet("/api/v1/rooms/{client}/bluetooth", async (string client, HttpContext c) =>
             Answer(await link.SendAsync(new ClientGetBluetooth(client), c.RequestAborted).ConfigureAwait(false)));

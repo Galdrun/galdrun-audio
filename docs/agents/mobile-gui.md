@@ -45,6 +45,21 @@ like any client ([server.md](server.md)).
   server is connected (`IsSetup`), the usual header and menu after.
   Its lists use a plain `StackPanel`: a virtualizing panel realized while the
   drawer was hidden kept only its first row until scrolled.
+- Settings (`SettingsView`/`SettingsViewModel`) and Providers
+  (`ProvidersView`/`ProvidersViewModel`) are pages of sections like a
+  client's page (`SectionedViewModel.cs`, `SectionOverview`), in the shared
+  `SettingsStyles.axaml`; ranges use `StepSlider`/`StepValue` (slider with -
+  and +). They read their server routes when opened and send each change on
+  its own (sliders a moment after the last move). The client page's
+  Network, Bluetooth and the CPU/SSH/DAC/audio profile/active/restart
+  settings go through the server's `rooms/{client}/control` relay
+  (`ClientDetailViewModel.Firmware.cs`).
+- Updates (`UpdatesView`/`UpdatesViewModel`): the server (`GET/POST
+  server/update`) and every online client (`GET clients/updates`,
+  `POST rooms/{client}/update`) in one list; read when the page opens, and
+  every 5 s only while it shows and one is updating. The menu's Updates
+  icon carries the count available (`Available`), read quietly on connect
+  and when the menu opens (at most once a minute), never on a timer.
 - `ShellViewModel.Notify` shows a short note over the page (`NoticeToast`),
   e.g. AI proposals (AutoFill) switched on or off.
 - `src/Multiroom.App/QueueView.axaml.cs`: the queue (drag, swipe, tap) on
@@ -187,6 +202,18 @@ of frames and timer ticks decides the cost. Hence:
   `simpleperf record --app audio.galdrun.controller --call-graph fp --trace-offcpu`.
 
 ## Invariants
+
+- Only a start, a server picked or a manual address opens Home. The same
+  server found again after the connection dropped (`ShellViewModel`
+  `ConnectCoreAsync(resume)`) keeps the page shown and what the pages hold,
+  and reads the page again. Reason: the phone sleeping must not lose the
+  user's place.
+
+- A settings value sends nothing until the server's value has been loaded,
+  and a slider gets its range before its value (`StepValue`, `StepSlider`).
+  Reason: a slider clamps a value outside its range as soon as it is bound;
+  taken as a change, it sent defaults over the server's settings when a page
+  was only built.
 
 - No endless animation, repeating timer or polling runs while its control is
   not shown. Reason: on Android every frame and every timer tick costs the UI

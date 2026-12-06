@@ -91,6 +91,8 @@ public sealed record DiscoveredClientsReply(IReadOnlyList<DiscoveredClient> Clie
 // already pointed there.
 public sealed record ClientPointed(string Client, string Server, bool Changed);
 
+// client.control: the client's own answer, without its ok and command.
+public sealed record ClientControlAnswer(string Client, System.Text.Json.JsonElement Answer);
 public sealed record ClientNetworkSettings(string Client, bool Supported,
     System.Text.Json.JsonElement? Network = null, int? ApplyDelaySeconds = null);
 public sealed record ClientLedSettings(string Client, bool Supported, bool? Off = null);

@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.StepSlider" x:DataType="vm:StepValue">
+ <!-- A StepValue: its name and value above a slider with - and + at its ends, its hint below. -->
+ <UserControl.Styles><StyleInclude Source="/SettingsStyles.axaml" /></UserControl.Styles>
+ <StackPanel Classes="field">
+  <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="{Binding Label}" /><TextBlock Grid.Column="1" Text="{Binding Text}" FontWeight="SemiBold" /></Grid>
+  <Grid ColumnDefinitions="Auto,*,Auto">
+   <Button Classes="mute" Command="{Binding DownCommand}" AutomationProperties.Name="{Binding Label, StringFormat='{}{0}: less'}">
+    <Path Classes="speaker" Data="M 5,10 L 15,10" />
+   </Button>
+   <!-- Its range and value are set in StepSlider.axaml.cs, the range first: a value bound before its range is clamped. -->
+   <Slider x:Name="Bar" Grid.Column="1" Margin="10,-8" IsSnapToTickEnabled="True" AutomationProperties.Name="{Binding Label}" />
+   <Button Grid.Column="2" Classes="mute" Command="{Binding UpCommand}" AutomationProperties.Name="{Binding Label, StringFormat='{}{0}: more'}">
+    <Path Classes="speaker" Data="M 5,10 L 15,10 M 10,5 L 10,15" />
+   </Button>
+  </Grid>
+  <TextBlock Text="{Binding Hint}" Classes="note" IsVisible="{Binding HasHint}" />
+ </StackPanel>
+</UserControl>

@@ -534,6 +534,8 @@ std::string ControlApi::handleLine(const std::string& line, bool& subscribed)
     else if (command == "client.setPower")
         reply = onlyKeys(params, {"client", "standbyAfterSeconds", "deepSleepAfterSeconds"}, command, reply)
                     ? clientFirmwareSettings(params, "setPower") : reply;
+    else if (command == "client.control")
+        reply = onlyKeys(params, {"client", "command", "params"}, command, reply) ? clientControl(params) : reply;
     else if (command == "client.power")
     {
         // The client's own power commands; deep sleep takes it off the
@@ -843,6 +845,55 @@ ControlApi::Reply ControlApi::clientFirmwareSettings(const json::Value& params, 
     if (const auto* bluetooth = answer.find("bluetooth"))
         for (const char* key : {"quality", "busy"})
             if (const auto* value = bluetooth->find(key)) reply.body[key] = *value;
+    return reply;
+}
+
+// A client's own setting that only its web page reaches otherwise (Wi-Fi and addresses, CPU, SSH, DAC, audio profile,
+// Bluetooth headphones, ...): the command and its params relayed as they are, the client checking them as it does
+// for its page, and its whole answer returned. Only these commands: its identity, server, input bindings and
+// update are the other commands' business, and nothing else is relayed.
+ControlApi::Reply ControlApi::clientControl(const json::Value& params)
+{
+    static constexpr const char* kRelayed[] = {
+        "getNetwork", "setNetwork", "scanNetworks", "getNetworks", "getCpu", "setCpu", "getSsh", "setSsh",
+        "getDac", "setDac", "resetDac", "getAudioProfile", "setAudioProfile", "getBluetooth", "scanBluetooth",
+        "pairBluetooth", "setBluetoothHeadphones", "setBluetoothQuality", "getLeds", "setLeds", "getPower",
+        "setPower", "getUpdate", "getActive", "setActive", "getServer", "restart"};
+    Reply reply;
+    std::string name, relayed;
+    if (!requireString(params, "client", name, reply) || !requireString(params, "command", relayed, reply))
+        return reply;
+    if (std::find_if(std::begin(kRelayed), std::end(kRelayed), [&](const char* c) { return relayed == c; }) ==
+        std::end(kRelayed))
+        return Reply::failure(kInvalidArgument, "\"" + relayed + "\" is not a client setting this relays");
+    auto changes = json::Value::makeObject();
+    if (const json::Value* given = params.find("params"))
+    {
+        if (!given->isObject())
+            return Reply::failure(kInvalidArgument, "params must be an object");
+        changes = *given;
+    }
+    const Reply called = callClient(name, relayed, changes);
+    if (called.error != nullptr)
+        return called;
+    const json::Value& answer = called.body;
+    bool ok = false;
+    json::getBool(answer, "ok", ok);
+    if (!ok)
+    {
+        std::string message, code;
+        json::getString(answer, "message", message);
+        json::getString(answer, "error", code);
+        return Reply::failure(code == "invalidArgument" ? kInvalidArgument :
+                              code == "unavailable" || code == "unknownCommand" ? kUnavailable : kFailed,
+                              name + " refused: " + message);
+    }
+    reply.body["client"] = json::Value(name);
+    auto body = json::Value::makeObject();
+    for (const auto& member : answer.members())
+        if (member.first != "ok" && member.first != "command")
+            body[member.first] = member.second;
+    reply.body["answer"] = std::move(body);
     return reply;
 }
 

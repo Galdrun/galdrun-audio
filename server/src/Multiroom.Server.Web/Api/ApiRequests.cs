@@ -63,6 +63,9 @@ public sealed record ClientsRequest(IReadOnlyList<string> Clients);
 // User (phase 36): who listens in the room, "" for the household.
 // InputsEnabled: whether a Bluetooth output room follows its device's own room's buttons.
 // Normalization: the client's loudness normalization, sent with VolumeControl.
+// POST rooms/{client}/control: a command of the client's own settings and its params (client.control).
+public sealed record ClientControlRequest(string Command, System.Text.Json.JsonElement? Params = null);
+
 public sealed record RoomPatch(
     AudioControl? AudioControl = null,
     ulong? OutputLatencyMs = null,

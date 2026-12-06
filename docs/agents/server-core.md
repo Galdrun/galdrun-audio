@@ -43,6 +43,14 @@ ClientOutput -> processor -> OutputClock/OutputPacketizer -> bounded queue -> IP
 
 ## Invariants that affect changes
 
+- `client.control {client, command, params}` relays one of the client's own
+  control commands (its web page's) over its discovered control port and
+  returns the client's answer as `answer`. Only the commands in
+  `ControlApi::clientControl`'s allowlist pass (settings, scans, restart);
+  identity, server pointing, input bindings and the update have their own
+  commands. Reason: the app and server reach every client setting without a
+  command per setting, while what a client accepts stays its own check.
+
 - `client.forget` removes a room that is away, and since 2026-11-08 also a
   client known only from its beacons (`DiscoveredClients::remove`) while it is
   silent (not present); a present one is refused, it would come straight

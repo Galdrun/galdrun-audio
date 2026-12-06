@@ -324,7 +324,7 @@ public sealed class LayoutTests
             Assert.False(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             Assert.False(view.FindControl<Border>("MenuPanel")!.IsEnabled); // Its names wait under the rail.
             var railPicker = view.FindControl<ListBox>("RailPicker")!;
-            Assert.Equal(4, railPicker.GetRealizedContainers().Count());
+            Assert.Equal(6, railPicker.GetRealizedContainers().Count());
             // Its first entry expands it over the page with the pages' names.
             view.FindControl<Button>("ExpandMenuButton")!.Command!.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.True(model.IsMenuExpanded);
@@ -334,9 +334,9 @@ public sealed class LayoutTests
             Assert.Equal(56, view.FindControl<Border>("MenuNamesHost")!.Bounds.X, 0.5); // Beside the rail (both may still be sliding).
             Assert.True(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             var picker = view.FindControl<ListBox>("PagePicker")!;
-            Assert.Equal(["Home", "Clients", "Settings", "Servers"], picker.Items.OfType<string>());
+            Assert.Equal(["Home", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
             // Every entry is realized at once (a virtualizing panel once showed only Home until scrolled), its name centred in its row.
-            Assert.Equal(4, picker.GetRealizedContainers().Count());
+            Assert.Equal(6, picker.GetRealizedContainers().Count());
             var entry = (ListBoxItem)picker.ContainerFromIndex(1)!;
             var name = entry.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Clients");
             var middle = name.TranslatePoint(new Point(0, name.Bounds.Height / 2), entry)!.Value.Y;

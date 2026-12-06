@@ -55,6 +55,10 @@ public sealed class SettingsTests
             Assert.False(line.IsEffectivelyVisible);
             Assert.False(line.IsMeasuring);
 
+            // The app's own settings are its App section, opened as a page of its own.
+            Assert.Equal(["App", "Server core", "Playback", "Core audio", "Resampler", "Logging"], model.Settings.Sections.Select(x => x.Title));
+            model.Settings.OpenSectionCommand.Execute(SettingsViewModel.App); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal("App", model.Heading);
             var toggle = view.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "ShowPerformanceSwitch");
             Assert.True(toggle.IsEffectivelyVisible);
             toggle.IsChecked = true; Dispatcher.UIThread.RunJobs();

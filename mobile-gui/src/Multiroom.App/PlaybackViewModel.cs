@@ -175,7 +175,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
         Repeat = queue?.Repeat.ToString() ?? "Off";
         Shuffle = queue?.Shuffle ?? false;
         // Not while a moved volume is still being sent: the dial would jump back to the value before.
-        if (!_zoneVolumeSend.Running)
+        // Held only for the zone just set: another zone picked shows its own at once.
+        if (!(_zoneVolumeSend.Holding && _zoneVolumeTarget == SelectedZone))
         {
             _applyingZoneVolume = true;
             ZoneVolume = Math.Round((zone?.Desired?.Volume ?? 0) * 100);
@@ -661,7 +662,7 @@ public sealed partial class RoomVolume : ObservableObject
     {
         _room = room; _applying = true;
         Name = room.DisplayName; Connected = room.Actual?.Connected == true;
-        if (!_volumeSend.Running) Volume = Math.Round((room.Desired.Volume ?? 0) * 100);
+        if (!_volumeSend.Holding) Volume = Math.Round((room.Desired.Volume ?? 0) * 100);
         if (_muteSends == 0) Muted = room.Desired.Muted == true;
         _applying = false;
     }
@@ -696,7 +697,12 @@ public sealed partial class RoomVolume : ObservableObject
 internal sealed class LatestValue(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Action done)
 {
     private bool _pending;
+    private long? _doneAt;
     public bool Running { get; private set; }
+    // While sending and a moment after: a snapshot read before the server took the value still carries the old one,
+    // and applied, the slider jumped back and then forward again.
+    public static TimeSpan Hold { get; set; } = TimeSpan.FromSeconds(1.5);
+    public bool Holding => Running || _doneAt is { } at && Environment.TickCount64 - at < Hold.TotalMilliseconds;
     public async Task SendAsync(Func<double> current, Func<double, MultiroomClient, CancellationToken, Task> send)
     {
         _pending = true;
@@ -711,7 +717,8 @@ internal sealed class LatestValue(Func<Func<MultiroomClient, CancellationToken, 
                 await execute((api, ct) => send(value, api, ct));
             }
         }
-        finally { Running = false; done(); }
+        // done applies the state as last answered (a refused value returns); snapshots wait out the hold.
+        finally { Running = false; done(); _doneAt = Environment.TickCount64; }
     }
 }
 

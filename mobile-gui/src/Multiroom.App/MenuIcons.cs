@@ -16,8 +16,12 @@ public static class MenuIcons
         "Home" => "M 3,11 L 12,4 L 21,11 M 5,9.5 L 5,20 L 19,20 L 19,9.5 M 10,20 L 10,14 L 14,14 L 14,20",
         "Clients" => "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0",
         "Settings" => Gear,
+        "Updates" => "M 20,12 a 8,8 0 1,1 -2.34,-5.66 M 20,4 L 20,8 L 16,8 M 12,8 L 12,14 M 9,11 L 12,14 L 15,11",
+        "Providers" => "M 7,18 a 4,4 0 0,1 0,-8 a 6,6 0 0,1 11,1 a 3.5,3.5 0 0,1 0,7 Z M 10,14 L 14,14",
         "Servers" => "M 4,4 L 20,4 L 20,10 L 4,10 Z M 4,14 L 20,14 L 20,20 L 4,20 Z M 7.5,7 L 8,7 M 7.5,17 L 8,17",
         _ => "M 5,5 L 19,5 L 19,19 L 5,19 Z",
     };
+    // The Updates entry carries a badge with the count of updates available.
+    public static readonly IValueConverter IsUpdates = new FuncValueConverter<string?, bool>(page => page == "Updates");
     public static readonly IValueConverter ForPage = new FuncValueConverter<string?, Geometry>(page => Geometry.Parse(PathOf(page)));
 }

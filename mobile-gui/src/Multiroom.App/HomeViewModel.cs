@@ -79,7 +79,7 @@ public sealed partial class HomeShelf : ObservableObject
     public HomeShelf(string title, string icon, string empty, bool tabs = false)
     {
         Title = title; Icon = Geometry.Parse(icon); _empty = empty; _tabbed = tabs;
-        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+        Items.CollectionChanged += (_, _) => { OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty)); OnPropertyChanged(nameof(ShowDummies)); };
     }
     public string Title { get; }
     public Geometry Icon { get; }
@@ -116,6 +116,11 @@ public sealed partial class HomeShelf : ObservableObject
         OnPropertyChanged(nameof(HasTabs)); OnPropertyChanged(nameof(Shown));
     }
     public bool IsEmpty => Items.Count == 0;
+    // Read from the server just now: a spinner by its title, and its "none" text only once the answer is in.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowEmpty), nameof(ShowDummies))] private bool _isLoading;
+    public bool ShowEmpty => IsEmpty && !IsLoading;
+    // Dummy covers in its place while it is read and has none yet.
+    public bool ShowDummies => IsEmpty && IsLoading;
     [ObservableProperty] private string _empty;
     // A refresh keeps every cover that still shows the same, in place: the shelf never blanks and its covers
     // never reload (coming back to Home re-reads it). Records compare their track lists by reference, so those by content.
@@ -206,7 +211,8 @@ public sealed partial class HomeViewModel : ObservableObject
 
     public void Reset()
     {
-        foreach (var shelf in Shelves) shelf.Set([]);
+        _generation++;
+        foreach (var shelf in Shelves) { shelf.Set([]); shelf.IsLoading = false; }
         OpenShelf = null; CloseSheet();
         IsLoading = false;
     }
@@ -218,25 +224,34 @@ public sealed partial class HomeViewModel : ObservableObject
         catch (ApiException) { return null; }
     }
 
+    // Each shelf on its own: it shows as soon as its own answer is in, and one that fails or is slow (favourites
+    // timed out once) leaves the others. A later refresh wins over one still on its way.
+    private int _generation;
     public Task RefreshAsync() => execute(async (api, ct) =>
     {
+        var generation = ++_generation;
         IsLoading = true;
+        foreach (var shelf in Shelves) shelf.IsLoading = true;
+        async Task Fill<T>(HomeShelf shelf, Task<T> read, Action<T?> show) where T : class
+        {
+            try
+            {
+                var answer = await Optional(read);
+                if (generation == _generation && !ct.IsCancellationRequested) show(answer);
+            }
+            finally { if (generation == _generation) shelf.IsLoading = false; }
+        }
         try
         {
-            var favourites = api.FavoritesAsync(ct);
-            var proposals = Optional(api.ProposalsAsync(ct));
-            var likes = Optional(api.LikesAsync(ct));
-            var history = Optional(api.HistoryAsync(100, ct));
-            await Task.WhenAll(favourites, proposals, likes, history);
-            ct.ThrowIfCancellationRequested();
-            ShowProposals(await proposals);
-            Favourites.Set((await favourites).Select(HomeItem.From));
-            Liked.Set(((await likes) ?? []).OrderByDescending(l => l.Id).Select(HomeItem.From));
-            // Newest first, each track once.
-            Recent.Set(((await history)?.Items ?? []).DistinctBy(p => (p.Track.ProviderId, p.Track.ProviderItemId))
-                .Select(p => HomeItem.From(p, zoneName(p.Zone))));
+            await Task.WhenAll(
+                Fill(ForYou, api.ProposalsAsync(ct), ShowProposals),
+                Fill(Favourites, api.FavoritesAsync(ct), favourites => Favourites.Set((favourites ?? []).Select(HomeItem.From))),
+                Fill(Liked, api.LikesAsync(ct), likes => Liked.Set((likes ?? []).OrderByDescending(l => l.Id).Select(HomeItem.From))),
+                // Newest first, each track once.
+                Fill(Recent, api.HistoryAsync(100, ct), history => Recent.Set((history?.Items ?? []).DistinctBy(p => (p.Track.ProviderId, p.Track.ProviderItemId))
+                    .Select(p => HomeItem.From(p, zoneName(p.Zone))))));
         }
-        finally { IsLoading = false; }
+        finally { if (generation == _generation) IsLoading = false; }
     });
 
     // Tracks, albums, artists and books in turn, as the server GUI's "All".

@@ -83,6 +83,14 @@ public sealed partial class MultiroomClient
         request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
         using var response = await OpenAsync(request, ct).ConfigureAwait(false);
     }
+    // One of the client's own settings commands (its web page's), relayed whole by the server and the core
+    // (POST rooms/{client}/control): the client's answer, without its ok.
+    public async Task<JsonElement> ClientControlAsync(string client, string command, object? parameters, CancellationToken ct)
+    {
+        var answer = await SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/control",
+            parameters is null ? new { command } : new { command, @params = parameters }, ct).ConfigureAwait(false);
+        return answer is { } a && a.TryGetProperty("answer", out var body) ? body.Clone() : default;
+    }
     // The house's equalizer profiles (built in and own): name, builtIn, preampDb, bands.
     public Task<JsonElement> EqualizerProfilesAsync(CancellationToken ct) => GetAsync<JsonElement>("equalizer/profiles", ct);
     // A profile copied into the room and switched on.

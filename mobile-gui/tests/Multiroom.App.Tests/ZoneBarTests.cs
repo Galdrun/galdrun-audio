@@ -481,6 +481,22 @@ public sealed class ZoneBarTests
         vm.ChangeZoneCommand.Execute("next"); Assert.Equal(60, vm.ZoneVolume); Assert.Equal(3, bodies.Count);
     }
 
+    // A snapshot read before the server took a value still carries the old one: applied just after the send, the slider
+    // jumped back and then forward again. It is held a moment after the send.
+    [Fact]
+    public async Task A_room_slider_is_not_moved_back_by_a_snapshot_right_after_its_send()
+    {
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => Task.FromResult(FakeHttp.Json("{}"))));
+        var vm = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken));
+        var snapshot = PlaybackTests.Snapshot() with { Rooms = [new("kitchen", new(Zone: "living", Volume: 0.8))] };
+        vm.Apply(snapshot);
+        var room = Assert.Single(vm.RoomVolumes); Assert.Equal(80, room.Volume);
+        room.Volume = 30;
+        await room.SetVolumeAsync();
+        vm.Apply(snapshot); // Read before the server took 30.
+        Assert.Equal(30, room.Volume);
+    }
+
     [AvaloniaFact]
     public void Volume_page_puts_rooms_above_the_dial_which_swipes_up_or_right_louder()
     {

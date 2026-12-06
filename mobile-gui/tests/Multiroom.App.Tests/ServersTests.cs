@@ -452,6 +452,39 @@ public sealed class ServersTests
         finally { await CleanupAsync(path); }
     }
 
+    // The same server found again after the connection dropped (the phone slept): the page and what it holds stay;
+    // only a start opens Home.
+    [AvaloniaFact]
+    public async Task A_server_found_again_after_a_drop_keeps_the_page_shown()
+    {
+        var path = SettingsPath();
+        try
+        {
+            var server = Server();
+            await new Preferences(server.BaseUri.AbsoluteUri, null, server.Instance).SaveAsync(path, TestContext.Current.CancellationToken);
+            var events = new FixtureEventStream();
+            var dropped = false; var clients = 0;
+            // The first session's stream stays dead once dropped, so the server is found again by its announcement
+            // and connected anew; the later sessions' streams work.
+            var vm = Shell(path, (_, _) => Feed(server), (address, _) =>
+            {
+                var mine = ++clients;
+                return ConnectedClient(address, events, [], () => mine == 1 && dropped ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Events(events));
+            });
+            await vm.InitializeAsync();
+            await Until(() => vm.SelectedPage == "Home");
+            vm.SelectedPage = "Clients";
+            vm.Search.Query = "kept";
+            dropped = true; events.Dispose(); events = new();
+            await Until(() => clients >= 2, seconds: 5);
+            await Until(() => vm.Connected && !vm.IsConnecting, seconds: 5);
+            Assert.Equal("Clients", vm.SelectedPage);
+            Assert.Equal("kept", vm.Search.Query); // What the pages held stays.
+            await vm.DisconnectAsync();
+        }
+        finally { await CleanupAsync(path); }
+    }
+
     [Theory]
     [InlineData("192.168.1.5", "http://192.168.1.5:4725/")]
     [InlineData(" music.local ", "http://music.local:4725/")]

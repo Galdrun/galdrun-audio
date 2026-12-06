@@ -1,0 +1,138 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Multiroom.App.Api;
+
+namespace Multiroom.App;
+
+// The server or a client on the Updates page: what it runs, whether a newer release is there, and its Update (greyed
+// without one; asks once more, as the web interface does).
+public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, string title, string icon) : ObservableObject
+{
+    public string? Client { get; } = client;
+    public string Title { get; } = title;
+    public string Icon { get; } = icon;
+    [ObservableProperty] private string _detail = "";
+    [ObservableProperty] private string _state = "";
+    [ObservableProperty] private IBrush _stateBrush = ClientRow.Muted;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private string? _latest;
+    [ObservableProperty] private bool _canUpdate;
+    [ObservableProperty] private bool _updating;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private bool _confirm;
+    public string UpdateLabel => Confirm ? "Sure?" : "Update";
+    internal void Apply(JsonElement u, string? coreVersion = null)
+    {
+        var version = (ClientRow.Text(u, "version") ?? "").Split('+')[0];
+        Detail = string.Join(" · ", new[] { ClientRow.Text(u, "target"), version.Length > 0 ? $"v{version.TrimStart('v')}" : null,
+            coreVersion is { Length: > 0 } core ? $"core v{core.TrimStart('v')}" : null }.Where(x => !string.IsNullOrEmpty(x)));
+        Latest = ClientRow.Text(u, "latest");
+        Updating = ClientRow.Flag(u, "updating") == true;
+        var available = ClientRow.Flag(u, "available") == true;
+        var supported = ClientRow.Flag(u, "supported") != false;
+        CanUpdate = available && supported && !Updating;
+        if (!CanUpdate) Confirm = false;
+        (State, StateBrush) = Updating ? ("Updating…", ClientRow.Warn)
+            : ClientRow.Flag(u, "trial") == true ? ("On trial: kept once it has run a while", ClientRow.Warn)
+            : available && !supported ? ($"{Latest} available, to install by hand: {ClientRow.Text(u, "reason")}", ClientRow.Warn)
+            : available ? ($"{Latest} available", ClientRow.Good)
+            : !supported && ClientRow.Text(u, "reason") is { Length: > 0 } reason ? (reason, ClientRow.Muted)
+            : ("Up to date", ClientRow.Muted);
+    }
+    [RelayCommand] private Task UpdateAsync()
+    {
+        if (!CanUpdate) return Task.CompletedTask;
+        if (!Confirm) { Confirm = true; return Task.CompletedTask; }
+        Confirm = false;
+        return owner.UpdateAsync(this);
+    }
+}
+
+// The Updates page: the server and every online client in one list, each with its update state and button. Read when
+// the page opens; while one updates, read again every few seconds while the page shows.
+public sealed partial class UpdatesViewModel : ObservableObject
+{
+    private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
+    private readonly Func<MultiroomClient?> _client;
+    private readonly Func<string, string> _nameOf;
+    private readonly UiTimer _poll;
+    public UpdatesViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<MultiroomClient?> client, Func<string, string> nameOf)
+    {
+        _execute = execute; _client = client; _nameOf = nameOf;
+        _poll = new UiTimer(() => _ = ReadAsync());
+    }
+    // How many have an update to install: the menu's badge on Updates.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasAvailable))] private int _available;
+    public bool HasAvailable => Available > 0;
+    private long _readAt = long.MinValue / 2;
+    // The badge's count, read now and then (a connect, the menu opened): at most once a minute unless forced.
+    public Task RefreshCountAsync(bool force = false) =>
+        force || Environment.TickCount64 - _readAt > 60_000 ? ReadAsync() : Task.CompletedTask;
+    public static string ServerIcon => "M 4,4 L 20,4 L 20,10 L 4,10 Z M 4,14 L 20,14 L 20,20 L 4,20 Z M 7.5,7 L 8,7 M 7.5,17 L 8,17";
+    public static string ClientIcon => "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0";
+    public ObservableCollection<UpdateRow> Rows { get; } = [];
+    [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private string _note = "";
+    public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
+    private bool _shown;
+
+    public void SetShown(bool shown)
+    {
+        _shown = shown;
+        if (!shown) _poll.Stop();
+    }
+    public async Task LoadAsync()
+    {
+        IsLoading = Rows.Count == 0;
+        try { await ReadAsync(); }
+        finally { IsLoading = false; }
+    }
+    // The server's and the clients' each on its own: an answer missing leaves the rest. Each client is asked by the
+    // server (5 s at most each); silent ones are not listed. Read quietly: a refusal is the page's note, no toast.
+    private bool _reading;
+    private async Task ReadAsync()
+    {
+        if (_reading || _client() is not { } api) return;
+        _reading = true; _readAt = Environment.TickCount64;
+        try { await ReadAsync(api, CancellationToken.None); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException) { Note = e.Message; }
+        finally { _reading = false; }
+    }
+    private async Task ReadAsync(MultiroomClient api, CancellationToken ct)
+    {
+        JsonElement? server = null, clients = null;
+        var notes = new List<string>();
+        try { server = await api.JsonAsync("server/update", ct); } catch (ApiException e) { notes.Add($"Server: {e.Message}"); }
+        try { clients = await api.JsonAsync("clients/updates", ct); } catch (ApiException e) { notes.Add($"Clients: {e.Message}"); }
+        Note = string.Join("\n", notes);
+        var rows = new List<UpdateRow>();
+        if (server is { } s)
+        {
+            var row = Rows.FirstOrDefault(r => r.Client is null) ?? new UpdateRow(this, null, "Galdrun server", ServerIcon);
+            row.Apply(s, ClientRow.Text(s, "coreVersion"));
+            rows.Add(row);
+        }
+        if (clients is { ValueKind: JsonValueKind.Array } list)
+            foreach (var c in list.EnumerateArray().OrderBy(c => _nameOf(ClientRow.Text(c, "client") ?? ""), StringComparer.CurrentCultureIgnoreCase))
+            {
+                var id = ClientRow.Text(c, "client") ?? "";
+                var row = Rows.FirstOrDefault(r => r.Client == id) ?? new UpdateRow(this, id, _nameOf(id), ClientIcon);
+                row.Apply(c);
+                rows.Add(row);
+            }
+        if (!rows.SequenceEqual(Rows)) { Rows.Clear(); foreach (var row in rows) Rows.Add(row); }
+        Available = Rows.Count(r => r.CanUpdate);
+        if (_shown && Rows.Any(r => r.Updating)) _poll.Start(PollInterval); else _poll.Stop();
+    }
+    // The server updates itself and the core and restarts (the app reconnects, staying here); a client gets its
+    // package uploaded by the server and restarts into it.
+    internal Task UpdateAsync(UpdateRow row) => _execute(async (api, ct) =>
+    {
+        var path = row.Client is null ? "server/update" : $"rooms/{Uri.EscapeDataString(row.Client)}/update";
+        if (await api.SendJsonAsync(HttpMethod.Post, path, null, ct) is { } answer) row.Apply(answer.Clone());
+        row.Updating = true; row.CanUpdate = false; row.State = "Updating…"; row.StateBrush = ClientRow.Warn;
+        Available = Rows.Count(r => r.CanUpdate);
+        if (_shown) _poll.Start(PollInterval);
+    });
+}

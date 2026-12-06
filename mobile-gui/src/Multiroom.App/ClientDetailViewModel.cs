@@ -58,7 +58,10 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading))] private ClientRow? _row;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading), nameof(SectionIcon), nameof(IsOverview), nameof(IsAudio), nameof(IsEqualizer), nameof(IsSync),
-        nameof(IsDevice), nameof(IsListening), nameof(IsCapabilities), nameof(IsDiagnostics))] private string? _section;
+        nameof(IsDevice), nameof(IsListening), nameof(IsCapabilities), nameof(IsDiagnostics), nameof(IsNetwork), nameof(IsBluetooth))] private string? _section;
+    public bool IsNetwork => Section == Network;
+    public bool IsBluetooth => Section == Bluetooth;
+    partial void OnSectionChanged(string? value) { if (value != Bluetooth) _bluetoothPollTimer?.Stop(); ConfirmNetwork = false; ConfirmRestart = false; }
     public string Heading => Section ?? Row?.Name ?? "Client";
     public string SectionIcon => Sections.FirstOrDefault(s => s.Key == Section)?.Icon ?? "";
     public bool IsOverview => Section is null;
@@ -69,12 +72,24 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public bool IsListening => Section == Listening;
     public bool IsCapabilities => Section == Capabilities;
     public bool IsDiagnostics => Section == Diagnostics;
+    // A section read from the client or the server when it opens shows a spinner over the page until all of it is in.
     [RelayCommand] private void OpenSection(string key)
     {
         Section = key;
-        if (key == Device) _ = LoadDeviceAsync();
-        if (key == Listening) _ = LoadListenersAsync();
-        if (key == Equalizer) _ = Eq.LoadProfilesAsync();
+        if (key == Device) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getCpu", "getSsh", "getActive")));
+        if (key == Audio) _ = Loading(execute((api, ct) => ReadFirmwareAsync(api, ct, "getDac", "getAudioProfile")));
+        if (key == Network) _ = Loading(execute((api, ct) => ReadFirmwareAsync(api, ct, "getNetwork")));
+        if (key == Bluetooth) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getBluetooth")));
+        if (key == Listening) _ = Loading(LoadListenersAsync());
+        if (key == Equalizer) _ = Loading(Eq.LoadProfilesAsync());
+    }
+    private int _loads;
+    [ObservableProperty] private bool _isSectionLoading;
+    private async Task Loading(params Task[] reads)
+    {
+        _loads++; IsSectionLoading = true;
+        try { await Task.WhenAll(reads); }
+        finally { if (--_loads == 0) IsSectionLoading = false; }
     }
 
     public string? Client { get; private set; }
@@ -97,6 +112,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 new(Equalizer, "Equalizer", "M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 20,18 M 9,4 L 9,8 M 15,10 L 15,14 M 7,16 L 7,20"),
                 new(Sync, "Sync & buffer", "M 12,21 a 8,8 0 1,0 0,-16 a 8,8 0 1,0 0,16 Z M 12,9 L 12,13 L 15,15 M 10,2 L 14,2"),
                 new(Device, "Device", "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0"),
+                new(Network, "Network", "M 2,8 a 16,16 0 0,1 20,0 M 5,12 a 11,11 0 0,1 14,0 M 8,16 a 6,6 0 0,1 8,0 M 12,20 L 12.01,20"),
+                new(Bluetooth, "Bluetooth", "M 7,7 L 17,17 L 12,22 L 12,2 L 17,7 L 7,17"),
                 new(Listening, "Listening", "M 9,11 a 3.5,3.5 0 1,0 0,-7 a 3.5,3.5 0 1,0 0,7 Z M 3,20 Q 3,14 9,14 Q 15,14 15,20 M 16,4.5 a 3.2,3.2 0 0,1 0,6.2 M 18,14.5 Q 21,15.5 21,20"),
                 new(Capabilities, "Capabilities", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
                 new(Diagnostics, "Diagnostics", "M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12"),
@@ -109,7 +126,9 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 Audio => string.Join(" · ", new[] { SelectedAudioDevice?.Label, BitPerfectNote }.Where(t => !string.IsNullOrEmpty(t))),
                 Equalizer => Eq.Enabled ? "On" : "Off",
                 Sync => Figures.Count > 0 ? $"{Figures[0].Value} · {Figures.First(f => f.Label == "Buffer").Value}" : "Measured while the room is connected",
-                Device => "Network, LEDs, power and update" + (device is null ? "" : $" · v{device}"),
+                Device => "LEDs, power, CPU, SSH and update" + (device is null ? "" : $" · v{device}") + (CpuSpeed is { } cpu ? $" · {cpu.Value} MHz" : ""),
+                Network => WifiNote.Length > 0 ? WifiNote : "Name, Wi-Fi and addresses",
+                Bluetooth => HasHeadphones ? Headphones : "Headphones, phone pairing and quality",
                 Listening => Listener.Length > 0 ? Listener : "The household",
                 Capabilities => string.Join(" · ", Features.Where(f => f.Available).Select(f => f.Title)) is { Length: > 0 } has ? has : FormatNote,
                 _ => a?.NotReadyReason is { } notReady ? $"Not ready: {notReady}" : DiagnosticsSummary(),
@@ -122,6 +141,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         {
             Client = client; Section = null; Sections = []; IsRenaming = false; ConfirmForget = false; ConfirmUpdate = false;
             _device.Clear(); DeviceNote = ""; Listeners = []; _live = null; _history.Clear(); _liveSystem = null; _systemHistory.Clear();
+            _firmware.Clear(); WifiNetworks = []; FirmwareChanged();
         }
         Apply(row, room);
     }
@@ -201,11 +221,14 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     // leave it alone meanwhile.
     public TimeSpan SendDelay { get; set; } = TimeSpan.FromMilliseconds(600);
     private readonly Dictionary<string, IDisposable> _sends = [];
-    private bool Pending(string key) => _sends.ContainsKey(key);
+    private readonly Dictionary<string, long> _heldUntil = [];
+    // Waiting to go, and a moment after it went: snapshots read before the server took the value carry the old one.
+    private bool Pending(string key) => _sends.ContainsKey(key) || _heldUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until;
     private void SendPatchSoon(string key, RoomPatch patch) => SendSoon(key, () => PatchAsync(patch));
     private void SendSoon(string key, Func<Task> send)
     {
         if (SendDelay <= TimeSpan.Zero) { _ = send(); return; }
+        _heldUntil[key] = Environment.TickCount64 + (long)(SendDelay + LatestValue.Hold + TimeSpan.FromSeconds(1)).TotalMilliseconds;
         if (_sends.Remove(key, out var waiting)) waiting.Dispose();
         _sends[key] = Avalonia.Threading.DispatcherTimer.RunOnce(() => { _sends.Remove(key); _ = send(); }, SendDelay);
     }
