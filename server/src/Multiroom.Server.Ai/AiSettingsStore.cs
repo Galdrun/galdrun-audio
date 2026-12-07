@@ -11,7 +11,9 @@ namespace Multiroom.Server.Ai;
 // how many rounds a suggestion may take; phase 25 the agent's limits. The
 // tool permissions are not here but in ai/mcp.json (phase 23). Phase 27 adds
 // whether the suggestions and the agent may look things up on the web; phase
-// 38 the proposals.
+// 38 the proposals. BaseUrls is a local provider's address (one that takes no
+// login, e.g. Ollama), by provider id; the config's ai.providers baseUrl wins. ServiceTiers is the processing
+// tier asked of a provider that has tiers (IAiProvider.ServiceTiers), by provider id; none is the vendor's default.
 public sealed record AiSettings(
     string? DefaultProvider = null,
     string? DefaultModel = null,
@@ -22,7 +24,9 @@ public sealed record AiSettings(
     AiReasoningSettings? Reasoning = null,
     AiWebLookup? WebLookup = null,
     ProposalSettings? Proposals = null,
-    AiSpeechSettings? Speech = null)
+    AiSpeechSettings? Speech = null,
+    IReadOnlyDictionary<string, string>? BaseUrls = null,
+    IReadOnlyDictionary<string, string>? ServiceTiers = null)
 {
     public const int DefaultSuggestionRounds = 2;
 
@@ -46,6 +50,9 @@ public sealed record AiSettings(
 
     [JsonIgnore]
     public AiSpeechSettings SpeechOptions => Speech ?? new AiSpeechSettings();
+
+    public Uri? BaseUrlOf(string provider) =>
+        BaseUrls?.GetValueOrDefault(provider) is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null;
 }
 
 // Who turns the assistant's microphone into words: the browser's own speech
@@ -140,7 +147,9 @@ public sealed record AiSettingsPatch(
     AiReasoningPatch? Reasoning = null,
     AiWebLookup? WebLookup = null,
     ProposalSettingsPatch? Proposals = null,
-    AiSpeechPatch? Speech = null);
+    AiSpeechPatch? Speech = null,
+    IReadOnlyDictionary<string, string>? BaseUrls = null,
+    IReadOnlyDictionary<string, string>? ServiceTiers = null);
 
 public sealed record AgentLimitsPatch(int? MaxToolCalls = null, int? TimeoutSeconds = null, long? TokenBudget = null,
     int? MaxConcurrent = null);

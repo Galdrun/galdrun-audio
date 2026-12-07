@@ -36,7 +36,7 @@ public static class QobuzServiceCollectionExtensions
 // "playlist:<id>"; the browser's nodes are in QobuzProvider.Browse.cs.
 // Artwork references are paths under Qobuz's image server.
 public sealed partial class QobuzProvider : IProvider, ISearchProvider, IBrowseProvider, IStreamResolver,
-    IArtworkProvider, IContainerExpander, IDisposable
+    IArtworkProvider, IContainerExpander, ITrackDurationProvider, IDisposable
 {
     public const string ProviderId = "qobuz";
     public const string TrackPrefix = "track:";
@@ -129,6 +129,18 @@ public sealed partial class QobuzProvider : IProvider, ISearchProvider, IBrowseP
             [.. Of(SearchKinds.Artists, "artists").Select(ToArtist).OfType<Artist>()],
             [],
             [.. Of(SearchKinds.Playlists, "playlists").Select(PlaylistNode).OfType<BrowseNode>()]);
+    }
+
+    public async Task<Result<TimeSpan?, ProviderError>> GetTrackDurationAsync(string itemId, CancellationToken cancellationToken)
+    {
+        if (IdOf(itemId, TrackPrefix) is not { } id)
+            return Result.Fail(ProviderError.NotFound, $"no track {itemId}");
+        var metadata = await _session.GetAsync("track/get", [("track_id", Invariant(id))], itemId, cancellationToken)
+            .ConfigureAwait(false);
+        if (!metadata.IsSuccess)
+            return metadata.Failure;
+        return metadata.Value.Number("id") == id && metadata.Value.Number("duration") is > 0 and { } seconds
+            ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
     }
 
     // Through the stream window: a track another zone is playing in the

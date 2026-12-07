@@ -162,7 +162,7 @@ public sealed partial class ApiEndpoint
         if (new object?[] { r.Tracks, r.Node, r.Station }.Count(x => x is not null) != 1)
             return Error(Result.Fail(ApiRequestError.InvalidRequest, "exactly one of tracks, node or station"));
         if (r.Tracks is { } tracks)
-            return Answer(playlists.AddEntries(playlist, tracks, r.Index));
+            return Answer(await player.AddTracksAsync(playlist, tracks, r.Index, context.RequestAborted).ConfigureAwait(false));
         if (r.Station is { } station)
             return Answer(playlists.AddStation(playlist, station, r.Index));
 
@@ -173,7 +173,7 @@ public sealed partial class ApiEndpoint
             return Error(expanded.Failure);
         return Answer(expanded.Value.Group is { } group
             ? playlists.AddGroup(playlist, group, r.Index)
-            : playlists.AddEntries(playlist, expanded.Value.Tracks, r.Index));
+            : await player.AddTracksAsync(playlist, expanded.Value.Tracks, r.Index, context.RequestAborted).ConfigureAwait(false));
     }
 
     private async Task<Result<Favorite, LibraryError>> AddFavoriteAsync(FavoriteRequest request,

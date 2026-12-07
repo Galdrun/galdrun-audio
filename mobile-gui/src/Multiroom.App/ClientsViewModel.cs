@@ -35,7 +35,6 @@ public sealed partial class ClientsViewModel : ObservableObject
     public ObservableCollection<ClientRow> Clients { get; } = [];
     public ArtworkCache? Artwork { get => Detail.Artwork; set => Detail.Artwork = value; }
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
-    [ObservableProperty] private string _diagnostics = "Refresh to read server diagnostics.";
     public bool IsEmpty => Clients.Count == 0;
 
     public void Apply(PlaybackSnapshot snapshot) { _rooms = snapshot.Rooms; Update(); }
@@ -44,7 +43,6 @@ public sealed partial class ClientsViewModel : ObservableObject
         _reading?.Cancel(); _reading = null;
         _rooms = []; _discovered = null;
         Clients.Clear(); OnPropertyChanged(nameof(IsEmpty));
-        Diagnostics = "Refresh to read server diagnostics.";
     }
     public void SetShown(bool shown)
     {
@@ -93,20 +91,6 @@ public sealed partial class ClientsViewModel : ObservableObject
         }
     }
 
-    public Task RefreshDiagnosticsAsync() => _execute(async (api, ct) =>
-    {
-        var zones = await api.ZonesAsync(ct); var rooms = await api.RoomsAsync(ct);
-        var status = await api.StatusAsync(ct); ct.ThrowIfCancellationRequested();
-        Diagnostics = $"Server version: {status.Version}\nCore connected: {status.Core.Connected}\nCore version: {Show(status.Core.Version)}\n" +
-            $"Core connections: {status.Core.Connections}\nRooms: {status.Core.Rooms} · Zones: {status.Core.Zones}\n" +
-            $"Core queued events: {status.Core.QueuedEvents} · Dropped: {status.Core.DroppedEvents}\n\n" +
-            "Providers\n" + string.Join("\n", status.Providers.Select(p => $"{p.DisplayName ?? p.Id} ({p.Id}): {p.State}")) +
-            $"\n\nLibrary / indexer\n{Show(status.Library)}\n\nAdd-ins\n{Show(status.AddIns)}\n\n" +
-            $"Events: {status.Events.Subscribers} subscribers · {status.Events.Held} held · {status.Events.Dropped} dropped\n\n" +
-            $"Media reachability\n{Show(status.Media)}\n\n" +
-            "Rooms\n" + string.Join("\n", rooms.Select(r => $"{r.DisplayName} ({r.Client}): desired zone {r.Desired.Zone ?? "unassigned"}, actual zone {r.Actual?.Zone ?? "unknown"}, connected {Show(r.Actual?.Connected)}")) +
-            "\n\nZones\n" + string.Join("\n", zones.Select(z => $"{z.Zone}: {Show(z.Actual)}"));
-    });
     internal static string Show(object? value) => value is JsonElement json ? json.ValueKind switch
     {
         JsonValueKind.Null or JsonValueKind.Undefined => "Unknown",
@@ -130,6 +114,8 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
     [ObservableProperty] private string _name = id;
     [ObservableProperty] private string _detail = "";
     [ObservableProperty] private string _address = "";
+    // The device's name and address, e.g. for the Updates page.
+    [ObservableProperty] private string _place = "";
     [ObservableProperty] private IReadOnlyList<ClientChip> _chips = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasRoom))] private RoomVolume? _room;
     [ObservableProperty] private bool _canSetVolume;
@@ -168,6 +154,7 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
         if (!CanForget) ConfirmForget = false;
         var system = a?.System;
         Detail = string.Join(" · ", new[] { c?.Host ?? Text(system, "machineModel") ?? c?.Platform, Id }.Where(s => !string.IsNullOrEmpty(s)));
+        Place = string.Join(" · ", new[] { c?.Host ?? Text(system, "machineModel") ?? c?.Platform, c?.Address ?? a?.Address }.Where(s => !string.IsNullOrEmpty(s)));
         Address = string.Join(" · ", new[] { c?.Address ?? a?.Address, c?.ClientVersion is { } version ? $"v{version}" : null }.Where(s => !string.IsNullOrEmpty(s)));
         List<ClientChip> chips = [new(text, brush)];
         if (a?.PowerState is { } power) chips.Add(new(PowerLabel(power), power == "on" ? Good : Warn));

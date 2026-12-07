@@ -15,6 +15,8 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
     public string Title { get; } = title;
     public string Icon { get; } = icon;
     [ObservableProperty] private string _detail = "";
+    // A client's device name and IP address.
+    [ObservableProperty] private string _place = "";
     [ObservableProperty] private string _state = "";
     [ObservableProperty] private IBrush _stateBrush = ClientRow.Muted;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private string? _latest;
@@ -57,8 +59,11 @@ public sealed partial class UpdatesViewModel : ObservableObject
     private readonly Func<MultiroomClient?> _client;
     private readonly Func<string, string> _nameOf;
     private readonly UiTimer _poll;
-    public UpdatesViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<MultiroomClient?> client, Func<string, string> nameOf)
+    private readonly Func<string, string> _placeOf;
+    public UpdatesViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<MultiroomClient?> client, Func<string, string> nameOf,
+        Func<string, string>? placeOf = null)
     {
+        _placeOf = placeOf ?? (_ => "");
         _execute = execute; _client = client; _nameOf = nameOf;
         _poll = new UiTimer(() => _ = ReadAsync());
     }
@@ -104,6 +109,8 @@ public sealed partial class UpdatesViewModel : ObservableObject
         JsonElement? server = null, clients = null;
         var notes = new List<string>();
         try { server = await api.JsonAsync("server/update", ct); } catch (ApiException e) { notes.Add($"Server: {e.Message}"); }
+        string? serverName = null;
+        try { serverName = ClientRow.Text(await api.JsonAsync("server", ct), "name"); } catch (ApiException) { }
         try { clients = await api.JsonAsync("clients/updates", ct); } catch (ApiException e) { notes.Add($"Clients: {e.Message}"); }
         Note = string.Join("\n", notes);
         var rows = new List<UpdateRow>();
@@ -111,6 +118,8 @@ public sealed partial class UpdatesViewModel : ObservableObject
         {
             var row = Rows.FirstOrDefault(r => r.Client is null) ?? new UpdateRow(this, null, "Galdrun server", ServerIcon);
             row.Apply(s, ClientRow.Text(s, "coreVersion"));
+            // Its name and the address this app reaches it at.
+            row.Place = string.Join(" · ", new[] { serverName, api.BaseUri.Host }.Where(x => !string.IsNullOrEmpty(x)));
             rows.Add(row);
         }
         if (clients is { ValueKind: JsonValueKind.Array } list)
@@ -119,6 +128,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
                 var id = ClientRow.Text(c, "client") ?? "";
                 var row = Rows.FirstOrDefault(r => r.Client == id) ?? new UpdateRow(this, id, _nameOf(id), ClientIcon);
                 row.Apply(c);
+                row.Place = _placeOf(id);
                 rows.Add(row);
             }
         if (!rows.SequenceEqual(Rows)) { Rows.Clear(); foreach (var row in rows) Rows.Add(row); }

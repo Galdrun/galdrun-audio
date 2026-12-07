@@ -24,6 +24,9 @@ public sealed class GroqProvider(AiProviderContext context) : OpenAiCompatiblePr
     // reasoning_effort, on the models that take it (phase 29).
     public override IReadOnlyList<AiCapability> Capabilities => [AiCapability.Reasoning, AiCapability.Transcription];
 
+    // Groq's service_tier: flex for more at a lower priority.
+    public override IReadOnlyList<string> ServiceTiers => ["auto", "on_demand", "flex"];
+
     // Its Whisper models on audio/transcriptions.
     protected override SpeechRoute Speech => SpeechRoute.Transcriptions;
 }

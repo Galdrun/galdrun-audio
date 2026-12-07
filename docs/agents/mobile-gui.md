@@ -13,7 +13,7 @@ like any client ([server.md](server.md)).
   page, as the server GUI's: rooms from the session's snapshots joined by id
   with `GET clients/discovered`, read every 5 s only while the page shows
   (quietly: a failure shows only the rooms). Attach/detach and forget; a room's
-  volume and mute reuse `RoomVolume`. It also holds the Diagnostics text.
+  volume and mute reuse `RoomVolume`.
 - `src/Multiroom.App/ClientDetailView.axaml` and `ClientDetailViewModel.cs`:
   one client's page (page "Client", opened by a tap on a Clients row), as the
   server GUI's room page: a header (rename, volume, rejoin, wake, picture,
@@ -25,7 +25,16 @@ like any client ([server.md](server.md)).
   after the last move (`SendDelay`). The equalizer (`EqualizerViewModel.cs`,
   `EqCurve.cs`) is the web interface's: Basic and Advanced bands, profiles,
   preamp with automatic headroom, the response computed with the core's
-  biquads; it sends the whole equalizer. The buttons stay in the web interface.
+  biquads; it sends the whole equalizer. A profile is applied by copying its
+bands and preamp from `GET equalizer/profiles` into that edit, not by the
+server's profile apply, which would switch the equalizer on: picking a
+profile leaves it on or off. Opening Network starts a Wi-Fi scan in the
+background; its scan also lists the chosen network's access points (BSSID)
+to pin one. Buttons & encoders (`ClientDetailViewModel.Inputs.cs`) shows only
+when the room's `actual.inputs` lists any: one action per gesture, each sent
+on its own as `PATCH rooms/{client}/inputs/{input}`. LED brightness shows only
+when `getLeds` reports one. Display-only data (Wi-Fi signal chart) stays in the
+web interface.
   Sync & buffer follows the server's `rooms.sync` event and Diagnostics its
   `system.metrics` (CPU, memory, temperature), each once a second and
   dispatched only while a client's page shows; each measure is drawn with
@@ -34,8 +43,8 @@ like any client ([server.md](server.md)).
 - Android's volume keys (`MainActivity.DispatchKeyEvent` → `App.VolumeKey` →
   `ShellViewModel.StepZoneVolume`) set the selected zone's volume while the
   app is in front; with no zone the phone sets its own.
-- The menu (`ShellViewModel.MenuPages`) lists only Home, Clients, Settings and
-  Servers for now; the other pages stay reachable from the header, zone bar
+- The menu (`ShellViewModel.MenuPages`) lists Home, Playlists, Timed plays, Assistant,
+  Clients, Providers, Updates, Settings and Servers; the other pages stay reachable from the header, zone bar
   and Home. The hamburger opens `MainView`'s `MenuRail` (icons from
   `MenuIcons.cs`), open from page to page until the hamburger closes it (back
   only folds its names), and narrows `BodyHost` and
@@ -51,15 +60,95 @@ like any client ([server.md](server.md)).
   `SettingsStyles.axaml`; ranges use `StepSlider`/`StepValue` (slider with -
   and +). They read their server routes when opened and send each change on
   its own (sliders a moment after the last move). The client page's
-  Network, Bluetooth and the CPU/SSH/DAC/audio profile/active/restart
+  Network, Bluetooth, LED brightness and the CPU/SSH/DAC/audio profile/active/restart
   settings go through the server's `rooms/{client}/control` relay
   (`ClientDetailViewModel.Firmware.cs`).
+- Timed plays (`TimedPlaysViewModel`/`TimedPlaysView`, menu page): the server GUI's timed plays
+  (`GET/POST/PUT/DELETE timed-plays`). The list shows each one's playlist, rooms, week strip and
+  times in words, with its active switch; one opens as a page of its own (back closes it): rooms,
+  playlist, volume, repeat/shuffle/AutoFill, fades and a row per day with its blocks as chips
+  A chip tapped (or a day's +) opens a popup sized to fit without scrolling: From/To tiles set by an
+  hour grid and a 5-minute grid, active, resume, own volume, remove; OK keeps it. A chip held opens
+  a popup copying it to other days (a day where it would overlap is left out and named). Every
+  change PUTs the whole definition a moment after the last; `timedPlay.changed` reads the list
+  again while no save waits and no popup is open.
+- Settings → Listeners adds and removes the household's listeners (`users`; removing asks whether
+  their marks move to the household or are deleted). A room's listener stays on its client page.
+- Sliders move only by their knob; the knob takes a press 12 px around it (`App.axaml`) and
+  `MainView` stops gesture recognition on its press, so a finger drifting up or down keeps the
+  slider instead of scrolling the page. Reason: sliders were "hard to move".
+- The AI's defaults and proposals are sections of Settings, shown from the
+  Providers view model's AI (`DataContext="{Binding Shell.ProviderSettings}"`
+  in `SettingsView`), which also holds the AI providers: one reader of
+  `ai/settings` and `ai/providers` for both pages, so the default provider's
+  marks and Proposals' "needs an AI" follow the providers.
+- AI defaults' processing tier: the default provider's `serviceTiers` (from
+  `GET ai/providers`) as segments, sent as `ai/settings` `serviceTiers`.
+- Providers' AI providers: each provider's login methods as badges, the key
+  and a local provider's address (`ai/settings` `baseUrls`) only while it is
+  on. An interactive login (`POST ai/providers/{id}/login`) returns to the
+  server's own `/api/v1/ai/login/callback` at the address the app uses, not
+  the web interface's page (its port is the server's config, unknown here).
 - Updates (`UpdatesView`/`UpdatesViewModel`): the server (`GET/POST
   server/update`) and every online client (`GET clients/updates`,
   `POST rooms/{client}/update`) in one list; read when the page opens, and
   every 5 s only while it shows and one is updating. The menu's Updates
   icon carries the count available (`Available`), read quietly on connect
   and when the menu opens (at most once a minute), never on a timer.
+- Playlists (`PlaylistsView`/`PlaylistsViewModel`), as the web interface's:
+  folders (`playlist-folders`) and playlists as rows, a folder opened in
+  place (back leaves it); an open playlist as the queue: numbered rows (a tap
+  opens the entry's sheet, as Search's), its play (Home's item sheet), move to
+  a folder and Edit in the header bar (marking, delete marked, the grip to
+  move a row, as the queue's), renamed in place by the pencil beside its title (as a client's
+  name) and deleted beside it.
+- Drag-to-reorder (the queue, an open playlist) is `RowReorder.cs`, one for
+  both: the grip's press taken before the scroll viewer (tunnel handlers, no
+  gesture recognition), the row following the finger over the others sliding
+  aside, the list scrolling by itself near its top or bottom edge, and the
+  owner moving the row in its collection at once when let go (then the
+  server; back when it refuses), so it stays where it was dropped.
+- The header microphone tapped while a command runs stops it (the request,
+  and the server by `POST ai/commands/{commandId}/cancel`) and listens anew.
+- A request whose kept-alive connection was closed meanwhile ("socket
+  closed": Android sends a write on it and gives up, retrying only reads) is
+  sent once more on a new one (`MultiroomClient.SendOnceMoreAsync`); the
+  server also keeps idle connections 10 minutes, longer than Android's 5.
+  Reason: likes and favourites failed with "Cannot reach the server".
+- An AI command (`MultiroomClient.CommandAsync`) waits up to 10 minutes, not
+  the 30 s of other requests: its rounds take tens of seconds, and hung up
+  early it looked failed while the server still worked on it. Something to add waiting from Browse
+  (`PendingMedia`) goes to the playlist tapped. Favourites and
+  Recommendations stay on `CollectionsView`.
+- Assistant (`AssistantView`/`AssistantViewModel`), as the web interface's:
+  talking to Galdrun's AI, in the menu. The header's right-most microphone
+  (shown when Settings → App switches it on, `Preferences.ShowAssistant`)
+  only takes a command (`AssistantViewModel.CommandAsync`): no chat, the page
+  stays; its steps (the server's `ai.commandAction` for its `commandId`) show
+  in `MainView`'s half-transparent `CommandSteps` panel at the top (its last
+  three, gone by itself a few seconds after the answer, or by its X) (Settings → App "Show what Galdrun does", `ShowCommandSteps`; off:
+  what was said and the answer as notes), and the answer is read aloud. On the page, what is said or typed goes to `POST
+  ai/commands` with the selected zone and the chat's id, so the server keeps
+  it as a chat (`ai/chats`: listed, reopened, deleted on the page); the answer
+  is shown and, after speech, read aloud. Speech is the platform's:
+  `App.Listen`/`App.Speak`, set by `MainActivity` before its view is made
+  (Android's speech recognizer intent and `TextToSpeech`; the manifest's
+  `<queries>` lets Android 11+ find them); null elsewhere, typing only.
+- Navigation: on a sub-page (a section of Settings, Providers or a client,
+  a client's page, an open playlist or folder, the queue, Search, Now
+  Playing, Zone Setup: `ShellViewModel.ShowBack`)
+  the hamburger is a green back arrow, one step back as the phone's back
+  (`GoBack`). A page picked in the menu closes it (Settings → App,
+  `Preferences.CloseMenuOnPick`, on by default; the rail's arrow only
+  unfolds the names). Menu swipes (`MainView.axaml.cs`) drag it with the
+  finger: from the left edge rightwards the rail, then the names come out as
+  far as the finger goes; with it open, sideways anywhere moves it out or
+  in; let go, drawn leftwards it closes whole, drawn rightwards it settles
+  on the rail or (past a third of the names) rail and names. The rail has
+  no arrow: its names come out by the swipe. `ShellViewModel.MenuDragging` keeps it shown meanwhile. Not on
+  what has its own gesture (sliders, text boxes, grips, the volume dial, class
+  `ownswipe`: the zone swipes). Queue rows have no swipe of their own:
+  deleting is Edit's.
 - `ShellViewModel.Notify` shows a short note over the page (`NoticeToast`),
   e.g. AI proposals (AutoFill) switched on or off.
 - `src/Multiroom.App/QueueView.axaml.cs`: the queue (drag, swipe, tap) on
@@ -83,16 +172,85 @@ like any client ([server.md](server.md)).
   app builder options; enables EGL partial presentation
   (`PartialPresentation.cs`).
 
-## Buttons
+## Design
+
+Follow these for every new or changed page; check a page against the others
+before calling it done. Colours: page `#101315`, text `#EEF1ED`, muted
+`#9BA6A3`, accent `#CBEC97`, warning `#EBCB8B`, danger `#F4BA9D`, lines
+`#2E3638`, fields/unselected `#1B2123`, selected/buttons `#2C372F`.
+
+### Buttons
 
 The app's own button is the **Galdrun button**: class `galdrun` (style in
 `src/Multiroom.App/App.axaml`). Flat and square (no corner radius, no
 border), background `#2C372F`, text `#CBEC97` SemiBold 16, height 48; no
 hover or press change (on touch it would stick); disabled: `#1B2123` with
 `#5A6462` text. Use it for a page's actions (Zone Setup's "Update zone", the
-Manual page's Connect and Back, the connecting page's Manual); stretch side
-by side ones in equal columns. Icon buttons (transport, header, marks) are
-transparent with a coloured icon instead.
+Manual page's Connect and Back, the connecting page's Manual, dialogs);
+stretch side by side ones in equal columns; `galdrun danger` (danger text)
+for one that deletes, replaces or reconnects. On settings pages a setting's
+own action (Rescan, Scan, Apply, Change password) is `action`
+(`SettingsStyles.axaml`): the same look, height 44 to line up with a text
+box, `action danger` for the danger text. Icon buttons (transport, header,
+marks, the round `-`/`+` of a slider) are transparent with a coloured icon
+instead; so are a room's actions on its page (rejoin, wake, picture, remove
+picture, forget), each with a tooltip and automation name. No button has its
+own colours or corner radius. Work that refreshes a group (Rescan) dims it
+under an `Arc.busy` spinner until the result arrives.
+
+### Settings pages
+
+A client's page, Settings and Providers share `SettingsStyles.axaml`:
+
+- **Overview:** a row per section (`Button.sectionrow`: icon, name, a
+  summary line, chevron). Rows give no touch feedback (no background or
+  scale on press): a finger scrolling the list would light the row it
+  started on.
+- **A section's page:** its settings one under the other, each a
+  `Border.setting` (a line above, no panel). A setting is a muted `label`
+  above its control and a `note` below; an on/off setting is a SemiBold name
+  with a note at the left and a `ToggleSwitch` (no on/off text) at the right.
+- **Choices:** a short fixed choice is a row of segments (`ListBox.segments`:
+  every choice in view, the picked one `#2C372F` with accent text);
+  `segments stacked` puts one per line for long names (output devices). Tabs
+  (`Button.tab`, the equalizer's Basic/Advanced) look the same there. A long
+  list (Wi-Fi country) is a `sectionrow picker` field with its value and a
+  chevron that opens a popup with a filter box. A `ComboBox` only for lists
+  that are neither (equalizer profiles).
+- **Lists of things** (Clients, Updates, Servers, AI providers, playlists,
+  Zone Setup's rooms): rows with a line between them, none above the first,
+  no cards or panels, no touch feedback on a row. A row to tick (Zone Setup's
+  rooms, the queue's and a playlist's rows in Edit) has the queue's check box
+  at its end (22 px, rounded 6, accent when ticked). A page's title is its
+  name in 22 px bold with a muted note beneath (Zone Setup, an open playlist).
+- **Pages moved aside by the menu's rail** (`shifted`: a left margin). A page
+  over the zone bar (Zone Setup) stays whole and moves only its content (it
+  would leave the zone bar showing below the rail); the menu (`MenuDrawer`,
+  ZIndex 3) is above it, the dialogs, item sheet and connecting page (4)
+  above the menu.
+- **Long or open lists to pick from** (Wi-Fi country, default model): a
+  `sectionrow picker` field opening a popup with a filter box; for a model,
+  what is typed can be used as it is.
+- **Popups:** a dimmed page (`#A6000000`, a tap on it cancels) with a
+  `Border.dialog` near the top (the keyboard must not cover it), a title,
+  its fields, and Cancel and OK as Galdrun buttons in equal columns.
+  Passwords are asked only in a popup and only when needed (SSH: the current
+  one once one is set, a new one to switch on the first time or to change it).
+- **Ranges:** a slider with its value at the label's right; a value set
+  exactly gets `-` and `+` beside it (`StepSlider`).
+  A slider moves only by its knob (`App.axaml` turns off its track's
+  buttons): a finger landing on the track to scroll set it. Seek bars (class
+  `seek`) keep tap-to-seek. `SliderTouchTests` checks both.
+- **Badges:** a small round pill (`Border.badge`), never square, so it is
+  not taken for a button or segment; lit (`on`: accent background, dark
+  text) where it is the one in use, e.g. an AI provider's login methods
+  (one word each, side by side).
+- **Work in progress:** a button that starts something running disables
+  itself, shows an `Arc.busy` over it and a short note beside it until the
+  server says it finished; a toast (`ShellViewModel.Notify`) says it started.
+- **Nothing to set:** a page whose settings need something else first shows
+  only a note saying what (Proposals without an AI provider).
+- **Measures:** `FigureTile` (value large, graph below); facts `FactRow`.
 
 ## Android build and device test
 
@@ -202,6 +360,12 @@ of frames and timer ticks decides the cost. Hence:
   `simpleperf record --app audio.galdrun.controller --call-graph fp --trace-offcpu`.
 
 ## Invariants
+
+- A request's work never starts another request through `Execute`/`WriteAsync`:
+  they run one at a time (`ShellViewModel._writes`), so the inner one waits
+  for the outer forever. Reason: Settings reading the AI's sections that way
+  hung the Settings and Providers pages. Pass the request's `api` on instead
+  (`ProvidersViewModel.LoadAiAsync(api, ct)`).
 
 - Only a start, a server picked or a manual address opens Home. The same
   server found again after the connection dropped (`ShellViewModel`

@@ -90,22 +90,4 @@ public sealed class ClientsTests
         Assert.Equal("DELETE /api/v1/rooms/gone", sent[^1]); Assert.False(gone.ConfirmForget);
     }
 
-    [Fact]
-    public async Task Diagnostics_uses_only_outward_status_rooms_and_zones()
-    {
-        var paths = new List<string>();
-        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
-        {
-            var path = r.RequestUri!.AbsolutePath; paths.Add(path);
-            return Task.FromResult(path.EndsWith("zones", StringComparison.Ordinal) ? FakeHttp.Json("[]") :
-                path.EndsWith("rooms", StringComparison.Ordinal) ? BrowserTests.Reply(new[] { Room() }) : FakeHttp.Json("""
-                {"version":"server-v","core":{"connected":true,"version":"core-v","connections":2,"zones":1,"rooms":1,"queuedEvents":3,"droppedEvents":4},
-                "media":{"reachability":"reachable"},"library":{"indexer":{"queueDepth":5}},"providers":[{"id":"fourth","state":"ready","detail":"ready"}],
-                "addIns":{"registered":[{"id":"library","state":"ready"}]},"events":{"subscribers":1,"held":2,"dropped":3}}
-                """));
-        }));
-        var vm = new ClientsViewModel(a => a(api, Ct), () => api); await vm.RefreshDiagnosticsAsync();
-        Assert.Equal(new[] { "/api/v1/zones", "/api/v1/rooms", "/api/v1/status" }, paths);
-        foreach (var value in new[] { "server-v", "core-v", "queueDepth: 5", "fourth", "id: library", "reachable", "3 dropped", "USB / DAC" }) Assert.Contains(value, vm.Diagnostics);
-    }
 }

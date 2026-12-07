@@ -366,7 +366,7 @@ public sealed class NowPlayingTests
             Dispatcher.UIThread.RunJobs(); Assert.Equal("kitchen", model.Playback.SelectedZone);
             model.IsBusy = false; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal(bounds, coverSpace.Bounds);
-            model.SelectedPage = "Sources"; model.IsBusy = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            model.SelectedPage = "Updates"; model.IsBusy = true; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.True(topProgress.IsEffectivelyVisible);
             model.SelectedPage = "Now Playing"; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.False(topProgress.IsVisible);

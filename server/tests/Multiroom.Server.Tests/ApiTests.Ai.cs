@@ -97,6 +97,20 @@ public sealed partial class ApiTests
         return seed;
     }
 
+    // A plain command on a zone runs at once, without the AI, answered in its language; a command is stopped only by
+    // its caller's cancel (by its commandId), and one not running is not found.
+    [Fact]
+    public async Task A_plain_command_needs_no_ai_and_only_a_running_command_can_be_cancelled()
+    {
+        await using var vendor = await StartWithAiAsync();
+        await PlayingAsync();
+        var louder = await Ok(HttpMethod.Post, "ai/commands", """{"text":"Lauter bitte","zone":"living","commandId":"c1"}""");
+        Assert.Equal(("galdrun", "shortcut", "louder"), (louder["provider"]!.GetValue<string>(), louder["model"]!.GetValue<string>(),
+            louder["actions"]![0]!["tool"]!.GetValue<string>()));
+        Assert.StartsWith("Lautstärke", louder["reply"]!.GetValue<string>(), StringComparison.Ordinal);
+        await Refused(HttpMethod.Post, "ai/commands/c1/cancel", null, HttpStatusCode.NotFound, "notFound");
+    }
+
     // --- token usage per day ---------------------------------------------------
 
     [Fact]

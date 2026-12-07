@@ -133,7 +133,7 @@
    <Border><TextBlock x:Name="ScrubPosition" Text="{Binding Playback.PositionText}" /></Border>
    <Border Grid.Column="2"><TextBlock x:Name="ScrubLength" Text="{Binding Playback.LengthText}" /></Border>
   </Grid>
-  <Slider x:Name="ZonePositionSlider" Grid.RowSpan="2" IsVisible="{Binding !IsNowPlaying}" Height="14" Margin="0,-6,0,0" VerticalAlignment="Top" Minimum="0" Maximum="{Binding Playback.ProgressMaximum}"
+  <Slider x:Name="ZonePositionSlider" Classes="seek" Grid.RowSpan="2" IsVisible="{Binding !IsNowPlaying}" Height="14" Margin="0,-6,0,0" VerticalAlignment="Top" Minimum="0" Maximum="{Binding Playback.ProgressMaximum}"
    Value="{Binding Playback.ProgressSeconds, Mode=TwoWay}" IsEnabled="{Binding Playback.CanScrub}"
    AutomationProperties.Name="Track position">
    <Slider.Resources>

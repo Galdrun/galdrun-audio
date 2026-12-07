@@ -64,7 +64,11 @@ public sealed partial class MultiroomClient : IDisposable
         HttpResponseMessage response;
         // Android's handler reports a dropped connection as a WebException, not the HttpRequestException every
         // caller handles: uncaught, it closed the app.
-        try { response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
+        // A cancelled request on Android fails as "Socket closed" (its connection is cut), not as cancelled: a
+        // superseded read (a like's own refresh and the like.changed one) then showed "Cannot reach the server".
+        try { response = await SendOnceMoreAsync(request, ct).ConfigureAwait(false); }
+        catch (Exception e) when (ct.IsCancellationRequested && e is not OperationCanceledException)
+        { throw new OperationCanceledException(e.Message, e, ct); }
         catch (WebException e) { throw new HttpRequestException(e.Message, e); }
         if (response.IsSuccessStatusCode) return response;
         using (response)
@@ -87,6 +91,31 @@ public sealed partial class MultiroomClient : IDisposable
         }
     }
 
+    // A connection kept for reuse that the server (or the network) closed meanwhile fails the request at once
+    // ("socket closed"); Android sends a write on such a one and gives up. The request goes once more on a new
+    // connection: it never reached the server, so a write is not done twice.
+    private async Task<HttpResponseMessage> SendOnceMoreAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var body = request.Content is { } content ? await content.ReadAsByteArrayAsync(ct).ConfigureAwait(false) : null;
+        var type = request.Content?.Headers.ContentType;
+        try { return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or WebException && Closed(e))
+        {
+            using var again = new HttpRequestMessage(request.Method, request.RequestUri);
+            foreach (var header in request.Headers) again.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            if (body is not null) { again.Content = new ByteArrayContent(body); again.Content.Headers.ContentType = type; }
+            return await _http.SendAsync(again, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+    }
+    private static bool Closed(Exception e)
+    {
+        for (Exception? x = e; x is not null; x = x.InnerException)
+            if (x.Message.Contains("Socket closed", StringComparison.OrdinalIgnoreCase) || x.Message.Contains("Connection reset", StringComparison.OrdinalIgnoreCase)
+                || x.Message.Contains("unexpected end of stream", StringComparison.OrdinalIgnoreCase) || x is IOException)
+                return true;
+        return false;
+    }
+
     public async Task<T> GetAsync<T>(string path, CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -98,10 +127,11 @@ public sealed partial class MultiroomClient : IDisposable
         catch (JsonException) { throw new ApiException(response.StatusCode, "invalidResponse", "The server returned an unexpected response."); }
     }
 
-    internal async Task<JsonElement?> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    // 30 s unless the caller gives more (an AI command runs for as long as the agent's limit allows).
+    internal async Task<JsonElement?> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct, TimeSpan? within = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        timeout.CancelAfter(within ?? TimeSpan.FromSeconds(30));
         using var request = Request(method, path, body);
         using var response = await OpenAsync(request, timeout.Token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NoContent) return null;
@@ -113,6 +143,11 @@ public sealed partial class MultiroomClient : IDisposable
     // the server's own and are read field by field.
     public Task<JsonElement> JsonAsync(string path, CancellationToken ct) => GetAsync<JsonElement>(path, ct);
     public Task<JsonElement?> SendJsonAsync(HttpMethod method, string path, object? body, CancellationToken ct) => SendAsync(method, path, body, ct);
+    // An agent command (POST ai/commands): its rounds and tools take tens of seconds; the agent's own limit
+    // (agent.timeoutSeconds, at most 600) bounds it on the server. Cut off sooner, the app hung up on a command
+    // still working.
+    public static readonly TimeSpan CommandTimeout = TimeSpan.FromMinutes(10);
+    public Task<JsonElement?> CommandAsync(object body, CancellationToken ct) => SendAsync(HttpMethod.Post, "ai/commands", body, ct, CommandTimeout);
     public Task<ServerStatus> StatusAsync(CancellationToken ct) => GetAsync<ServerStatus>("status", ct);
     public Task<IReadOnlyList<ProviderView>> ProvidersAsync(CancellationToken ct) => GetAsync<IReadOnlyList<ProviderView>>("providers", ct);
     public Task<IReadOnlyList<ZoneView>> ZonesAsync(CancellationToken ct) => GetAsync<IReadOnlyList<ZoneView>>("zones", ct);
@@ -148,8 +183,6 @@ public sealed partial class MultiroomClient : IDisposable
         SendAsync(HttpMethod.Delete, $"zones/{Escape(zone)}/queue/items/{item}", null, ct);
     public Task<JsonElement?> SetClientsAsync(string zone, IReadOnlyList<string> clients, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"zones/{Escape(zone)}/clients", new { clients }, ct);
-    public Task<JsonElement?> DeleteZoneAsync(string zone, CancellationToken ct) =>
-        SendAsync(HttpMethod.Delete, $"zones/{Escape(zone)}", null, ct);
     public Task<JsonElement?> SetRoomVolumeAsync(string client, double volume, CancellationToken ct) =>
         SendAsync(HttpMethod.Patch, $"rooms/{Escape(client)}", new { volume }, ct);
     public Task<ZoneView> SetAutoFillAsync(string zone, bool enabled, CancellationToken ct) =>

@@ -44,7 +44,8 @@ public sealed record ExpandedNode(QueueGroup? Group, IReadOnlyList<Track> Tracks
 // house resumes books and the caller did not ask for its start: the zone's
 // listener's place, else the household's.
 public sealed class PlaylistPlayer(PlaylistStore store, IQueueEngine queues, ProviderRegistry providers,
-    PlaybackSettings? settings = null, BookPositionStore? positions = null, ZoneUsers? users = null)
+    PlaybackSettings? settings = null, BookPositionStore? positions = null, ZoneUsers? users = null,
+    TrackDurations? durations = null)
 {
     // Whether books go in as one item when the caller does not say.
     public PlaybackSettings Settings { get; } = settings ?? new PlaybackSettings();
@@ -52,6 +53,19 @@ public sealed class PlaylistPlayer(PlaylistStore store, IQueueEngine queues, Pro
     // One node queues at most this many tracks: a folder of a whole NAS
     // would otherwise be one queue of a hundred thousand.
     public const int MaxNodeTracks = 500;
+
+    public async Task<Result<IReadOnlyList<PlaylistEntry>, LibraryError>> AddTracksAsync(long playlist,
+        IReadOnlyList<Track> tracks, int? index, CancellationToken cancellationToken)
+    {
+        if (durations is not null && tracks.Any(t => t.Duration is null))
+        {
+            var found = await durations.FindAsync(tracks, cancellationToken, limitBatch: true).ConfigureAwait(false);
+            if (found.Count > 0)
+                tracks = [.. tracks.Select(t => TrackDurations.Fill(t, found))];
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return store.AddEntries(playlist, tracks, index);
+    }
 
     public async Task<Result<PlaylistEnqueued, QueueError>> EnqueuePlaylistAsync(string zone, long playlist,
         QueuePlacement placement, CancellationToken cancellationToken, bool fromStart = false, int? index = null)

@@ -8,6 +8,10 @@ public partial class ClientDetailView : UserControl
 {
     public ClientDetailView() => InitializeComponent();
 
+    // A tap beside a popup cancels it.
+    private void SshScrimTapped(object? sender, Avalonia.Input.TappedEventArgs e) => (DataContext as ClientDetailViewModel)?.CancelSshCommand.Execute(null);
+    private void CountryScrimTapped(object? sender, Avalonia.Input.TappedEventArgs e) => (DataContext as ClientDetailViewModel)?.CloseCountriesCommand.Execute(null);
+
     // The room's picture from a file the system's picker gives (JPEG, PNG, GIF or WebP, as the server takes).
     private async void PickPicture(object? sender, RoutedEventArgs e)
     {

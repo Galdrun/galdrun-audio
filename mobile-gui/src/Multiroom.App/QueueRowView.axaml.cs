@@ -33,7 +33,6 @@ public partial class QueueRowView : UserControl
     // ancestor for them, once per row instead of once per row and item.
     public QueueRowView(PlaybackViewModel queue) : this()
     {
-        Delete.Command = queue.RemoveItemCommand;
         Picture.Bind(ArtworkView.CacheProperty, new Binding(nameof(PlaybackViewModel.Artwork)) { Source = queue });
         Queue = queue;
         void Playing(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

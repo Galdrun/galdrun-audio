@@ -58,7 +58,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading))] private ClientRow? _row;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading), nameof(SectionIcon), nameof(IsOverview), nameof(IsAudio), nameof(IsEqualizer), nameof(IsSync),
-        nameof(IsDevice), nameof(IsListening), nameof(IsCapabilities), nameof(IsDiagnostics), nameof(IsNetwork), nameof(IsBluetooth))] private string? _section;
+        nameof(IsDevice), nameof(IsListening), nameof(IsCapabilities), nameof(IsDiagnostics), nameof(IsNetwork), nameof(IsBluetooth), nameof(IsButtons))] private string? _section;
+    public bool IsButtons => Section == Buttons;
     public bool IsNetwork => Section == Network;
     public bool IsBluetooth => Section == Bluetooth;
     partial void OnSectionChanged(string? value) { if (value != Bluetooth) _bluetoothPollTimer?.Stop(); ConfirmNetwork = false; ConfirmRestart = false; }
@@ -76,12 +77,18 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [RelayCommand] private void OpenSection(string key)
     {
         Section = key;
-        if (key == Device) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getCpu", "getSsh", "getActive")));
+        if (key == Device) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getCpu", "getSsh", "getActive", "getLeds")));
         if (key == Audio) _ = Loading(execute((api, ct) => ReadFirmwareAsync(api, ct, "getDac", "getAudioProfile")));
-        if (key == Network) _ = Loading(execute((api, ct) => ReadFirmwareAsync(api, ct, "getNetwork")));
+        if (key == Network) _ = OpenNetworkAsync();
         if (key == Bluetooth) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getBluetooth")));
         if (key == Listening) _ = Loading(LoadListenersAsync());
         if (key == Equalizer) _ = Loading(Eq.LoadProfilesAsync());
+    }
+    // The settings, then a Wi-Fi scan in the background (only its Scan button waits) where the client has a radio.
+    private async Task OpenNetworkAsync()
+    {
+        await Loading(execute((api, ct) => ReadFirmwareAsync(api, ct, "getNetwork")));
+        if (Section == Network && HasNetwork && WifiRadios.Count > 1 && ScanWifiCommand.CanExecute(null)) await ScanWifiCommand.ExecuteAsync(null);
     }
     private int _loads;
     [ObservableProperty] private bool _isSectionLoading;
@@ -105,7 +112,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     private void UpdateSummaries()
     {
         if (_room is null) { Sections = []; return; }
-        if (Sections.Count == 0)
+        // Buttons & encoders only for a client that has any: the rows made anew when that changes.
+        if (Sections.Count == 0 || Sections.Any(s => s.Key == Buttons) != HasInputs)
             Sections =
             [
                 new(Audio, "Audio", "M 3,9 L 7,9 L 12,4 L 12,20 L 7,15 L 3,15 Z M 16,8.5 Q 19,12 16,15.5"),
@@ -114,6 +122,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 new(Device, "Device", "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0"),
                 new(Network, "Network", "M 2,8 a 16,16 0 0,1 20,0 M 5,12 a 11,11 0 0,1 14,0 M 8,16 a 6,6 0 0,1 8,0 M 12,20 L 12.01,20"),
                 new(Bluetooth, "Bluetooth", "M 7,7 L 17,17 L 12,22 L 12,2 L 17,7 L 7,17"),
+                .. HasInputs ? [new ClientSection(Buttons, "Buttons & encoders", "M 4,5 L 20,5 L 20,19 L 4,19 Z M 9,12 m -2.5,0 a 2.5,2.5 0 1,0 5,0 a 2.5,2.5 0 1,0 -5,0 M 15,9.5 L 17,9.5 M 15,14.5 L 17,14.5")] : Array.Empty<ClientSection>(),
                 new(Listening, "Listening", "M 9,11 a 3.5,3.5 0 1,0 0,-7 a 3.5,3.5 0 1,0 0,7 Z M 3,20 Q 3,14 9,14 Q 15,14 15,20 M 16,4.5 a 3.2,3.2 0 0,1 0,6.2 M 18,14.5 Q 21,15.5 21,20"),
                 new(Capabilities, "Capabilities", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
                 new(Diagnostics, "Diagnostics", "M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12"),
@@ -129,6 +138,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 Device => "LEDs, power, CPU, SSH and update" + (device is null ? "" : $" · v{device}") + (CpuSpeed is { } cpu ? $" · {cpu.Value} MHz" : ""),
                 Network => WifiNote.Length > 0 ? WifiNote : "Name, Wi-Fi and addresses",
                 Bluetooth => HasHeadphones ? Headphones : "Headphones, phone pairing and quality",
+                Buttons => $"{Inputs.Count} {(Inputs.Count == 1 ? "input" : "inputs")}: what each press and turn does",
                 Listening => Listener.Length > 0 ? Listener : "The household",
                 Capabilities => string.Join(" · ", Features.Where(f => f.Available).Select(f => f.Title)) is { Length: > 0 } has ? has : FormatNote,
                 _ => a?.NotReadyReason is { } notReady ? $"Not ready: {notReady}" : DiagnosticsSummary(),
@@ -158,6 +168,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
 
             // Audio.
             var devices = ClientRow.Property(a?.AudioDevices, "devices");
+            _audioDevicesSeen = a?.AudioDevices?.GetRawText() ?? "";
             var configured = ClientRow.Text(a?.AudioDevices, "configured") ?? "";
             var selected = ClientRow.Text(a?.AudioDevices, "selected");
             string NameOf(string? id) => devices?.ValueKind == JsonValueKind.Array
@@ -206,6 +217,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             SelectedListener = Listeners.First(o => o.Value == Listener);
 
             ApplyCapabilities(a);
+            ApplyInputs();
             UpdateDiagnostics();
 
             var device = _device.TryGetValue("update", out var u) ? ClientRow.Text(u, "version") : null;
@@ -224,6 +236,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     private readonly Dictionary<string, long> _heldUntil = [];
     // Waiting to go, and a moment after it went: snapshots read before the server took the value carry the old one.
     private bool Pending(string key) => _sends.ContainsKey(key) || _heldUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until;
+    // Any of a kind (the gestures of the buttons, each sent on its own).
+    private bool PendingAny(string prefix) => _sends.Keys.Concat(_heldUntil.Keys).Any(k => k.StartsWith(prefix, StringComparison.Ordinal) && Pending(k));
     private void SendPatchSoon(string key, RoomPatch patch) => SendSoon(key, () => PatchAsync(patch));
     private void SendSoon(string key, Func<Task> send)
     {
@@ -283,8 +297,15 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private SettingOption? _selectedAudioDevice;
     [ObservableProperty] private string _audioDeviceNote = "";
     partial void OnSelectedAudioDeviceChanged(SettingOption? value) { if (!_applying && value is not null) _ = PatchAsync(new(AudioDeviceId: value.Value)); }
-    // Answered before the client has scanned; the room's next snapshot brings the new list.
-    [RelayCommand] private Task RescanAsync() => execute(async (api, ct) => { if (Client is { } c) await api.RescanAudioAsync(c, ct); });
+    // Answered before the client has scanned; the room's next snapshot brings the new list. Running (the spinner over
+    // the devices) until the list changes, at most 5 s.
+    private string _audioDevicesSeen = "";
+    [RelayCommand] private async Task RescanAsync()
+    {
+        var before = _audioDevicesSeen;
+        await execute(async (api, ct) => { if (Client is { } c) await api.RescanAudioAsync(c, ct); });
+        for (var i = 0; i < 20 && _audioDevicesSeen == before; i++) await Task.Delay(250);
+    }
     // The room's own buffer in 500 ms steps from 1 to 11 s, as the client takes them; it refuses, never clamps, a size it
     // cannot hold, so the value shown is the one it reports.
     [ObservableProperty] private bool _hasBuffer;

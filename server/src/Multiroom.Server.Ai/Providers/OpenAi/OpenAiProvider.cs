@@ -48,6 +48,9 @@ public sealed class OpenAiProvider : IAiProvider
     // Responses route takes no audio, on ChatGPT's own dictation (ChatGptDictation).
     public IReadOnlyList<AiCapability> Capabilities => [AiCapability.Reasoning, AiCapability.WebSearch, AiCapability.Transcription];
 
+    // With a key (Chat Completions' service_tier); the ChatGPT sign-in's route takes none, so none is sent there.
+    public IReadOnlyList<string> ServiceTiers => ["auto", "default", "flex", "priority"];
+
     public Task<AiProviderStatus> GetStatusAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_context.HasCredential
             ? new AiProviderStatus(true)
@@ -58,7 +61,7 @@ public sealed class OpenAiProvider : IAiProvider
         Path.ListModelsAsync(cancellationToken);
 
     public Task<Result<AiResponse, AiError>> CompleteAsync(AiRequest request, CancellationToken cancellationToken) =>
-        Path.CompleteAsync(request, cancellationToken);
+        Path.CompleteAsync(Path == _key ? request : request with { ServiceTier = null }, cancellationToken);
 
     public Task<Result<string, AiError>> TranscribeAsync(AiTranscriptionRequest request, CancellationToken cancellationToken) =>
         Path == _key ? _key.TranscribeAsync(request, cancellationToken) : _dictation.TranscribeAsync(request, cancellationToken);

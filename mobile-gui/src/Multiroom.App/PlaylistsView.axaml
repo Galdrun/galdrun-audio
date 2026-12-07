@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.PlaylistsView" x:DataType="vm:PlaylistsViewModel">
+ <!-- The Playlists page (PlaylistsViewModel), in the settings pages' style: folders and playlists as rows with a line
+      between; a playlist opened with its actions and its entries. Names are asked in a popup; a playlist moves to a
+      folder picked in another. -->
+ <UserControl.Styles>
+  <StyleInclude Source="/SettingsStyles.axaml" />
+  <Style Selector="ContentPresenter:nth-child(1) > Border.setting"><Setter Property="BorderThickness" Value="0" /></Style>
+ </UserControl.Styles>
+ <Grid>
+  <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <!-- Something waiting to be added (Browse's "Add to playlist"): the next playlist tapped takes it. -->
+    <Border Classes="setting" BorderThickness="0" IsVisible="{Binding IsAdding}" Background="#1B2123" Padding="12" Margin="0,0,0,12">
+     <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{Binding AddingNote}" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Cancel" Command="{Binding CancelAddingCommand}" />
+     </Grid>
+    </Border>
+
+    <!-- The overview: folders, then playlists, here (the top or a folder). -->
+    <StackPanel IsVisible="{Binding IsOverview}">
+     <WrapPanel>
+      <Button Classes="action" Content="New playlist" Command="{Binding AskNameCommand}" CommandParameter="playlist" />
+      <Button Classes="action" Content="New folder" Command="{Binding AskNameCommand}" CommandParameter="folder" />
+      <Button Classes="action" Content="Rename folder" Command="{Binding AskNameCommand}" CommandParameter="rename" IsVisible="{Binding InFolder}" />
+      <Button Classes="action danger" Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsVisible="{Binding InFolder}" />
+     </WrapPanel>
+     <TextBlock Text="No playlists here yet." Classes="note" IsVisible="{Binding !Rows.Count}" Margin="0,8,0,0" />
+     <ItemsControl x:Name="PlaylistRows" ItemsSource="{Binding Rows}" Margin="0,8,0,0">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PlaylistRow">
+       <Border Classes="setting" Padding="0">
+        <Button Classes="sectionrow" Command="{Binding $parent[vm:PlaylistsView].((vm:PlaylistsViewModel)DataContext).OpenRowCommand, FallbackValue={x:Null}}"
+         CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}">
+         <Grid ColumnDefinitions="Auto,*,Auto">
+          <Path Classes="icon" IsVisible="{Binding IsFolder}" Data="M 3,7 L 9,7 L 11,9 L 21,9 L 21,19 L 3,19 Z" VerticalAlignment="Center" />
+          <Path Classes="icon" IsVisible="{Binding !IsFolder}" Data="M 4,6 L 15,6 M 4,11 L 15,11 M 4,16 L 11,16 M 18,8 L 18,17 a 2,2 0 1,1 -2,-2 L 18,15" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+           <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+           <TextBlock Text="{Binding Detail}" Classes="note" />
+          </StackPanel>
+          <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
+         </Grid>
+        </Button>
+       </Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+
+    <!-- An open playlist, as the queue: its title with rename and delete beside it, then its entries as numbered rows
+         (a tap opens an entry's sheet, as in Search). Its play (the item sheet), move to a folder and Edit are in the
+         header bar, as the queue's; in Edit a tap marks a row and its grip moves it. -->
+    <StackPanel IsVisible="{Binding IsOpen}" Spacing="4">
+     <!-- Its name, renamed in place as a client's on its page (the pencil beside it), and its delete. -->
+     <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding !IsRenaming}">
+      <StackPanel VerticalAlignment="Center" Spacing="2">
+       <TextBlock x:Name="PlaylistName" Text="{Binding Heading}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+       <TextBlock Text="{Binding OpenDetail}" Classes="note" />
+      </StackPanel>
+      <Button x:Name="RenamePlaylistButton" Grid.Column="1" Classes="mute" BorderThickness="0" Command="{Binding StartRenameCommand}" AutomationProperties.Name="Rename" ToolTip.Tip="Rename">
+       <Path Classes="speaker" Data="M 4,20 L 8.5,19 L 19,8.5 L 15.5,5 L 5,15.5 Z M 13.5,7 L 17,10.5" />
+      </Button>
+      <Button Grid.Column="2" Classes="mute" BorderThickness="0" Margin="4,0,0,0" Command="{Binding DeleteCommand}" AutomationProperties.Name="{Binding DeleteLabel}" ToolTip.Tip="Delete playlist">
+       <Grid>
+        <Path Classes="speaker off" IsVisible="{Binding !ConfirmDelete}" Data="M 3,5 L 17,5 M 8,5 L 8,3 L 12,3 L 12,5 M 5,5 L 6,18 L 14,18 L 15,5 M 8.5,8.5 L 8.5,15 M 11.5,8.5 L 11.5,15" />
+        <TextBlock IsVisible="{Binding ConfirmDelete}" Text="Sure?" Foreground="#F4BA9D" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+       </Grid>
+      </Button>
+     </Grid>
+     <StackPanel Spacing="8" IsVisible="{Binding IsRenaming}">
+      <TextBox x:Name="RenameBox" Text="{Binding RenameText}" MaxLength="200" AutomationProperties.Name="Playlist name" />
+      <StackPanel Orientation="Horizontal">
+       <Button Classes="action" Content="Save" Command="{Binding SaveRenameCommand}" />
+       <Button Classes="action" Content="Cancel" Command="{Binding CancelRenameCommand}" />
+      </StackPanel>
+     </StackPanel>
+     <TextBlock Text="Nothing in it yet: add music from Browse, Search or Home (Add to playlist)." Classes="note" TextWrapping="Wrap" IsVisible="{Binding NoEntries}" Margin="0,8,0,0" />
+     <ItemsControl x:Name="EntryRows" ItemsSource="{Binding EntryRows}" Classes.editing="{Binding IsEditing}" Margin="0,8,0,0">
+      <ItemsControl.Styles>
+       <Style Selector="Border.entryrow"><Setter Property="Padding" Value="4,6" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Background" Value="Transparent" /><Setter Property="Height" Value="60" /></Style>
+       <!-- As the queue's: the dragged row dimmed over the others, which slide aside to show where it lands. -->
+       <Style Selector="ContentPresenter.dragging"><Setter Property="Opacity" Value="0.45" /><Setter Property="ZIndex" Value="1" /></Style>
+       <Style Selector="ItemsControl.reordering ContentPresenter:not(.dragging)">
+        <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="CubicEaseOut" /></Transitions></Setter>
+       </Style>
+       <Style Selector="Border.rowcheck"><Setter Property="IsVisible" Value="False" /><Setter Property="BorderBrush" Value="#50575A" /><Setter Property="Background" Value="Transparent" /></Style>
+       <Style Selector="ItemsControl.editing Border.rowcheck"><Setter Property="IsVisible" Value="True" /></Style>
+       <Style Selector="ItemsControl.editing TextBlock.number"><Setter Property="IsVisible" Value="False" /></Style>
+       <Style Selector="Border.rowcheck.marked"><Setter Property="BorderBrush" Value="#CBEC97" /><Setter Property="Background" Value="#CBEC97" /></Style>
+       <Style Selector="Border.grip"><Setter Property="IsVisible" Value="False" /></Style>
+       <Style Selector="ItemsControl.editing Border.grip"><Setter Property="IsVisible" Value="True" /></Style>
+      </ItemsControl.Styles>
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PlaylistEntryRow">
+       <Border Classes="entryrow">
+        <Grid ColumnDefinitions="28,*,Auto,Auto">
+         <TextBlock Classes="number" Text="{Binding Number}" Foreground="#9BA6A3" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+         <Border Classes="rowcheck" Classes.marked="{Binding Marked}" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Path IsVisible="{Binding Marked}" Data="M 5,11 L 9,15 L 17,7" Stroke="#101315" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Width="22" Height="22" />
+         </Border>
+         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center" Margin="12,0,8,0">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Subtitle}" Foreground="#9BA6A3" FontSize="13" TextTrimming="CharacterEllipsis" />
+         </StackPanel>
+         <TextBlock Grid.Column="2" Text="{Binding Length}" Classes="muted" FontSize="13" Margin="0,0,12,0" VerticalAlignment="Center" />
+         <Border Grid.Column="3" Classes="grip" Background="Transparent" Width="52" Height="44" VerticalAlignment="Center">
+          <Path Data="M 6,6 L 18,6 M 6,12 L 18,12 M 6,18 L 18,18" Stroke="#9BA6A3" StrokeThickness="1.7" Width="24" Height="24" />
+         </Border>
+        </Grid>
+       </Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- A name: a new playlist or folder, or a new name. -->
+  <Grid x:Name="NameDialog" IsVisible="{Binding NameDialog}">
+   <Border Background="#A6000000" Tapped="NameScrimTapped" />
+   <Border Classes="dialog">
+    <StackPanel Spacing="12">
+     <TextBlock Text="{Binding NameTitle}" Classes="section" FontSize="18" />
+     <TextBox x:Name="NameBox" Text="{Binding NameText}" PlaceholderText="Name" MaxLength="200" AutomationProperties.Name="Name" />
+     <Grid ColumnDefinitions="*,12,*" Margin="0,8,0,0">
+      <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelNameCommand}" />
+      <Button Grid.Column="2" Classes="galdrun" Content="OK" HorizontalAlignment="Stretch" Command="{Binding SaveNameCommand}" />
+     </Grid>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <!-- Move to a folder. -->
+  <Grid x:Name="MoveDialog" IsVisible="{Binding MoveDialog}">
+   <Border Background="#A6000000" Tapped="MoveScrimTapped" />
+   <Border Classes="dialog" Margin="24,40,24,24">
+    <StackPanel Spacing="12">
+     <TextBlock Text="Move to folder" Classes="section" FontSize="18" />
+     <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Hidden">
+      <ItemsControl ItemsSource="{Binding FolderChoices}">
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:PlaylistRow">
+        <Button Classes="sectionrow" Padding="4,10" Content="{Binding Name}" CommandParameter="{Binding}"
+         Command="{Binding $parent[vm:PlaylistsView].((vm:PlaylistsViewModel)DataContext).MoveToCommand, FallbackValue={x:Null}}" />
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+     <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelMoveCommand}" />
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

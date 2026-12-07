@@ -157,6 +157,10 @@ Keep ownership straight when changing settings:
 
 ## Media, API and feature changes
 
+- Track insertion through REST or MCP fills missing durations by provider and item ID.
+  `Playback/TrackDurationBackfill.cs` applies the same lookup to restored queue items and
+  stored playlist entries. Fill only missing values so entry IDs, order and the playhead
+  survive the update. A missing duration never prevents playback.
 - Providers return `ResolvedStream`, not decoded PCM. `KnownLength` must
   provide independent seekable readers with stable bytes/length per URL;
   `Live` provides nonseekable readers. Keep stream/cache release lifetimes.
@@ -209,6 +213,39 @@ Keep ownership straight when changing settings:
   existing provider; register in `ServerHost.cs`. Library schema changes add
   the next numbered `Library/Migrations/*.sql`, embedded by the library
   project and applied transactionally by `LibraryDatabase.Migrate()`.
+- Agent commands (`POST ai/commands`, `Web/Api/ApiEndpoint.Suggestions.cs`):
+  a plain command on a zone outside a conversation (pause, weiter, stop,
+  next, lauter, "volume 30", ...: `Web/Api/QuickCommands.cs`) runs at once,
+  without the AI, answered in its language. Reason: each model round costs
+  about 5 s. Otherwise the agent's instructions get the house as it is
+  (`HouseNow`, the instructions' `agent.house`) so it need not call
+  `list_zones` first (one round less). Each tool call is announced as
+  `ai.commandAction`; a caller's `commandId` is echoed on the command's
+  events, so an app can show its own command's steps. A command is not
+  cancelled when its caller hangs up (only by the agent's own timeout or
+  `POST ai/commands/{commandId}/cancel`, answered `stoppedBy: "cancelled"`):
+  cut off, it had read the queue and found songs but added nothing.
+- Playing the paused current item by its id resumes it
+  (`ZoneSession.PlayAsync`): a book's saved place is used once, so it went
+  back there or to its beginning. Played by id while playing, it starts over
+  (a tap in the queue).
+- Processing tiers: a provider lists the vendor's `service_tier` values
+  (`IAiProvider.ServiceTiers`: OpenAI with a key, Groq); the one chosen per
+  provider (`ai/settings` `serviceTiers`, empty back to the default) is added
+  to every request to it (`AiProviderRegistry.CompleteAsync`) and answered
+  in `GET ai/providers` as `serviceTiers`/`serviceTier`.
+- Tidal search leaves out artists with no picture, no album cover and no
+  popularity (`TidalProvider.HasMusic`): only credited elsewhere, their page
+  (top tracks, albums, singles) is empty. It catches about half of them with
+  no request more; the rest have a picture or cover, likely for releases not
+  available in the account's country.
+- AI providers (`Multiroom.Server.Ai`): a key or base URL in the config's
+  `ai.providers` wins and is read-only through the API. A local provider (auth
+  method `none`, e.g. Ollama) also takes its address from `ai/settings`
+  `baseUrls` (`{"ollama": "http://host:11434/v1"}`, empty back to the
+  default), read on each call (`AiProviderContext.BaseUrl`); `GET
+  ai/providers` answers it as `baseUrl`/`baseUrlFixed`. Reason: an address is
+  no secret and the apps must set it without editing the config file.
 - A client's own settings that only its web page reached (Wi-Fi and
   addresses, CPU, SSH, DAC, audio profile, Bluetooth headphones, active,
   restart): `POST /api/v1/rooms/{client}/control {command, params}` sends the

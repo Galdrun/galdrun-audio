@@ -128,8 +128,9 @@ function renderHardwareInputs(data, container, saveBindings) {
         for (const value of ['none', 'play', 'pause', 'togglePause', 'stop', 'next', 'previous',
           'volumeUp', 'volumeDown', 'setVolume', 'toggleMute', 'standbyOn', 'standbyOff', 'toggleStandby', 'deepSleep',
           'btModeRec', 'btModePlay', ...userActions])
-          // Deep sleep and Bluetooth only where the client can do them, or to show a binding it already has.
-          if ((value !== 'deepSleep' || data.deepSleep) && (!value.startsWith('btMode') || data.bluetooth) || binding.action === value)
+          // Deep sleep only where the client can do it, or to show a binding it already has. Bluetooth is
+          // offered everywhere: a dongle may be added later.
+          if (value !== 'deepSleep' || data.deepSleep || binding.action === value)
             action.add(new Option(value === 'none' ? tt('inputs.unassigned') : friendly(value), value));
         action.value = binding.action;
         label.htmlFor = 'binding-' + container.id + '-' + editors.length + '-' + content.length;

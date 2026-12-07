@@ -20,6 +20,9 @@ public abstract class OpenAiCompatibleProvider(AiProviderContext context) : IAiP
     // A vendor that takes a reasoning level lists Reasoning (phase 29).
     public virtual IReadOnlyList<AiCapability> Capabilities => [];
 
+    // Chat Completions' service_tier, where the vendor has tiers (OpenAI, Groq).
+    public virtual IReadOnlyList<string> ServiceTiers => [];
+
     // Where the API is, ending in "/": the config's, else the vendor's own.
     protected Uri BaseUrl => context.BaseUrl ?? DefaultBaseUrl;
 
@@ -209,6 +212,8 @@ public abstract class OpenAiCompatibleProvider(AiProviderContext context) : IAiP
             ["messages"] = messages,
             [MaxTokensField] = request.MaxTokens,
         };
+        if (request.ServiceTier is { } tier)
+            body["service_tier"] = tier;
         if (request.Tools is { Count: > 0 } tools)
         {
             body["tools"] = new JsonArray([.. tools.Select(t => (JsonNode)new JsonObject

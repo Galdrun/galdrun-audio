@@ -9,6 +9,37 @@ namespace Multiroom.Server.Tests;
 public sealed partial class ApiTests
 {
     [Fact]
+    public async Task Mcp_adds_missing_tidal_durations_to_the_queue_and_playlist()
+    {
+        await using var tidal = await FakeTidal.StartAsync();
+        var directory = Path.Combine(_dir.Path, "tidal");
+        tidal.Seed(directory);
+        await StartAsync(services: services =>
+        {
+            services.Remove(services.Single(d => d.ImplementationInstance is ProviderRegistration { Id: "tidal" }));
+            services.AddProvider("tidal", _ =>
+            {
+                var provider = new TidalProvider(
+                    new TidalSettings(FakeTidal.ClientId, FakeTidal.ClientSecret, TidalQuality.Lossless, 1024 * 1024),
+                    new StreamingSettings(TrackBuffer.Memory, StreamingSettings.DefaultWindowBytes, Path.Combine(_dir.Path, "streams")),
+                    directory, NullLogger.Instance, tidal.Endpoints);
+                provider.Start();
+                return provider;
+            });
+        });
+        await Ok(HttpMethod.Put, "zones/living/clients", """{"clients":["roomA"]}""");
+        var playlist = (await Ok(HttpMethod.Post, "playlists", """{"name":"Test"}"""))["id"]!.GetValue<long>();
+        await using var mcp = await McpAsync(await NamedClient("durations", "read", "control", "modify"));
+        var tracks = new[] { new { providerId = "tidal", providerItemId = "track:1001", title = "So What" } };
+
+        var queued = await Call(mcp, "add_to_queue", new { zone = "living", tracks });
+        Assert.Equal("00:09:22", queued["queue"]?["queue"]?["items"]?[0]?["item"]?["duration"]?.GetValue<string>());
+        await Call(mcp, "add_to_playlist", new { playlist, tracks });
+        var stored = await Ok(HttpMethod.Get, $"playlists/{playlist}/entries");
+        Assert.Equal("00:09:22", stored[0]?["item"]?["duration"]?.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Tidal_device_login_finishes_without_a_browser_callback_and_can_be_resumed()
     {
         await using var tidal = await FakeTidal.StartAsync();

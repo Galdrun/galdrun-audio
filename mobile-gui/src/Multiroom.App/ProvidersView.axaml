@@ -36,7 +36,10 @@
          </Grid>
          <ListBox Classes="segments" ItemsSource="{x:Static vm:FolderItem.Holds}" SelectedItem="{Binding HoldsSelected}" IsEnabled="{Binding Editable}" AutomationProperties.Name="What it holds" />
          <WrapPanel>
-          <Button Classes="action" Content="Scan now" Command="{Binding ScanCommand}" />
+          <Grid Margin="0,0,8,8">
+           <Button Classes="action" Margin="0" Content="Scan now" Command="{Binding ScanCommand}" IsEnabled="{Binding !Scanning}" />
+           <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding Scanning}" />
+          </Grid>
           <Button Classes="action danger" Content="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" IsVisible="{Binding Editable}" />
          </WrapPanel>
         </StackPanel></Border>
@@ -51,7 +54,7 @@
         <TextBlock Classes="label" Text="Login (none: guest)" />
         <Grid ColumnDefinitions="*,8,*">
          <TextBox Text="{Binding SmbUser}" PlaceholderText="User" AutomationProperties.Name="SMB user" />
-         <TextBox Grid.Column="2" Text="{Binding SmbPassword}" PasswordChar="●" PlaceholderText="Password" AutomationProperties.Name="SMB password" />
+         <TextBox Classes="revealPasswordButton" Grid.Column="2" Text="{Binding SmbPassword}" PasswordChar="●" PlaceholderText="Password" AutomationProperties.Name="SMB password" />
         </Grid>
         <TextBox Text="{Binding SmbDomain}" PlaceholderText="Domain (optional)" AutomationProperties.Name="SMB domain" />
         <Button Classes="action" Content="List shares" Command="{Binding ListSharesCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
@@ -82,7 +85,14 @@
       <Border Classes="setting"><StackPanel Classes="field">
        <TextBlock Classes="part" Text="Indexer" />
        <TextBlock Text="{Binding IndexerNote}" Classes="note" />
-       <Button Classes="action" Content="Read again" Command="{Binding ReloadLibraryCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+       <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+        <Grid>
+         <Button Classes="action" Margin="0" Content="Read again" Command="{Binding ReloadLibraryCommand}" />
+         <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding ReloadLibraryCommand.IsRunning}" />
+        </Grid>
+        <TextBlock Text="{Binding IndexerState}" Classes="note" VerticalAlignment="Center" TextWrapping="Wrap"
+         IsVisible="{Binding IndexerState, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+       </StackPanel>
       </StackPanel></Border>
      </StackPanel>
 
@@ -114,7 +124,7 @@
        <TextBlock Classes="label" Text="Email" />
        <TextBox Text="{Binding QobuzEmail}" AutomationProperties.Name="Qobuz email" />
        <TextBlock Classes="label" Text="Password" Margin="0,6,0,0" />
-       <TextBox Text="{Binding QobuzPassword}" PasswordChar="●" AutomationProperties.Name="Qobuz password" />
+       <TextBox Classes="revealPasswordButton" Text="{Binding QobuzPassword}" PasswordChar="●" AutomationProperties.Name="Qobuz password" />
        <Button Classes="galdrun" Content="Sign in to Qobuz" Command="{Binding QobuzSignInCommand}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
        <TextBlock Text="The password goes to the server once; only Qobuz's token is kept." Classes="note" />
       </StackPanel></Border>
@@ -141,7 +151,7 @@
        </Grid>
        <TextBlock Classes="label" Text="{Binding FanartHasKey, StringFormat='Key set: {0}'}" Margin="0,6,0,0" />
        <Grid ColumnDefinitions="*,Auto">
-        <TextBox Text="{Binding FanartKey}" PasswordChar="●" PlaceholderText="Project API key" AutomationProperties.Name="fanart.tv key" />
+        <TextBox Classes="revealPasswordButton" Text="{Binding FanartKey}" PasswordChar="●" PlaceholderText="Project API key" AutomationProperties.Name="fanart.tv key" />
         <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Set" Command="{Binding SetFanartKeyCommand}" />
        </Grid>
        <Button Classes="action danger" Content="Remove key" Command="{Binding RemoveFanartKeyCommand}" IsVisible="{Binding FanartHasKey}" HorizontalAlignment="Left" />
@@ -152,87 +162,47 @@
       </StackPanel></Border>
      </StackPanel>
 
-     <!-- AI defaults. -->
-     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='AI defaults'}">
-      <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Default provider" />
-       <ComboBox ItemsSource="{Binding ProviderChoices}" SelectedItem="{Binding DefaultProvider}" ItemTemplate="{StaticResource Option}" AutomationProperties.Name="Default provider" />
-       <TextBlock Classes="label" Text="Default model" Margin="0,6,0,0" />
-       <Grid ColumnDefinitions="*,Auto">
-        <TextBox Text="{Binding DefaultModel}" PlaceholderText="The provider's own" AutomationProperties.Name="Default model" />
-        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Save" Command="{Binding SaveDefaultModelCommand}" />
-       </Grid>
-      </StackPanel></Border>
-      <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Reasoning: the assistant" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningAgent}" AutomationProperties.Name="Reasoning of the assistant" />
-       <TextBlock Classes="label" Text="Reasoning: suggestions" Margin="0,8,0,0" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningSuggestions}" AutomationProperties.Name="Reasoning of suggestions" />
-      </StackPanel></Border>
-      <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Web lookup" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.WebLookups}" SelectedItem="{Binding WebLookup}" AutomationProperties.Name="Web lookup" />
-      </StackPanel></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Timeout}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding ToolCalls}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding TokenBudget}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Concurrent}" /></Border>
-      <TextBlock Text="Speech recognition is the web interface's assistant's, set there." Classes="note" Margin="0,4,0,0" />
-     </StackPanel>
-
-     <!-- Proposals: the AI's background runs. -->
-     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Proposals}">
-      <Border Classes="setting">
-       <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Spacing="4">
-         <TextBlock Text="Background runs" FontWeight="SemiBold" />
-         <TextBlock Text="What the house or a listener might like, proposed now and then." Classes="note" />
-        </StackPanel>
-        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProposalsOn}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Background runs" />
-       </Grid>
-      </Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Interval}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Debounce}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding RunsPerDay}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Tracks}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Albums}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Artists}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Audiobooks}" /></Border>
-      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Keep}" /></Border>
-      <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Request" />
-       <Grid ColumnDefinitions="*,Auto">
-        <TextBox Text="{Binding ProposalRequest}" PlaceholderText="Instructions (default: the house's taste)" TextWrapping="Wrap" AutomationProperties.Name="Request" />
-        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Save" Command="{Binding SaveRequestCommand}" />
-       </Grid>
-       <Button Classes="action" Content="Run now" Command="{Binding RefreshProposalsCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
-      </StackPanel></Border>
-     </StackPanel>
-
      <!-- AI providers: each vendor on or off, set up or not, its key. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='AI providers'}">
       <ItemsControl x:Name="AiProviderList" ItemsSource="{Binding AiProviderItems}">
        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AiProviderItem">
         <Border Classes="setting"><StackPanel Spacing="8">
          <Grid ColumnDefinitions="Auto,*,Auto">
-          <Border Width="28" Height="28" CornerRadius="14" Classes="mark" Classes.on="{Binding Configured}" VerticalAlignment="Top">
-           <Panel>
-            <Path IsVisible="{Binding Configured}" Data="M 8,14.5 L 12,18.5 L 20,9.5" Stroke="#101315" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="28" Height="28" />
-            <Path IsVisible="{Binding !Configured}" Data="M 10,10 L 18,18 M 18,10 L 10,18" Stroke="#9BA6A3" StrokeThickness="1.8" StrokeLineCap="Round" Width="28" Height="28" />
-           </Panel>
-          </Border>
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AiMark}" VerticalAlignment="Top" />
           <StackPanel Grid.Column="1" Margin="14,2,8,0" Spacing="3">
            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
            <TextBlock Text="{Binding Detail}" Classes="note" />
-           <TextBlock Text="{Binding Problem}" Classes="note warn" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+           <!-- How it can log in; the one in use green. -->
+           <ItemsControl ItemsSource="{Binding Logins}" Margin="0,4,0,0" HorizontalAlignment="Left">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AiLogin">
+             <Border Classes="badge" Classes.on="{Binding Active}" VerticalAlignment="Center"><TextBlock Text="{Binding Label}" /></Border>
+            </DataTemplate></ItemsControl.ItemTemplate>
+           </ItemsControl>
+           <TextBlock Text="A local AI server (e.g. http://192.168.1.20:11434/v1): no login, only its address." Classes="note" IsVisible="{Binding ShowLocalNote}" />
           </StackPanel>
           <ToggleSwitch Grid.Column="2" IsChecked="{Binding Enabled}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} on'}" />
          </Grid>
-         <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanSetKey}">
-          <TextBox Text="{Binding Key}" PasswordChar="●" PlaceholderText="API key" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} API key'}" />
-          <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Set" Command="{Binding SetKeyCommand}" />
-         </Grid>
-         <Button Classes="action danger" Content="Remove key" Command="{Binding RemoveKeyCommand}" IsVisible="{Binding CanRemoveKey}" HorizontalAlignment="Left" />
+         <!-- Under the name (past the mark): the key, the interactive login, the local address. -->
+         <StackPanel Spacing="8" Margin="42,0,0,0">
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanSetKey}">
+           <TextBox Classes="revealPasswordButton" Text="{Binding Key}" PasswordChar="●" PlaceholderText="{Binding KeyHint}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} API key'}" />
+           <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Set" Command="{Binding SetKeyCommand}" />
+          </Grid>
+          <Button Classes="action danger" Margin="0" Content="Remove key" Command="{Binding RemoveKeyCommand}" IsVisible="{Binding CanRemoveKey}" HorizontalAlignment="Left" />
+          <Button Classes="action" Margin="0" Content="{Binding LogInLabel}" Command="{Binding LogInCommand}" IsVisible="{Binding CanLogIn}" HorizontalAlignment="Left" />
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanSetBaseUrl}">
+           <TextBox Text="{Binding BaseUrl}" PlaceholderText="Address (empty: on the server's machine)" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} address'}" />
+           <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Save" Command="{Binding SaveBaseUrlCommand}" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding Enabled}">
+           <Grid>
+            <Button Classes="action" Margin="0" Content="Test" Command="{Binding TestCommand}" AutomationProperties.Name="{Binding Name, StringFormat='Test {0}'}" />
+            <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding TestCommand.IsRunning}" />
+           </Grid>
+           <TextBlock Text="{Binding TestResult}" Classes="note" Classes.warn="{Binding TestFailed}" Classes.good="{Binding !TestFailed}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />
+          </StackPanel>
+         </StackPanel>
         </StackPanel></Border>
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>

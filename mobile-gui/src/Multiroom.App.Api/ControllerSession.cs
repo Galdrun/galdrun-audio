@@ -18,6 +18,8 @@ public sealed class ControllerSession : IAsyncDisposable
     public event Action<IReadOnlyList<ProviderView>>? ProvidersChanged;
     public event Action<bool>? ConnectionChanged;
     public event Action<string>? ContentInvalidated;
+    // An AI command's events (ai.commandStarted, .commandAction, .commandEnded) with their data: what it does as it runs.
+    public event Action<string, string>? AiCommand;
     // An artworkId that has a picture now (server phase 40: artwork.changed).
     public event Action<string>? ArtworkFound;
     // The library indexer's progress (indexer.progress).
@@ -67,6 +69,7 @@ public sealed class ControllerSession : IAsyncDisposable
                 if (e.Type == "rooms.sync") RoomsSync?.Invoke(e.Data);
                 if (e.Type == "system.metrics") SystemMetrics?.Invoke(e.Data);
                 ContentInvalidated?.Invoke(e.Type);
+                if (e.Type.StartsWith("ai.command", StringComparison.Ordinal)) AiCommand?.Invoke(e.Type, e.Data);
                 return Task.CompletedTask;
             }, connected =>
             {

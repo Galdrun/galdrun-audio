@@ -144,6 +144,9 @@ internal sealed class FakeQobuz : IAsyncDisposable
             case "favorite/getUserFavorites" when q["type"] == "tracks":
                 await Json(context, new { tracks = Page([Track(1001, withAlbum: true)], offset, limit) });
                 break;
+            case "track/get" when q["track_id"] == "1001":
+                await Json(context, Track(1001));
+                break;
             case "track/getFileUrl":
                 await FileUrlAsync(context);
                 break;

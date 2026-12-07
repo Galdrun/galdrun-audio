@@ -34,7 +34,7 @@ public static class TidalServiceCollectionExtensions
 // "artist:<id>" and a playlist "playlist:<uuid>"; the media browser's nodes
 // are in TidalProvider.Browse.cs. Artwork references are Tidal's image ids.
 public sealed partial class TidalProvider : IProvider, ISearchProvider, IBrowseProvider, IStreamResolver,
-    IArtworkProvider, IContainerExpander, IDisposable
+    IArtworkProvider, IContainerExpander, ITrackDurationProvider, IDisposable
 {
     public const string ProviderId = "tidal";
     public const string TrackPrefix = "track:";
@@ -133,13 +133,24 @@ public sealed partial class TidalProvider : IProvider, ISearchProvider, IBrowseP
         return new CatalogItems(
             [.. Of(SearchKinds.Tracks, "tracks").Select(ToTrack).OfType<Track>()],
             [.. Of(SearchKinds.Albums, "albums").Select(ToAlbum).OfType<Album>()],
-            [.. Of(SearchKinds.Artists, "artists").Select(ToArtist).OfType<Artist>()],
+            [.. Of(SearchKinds.Artists, "artists").Where(HasMusic).Select(ToArtist).OfType<Artist>()],
             [],
             [.. Of(SearchKinds.Playlists, "playlists").Select(PlaylistNode).OfType<BrowseNode>()]);
     }
 
     // Through the stream window: a track another zone is playing in the
     // quality asked for is shared without asking Tidal; a replay asks again.
+    public async Task<Result<TimeSpan?, ProviderError>> GetTrackDurationAsync(string itemId, CancellationToken cancellationToken)
+    {
+        if (IdOf(itemId, TrackPrefix) is not { } id)
+            return Result.Fail(ProviderError.NotFound, $"no track {itemId}");
+        var metadata = await _session.GetAsync($"tracks/{id}", [], itemId, cancellationToken).ConfigureAwait(false);
+        if (!metadata.IsSuccess)
+            return metadata.Failure;
+        return metadata.Value.Number("id") == id && metadata.Value.Number("duration") is > 0 and { } seconds
+            ? TimeSpan.FromSeconds(seconds) : (TimeSpan?)null;
+    }
+
     public Task<Result<ResolvedStream, ProviderError>> ResolveAsync(Track track, CancellationToken cancellationToken)
     {
         if (IdOf(track.ProviderItemId, TrackPrefix) is not { } id)
@@ -304,6 +315,12 @@ public sealed partial class TidalProvider : IProvider, ISearchProvider, IBrowseP
         return new Album(ProviderId, AlbumPrefix + Invariant(id), title, json.Get("artist")?.Text("name"), year,
             ArtworkOf(json.Text("cover")));
     }
+
+    // A searched artist with music of its own: Tidal gives it its picture or an album's cover, or counts it popular.
+    // Without any, it is only credited on others' releases (Tidal lists many artists of one name so) and its page
+    // here, its top tracks, albums and singles, is empty: a search leaves it out, with no request more.
+    private static bool HasMusic(JsonElement json) =>
+        json.Text("picture") is not null || json.Text("selectedAlbumCoverFallback") is not null || json.Number("popularity") is > 0;
 
     private static Artist? ToArtist(JsonElement json) =>
         json.Number("id") is { } id && json.Text("name") is { } name

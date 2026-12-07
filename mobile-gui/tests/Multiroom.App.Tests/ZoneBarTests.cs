@@ -21,7 +21,7 @@ public sealed class ZoneBarTests
         {
             window.Show(); Dispatcher.UIThread.RunJobs();
             var model = (ShellViewModel)view.DataContext!;
-            model.Playback.Apply(PlaybackTests.Snapshot()); model.SelectedPage = "Sources";
+            model.Playback.Apply(PlaybackTests.Snapshot()); model.SelectedPage = "Updates";
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var bar = view.FindControl<ZoneBar>("BottomZoneBar")!;
             Assert.True(bar.IsVisible);
@@ -112,7 +112,7 @@ public sealed class ZoneBarTests
             Assert.Equal(view.Bounds.Width, bar.Bounds.Width, 0);
             model.SelectedPage = "Now Playing"; Assert.True(model.ShowZoneBar);
             window.UpdateLayout(); Assert.False(seek.IsEffectivelyVisible);
-            foreach (var page in new[] { "Zones", "Volume", "Servers", "Server" })
+            foreach (var page in new[] { "Volume", "Servers", "Server" })
             { model.SelectedPage = page; Assert.False(model.ShowZoneBar); }
             model.SelectedPage = "Search"; Assert.True(model.ShowZoneBar);
             volume.Command!.Execute(null); Assert.Equal("Volume", model.SelectedPage);

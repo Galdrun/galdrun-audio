@@ -41,7 +41,7 @@
     <TextBlock Text="{Binding Playback.QueuePosition}" Classes="muted" TextAlignment="Center" FontSize="12" />
    </StackPanel>
    <StackPanel Grid.Row="2" Spacing="4" MaxWidth="650" Margin="16,0,16,12">
-    <Slider x:Name="PositionSlider" Minimum="0" Maximum="{Binding Playback.ProgressMaximum}"
+    <Slider x:Name="PositionSlider" Classes="seek" Minimum="0" Maximum="{Binding Playback.ProgressMaximum}"
      Value="{Binding Playback.ProgressSeconds, Mode=TwoWay}" IsEnabled="{Binding Playback.CanScrub}"
      AutomationProperties.Name="Track position" />
     <Grid ColumnDefinitions="*,*">

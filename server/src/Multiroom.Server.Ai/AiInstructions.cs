@@ -65,7 +65,7 @@ public sealed record SongInstructions(
 // web search (phase 27), User ({user}) when the command names who speaks,
 // AskBack when it is part of a conversation, where a question can be answered.
 public sealed record AgentInstructions(string System, string Zone, string NoZone, string? WebSearch = null,
-    string? User = null, string? AskBack = null);
+    string? User = null, string? AskBack = null, string? House = null);
 
 // Phase 38: what the proposals ask beside the songs (which go through
 // SongInstructions with Request). Count, Albums/Artists/Audiobooks take

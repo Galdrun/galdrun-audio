@@ -1,5 +1,8 @@
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
+using Android.Speech;
+using Android.Speech.Tts;
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
@@ -14,8 +17,63 @@ public class MainActivity : AvaloniaMainActivity
     // The view and its EGL surface exist now, its render target only once Android's surface does.
     protected override void OnCreate(global::Android.OS.Bundle? savedInstanceState)
     {
+        // Before the view is made: its microphone shows only where the platform can listen.
+        App.Listen = ListenAsync;
+        App.Speak = Speak;
         base.OnCreate(savedInstanceState);
         PartialPresentation.Enable(this);
+    }
+
+    // Talking to Galdrun: the phone's speech recognition (its own dialog, which asks for the microphone itself) gives
+    // what was said; null when cancelled or there is none.
+    private const int ListenRequest = 4721;
+    private TaskCompletionSource<string?>? _listening;
+    private Task<string?> ListenAsync()
+    {
+        _listening?.TrySetResult(null);
+        var listening = _listening = new TaskCompletionSource<string?>();
+        var intent = new Intent(RecognizerIntent.ActionRecognizeSpeech);
+        intent.PutExtra(RecognizerIntent.ExtraLanguageModel, RecognizerIntent.LanguageModelFreeForm);
+        intent.PutExtra(RecognizerIntent.ExtraPrompt, "Talk to Galdrun");
+        try { StartActivityForResult(intent, ListenRequest); }
+        catch (ActivityNotFoundException) { listening.TrySetResult(null); }
+        return listening.Task;
+    }
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != ListenRequest) return;
+        var said = resultCode == Result.Ok ? data?.GetStringArrayListExtra(RecognizerIntent.ExtraResults)?.FirstOrDefault() : null;
+        _listening?.TrySetResult(said);
+    }
+
+    // Galdrun's answer read aloud by the phone's text to speech, started on first use; empty stops it.
+    private TextToSpeech? _speech;
+    private string? _waiting;
+    private void Speak(string text)
+    {
+        if (_speech is null)
+        {
+            if (text.Length == 0) return;
+            _waiting = text;
+            _speech = new TextToSpeech(this, new SpeechReady(status =>
+            {
+                if (status == OperationResult.Success && _waiting is { } first) _speech?.Speak(first, QueueMode.Flush, null, "galdrun");
+                _waiting = null;
+            }));
+            return;
+        }
+        if (text.Length == 0) _speech.Stop();
+        else _speech.Speak(text, QueueMode.Flush, null, "galdrun");
+    }
+    protected override void OnDestroy()
+    {
+        _speech?.Shutdown(); _speech = null;
+        base.OnDestroy();
+    }
+    private sealed class SpeechReady(Action<OperationResult> ready) : Java.Lang.Object, TextToSpeech.IOnInitListener
+    {
+        public void OnInit(OperationResult status) => ready(status);
     }
 
     // The volume keys set the selected zone's volume while the app is in front; with no zone, the phone's own.

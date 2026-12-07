@@ -162,6 +162,24 @@ public sealed class PlaylistStore(LibraryDatabase database)
     public Result<IReadOnlyList<PlaylistEntry>, LibraryError> Entries(long playlist) =>
         Read(c => EntriesOf(c, null, playlist));
 
+    public Result<IReadOnlyList<Track>, LibraryError> TracksWithoutDuration() => Read(c => List(Rows(c, null, """
+        SELECT provider_id, provider_item_id, title, artist, album, duration_ms,
+               codec, sample_rate, bit_depth, channels, bitrate, media_type
+        FROM playlist_item WHERE kind = 'track' AND duration_ms IS NULL
+        """, r => ReadTrack(r, 0))));
+
+    public Result<int, LibraryError> FillTrackDurations(
+        IReadOnlyDictionary<(string ProviderId, string ProviderItemId), TimeSpan> durations) => Write<int>((c, t) =>
+    {
+        var changed = 0;
+        foreach (var (key, duration) in durations)
+            changed += Execute(c, t, """
+                UPDATE playlist_item SET duration_ms = $duration
+                WHERE kind = 'track' AND duration_ms IS NULL AND provider_id = $provider AND provider_item_id = $item
+                """, ("$duration", (long)duration.TotalMilliseconds), ("$provider", key.ProviderId), ("$item", key.ProviderItemId));
+        return changed;
+    });
+
     // At index, or at the end when null. The tracks are snapshotted as given.
     public Result<IReadOnlyList<PlaylistEntry>, LibraryError> AddEntries(long playlist, IReadOnlyList<Track> tracks,
         int? index)

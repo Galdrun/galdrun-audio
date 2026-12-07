@@ -290,30 +290,53 @@ function renderSshState(s) {
 
 function renderSsh(s) {
   renderSshState(s);
-  show('sshCurrentField', s.passwordSet);
   show('sshPasswordSave', s.passwordSet);
-  $('sshPasswordLabel').textContent = tt(s.passwordSet ? 'ssh.newPasswordOptional' : 'ssh.newPassword');
-  for (const id of ['sshCurrent', 'sshPassword', 'sshRepeat']) $(id).value = '';
 }
 
-async function changeSsh(enabled, done) {
-  const password = $('sshPassword').value;
-  if (password !== $('sshRepeat').value) return msg(tt('ssh.newPasswordsDo'), true);
-  if (enabled && !ssh.passwordSet && !password) return msg(tt('ssh.choosePasswordTo'), true);
+// As the app: on or off with the button; the passwords asked in a dialog only when needed. Once a password is set,
+// every change needs it (raumfeld-ssh); turning SSH on the first time needs a new one. Off without one goes at once.
+let sshWanted = false, sshAsksNew = false;
+function askSsh(enabled, asksNew, title) {
+  sshWanted = enabled; sshAsksNew = asksNew;
+  $('sshDialogTitle').textContent = title;
+  show('sshCurrentField', ssh.passwordSet);
+  show('sshNewFields', asksNew);
+  show('sshDialogError', false);
+  for (const id of ['sshCurrent', 'sshPassword', 'sshRepeat']) $(id).value = '';
+  $('sshDialog').showModal();
+  $(ssh.passwordSet ? 'sshCurrent' : 'sshPassword').focus();
+}
+function sshDialogError(text) { $('sshDialogError').textContent = text; show('sshDialogError', true); }
+
+async function changeSsh(enabled, done, inDialog) {
+  const password = sshAsksNew ? $('sshPassword').value : '';
+  if (sshAsksNew && password !== $('sshRepeat').value) return sshDialogError(tt('ssh.newPasswordsDo'));
+  if (sshAsksNew && !password) return sshDialogError(tt(ssh.passwordSet ? 'ssh.enterNewPassword' : 'ssh.choosePasswordTo'));
   const params = {enabled};
   if (ssh.passwordSet) params.currentPassword = $('sshCurrent').value;
   if (password) params.password = password;
   try {
     renderSsh((await api('setSsh', params)).ssh);
+    if (inDialog) $('sshDialog').close();
     msg(done);
   } catch (e) {
-    msg(tt('ssh.ssh', {error: e.message}), true);
+    if (inDialog) sshDialogError(tt('ssh.ssh', {error: e.message}));
+    else msg(tt('ssh.ssh', {error: e.message}), true);
   }
 }
 
-$('sshToggle').onclick = () => changeSsh(!ssh.enabled, tt(ssh.enabled ? 'ssh.sshIsOff' : 'ssh.sshIsOn'));
-$('sshPasswordSave').onclick = () => $('sshPassword').value ?
-  changeSsh(ssh.enabled, tt('ssh.passwordChanged')) : msg(tt('ssh.enterNewPassword'), true);
+$('sshToggle').onclick = () => {
+  const on = !ssh.enabled;
+  const done = tt(on ? 'ssh.sshIsOn' : 'ssh.sshIsOff');
+  if (!on && !ssh.passwordSet) { sshAsksNew = false; return changeSsh(false, done, false); }
+  askSsh(on, !ssh.passwordSet, tt(on ? 'ssh.turnOnSsh' : 'ssh.turnOffSsh'));
+};
+$('sshPasswordSave').onclick = () => askSsh(ssh.enabled, true, tt('ssh.changePassword'));
+$('sshDialogCancel').onclick = () => $('sshDialog').close();
+$('sshDialog').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  changeSsh(sshWanted, tt(sshAsksNew && ssh.passwordSet ? 'ssh.passwordChanged' : sshWanted ? 'ssh.sshIsOn' : 'ssh.sshIsOff'), true);
+};
 
 async function loadCpu() {
   const r = await api('getCpu');

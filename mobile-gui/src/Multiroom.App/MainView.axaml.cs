@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace Multiroom.App;
 
@@ -148,30 +150,93 @@ public partial class MainView : UserControl
         AddHandler(PointerReleasedEvent, (_, e) =>
         { if (e.InitialPressMouseButton is MouseButton.Right or MouseButton.XButton1 && !contextTaken && _model.GoBack()) e.Handled = true; },
             RoutingStrategies.Bubble, handledEventsToo: true);
-        // A touch swipe rightwards from the left edge is back too (a mouse has the right click). From the edge
-        // only, so the cover's zone swipe and the queue rows' swipes keep theirs.
-        Point? swipeStart = null; IPointer? swipePointer = null;
+        // A slider's knob pressed: the drag is the slider's. Without this a finger drifting up or down handed it to
+        // the page's scroll viewer, and the knob stopped (the sliders felt hard to move).
         AddHandler(PointerPressedEvent, (_, e) =>
         {
-            var at = e.GetPosition(this);
-            if (e.Pointer.Type != PointerType.Mouse && at.X <= BackEdge) { swipeStart = at; swipePointer = e.Pointer; }
+            if (e.Source is Visual source && source.FindAncestorOfType<Avalonia.Controls.Primitives.Thumb>(includeSelf: true) is { } thumb
+                && thumb.FindAncestorOfType<Slider>() is not null)
+                e.PreventGestureRecognition();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerReleasedEvent, (_, e) =>
-        {
-            if (swipeStart is not { } start || swipePointer != e.Pointer) return;
-            var delta = e.GetPosition(this) - start;
-            swipeStart = null; swipePointer = null;
-            if (delta.X < BackSwipe || delta.X < Math.Abs(delta.Y) * 1.5 || !_model.GoBack()) return;
-            e.Handled = true;
-            e.Pointer.Capture(null); // The swipe must not also activate what it started on.
-        }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Menu swipes, decided while the finger moves (MenuSwipe below).
+        AddHandler(PointerPressedEvent, SwipePressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, SwipeMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, SwipeReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerCaptureLostEvent, (_, e) => { if (e.Pointer == _swipePointer) { _swipePointer = null; if (_dragging) Settle(); } }, RoutingStrategies.Bubble, handledEventsToo: true);
     }
-    private const double BackEdge = 24, BackSwipe = 60;
+    // The menu by swipes (touch and pen; a mouse has its buttons), following the finger: from the left edge
+    // rightwards the rail slides out, then the pages' names beside it, as far as the finger goes; leftwards anywhere
+    // with it open, back in. Let go: drawn leftwards it closes whole (a short swipe too, never springing back open);
+    // drawn rightwards it settles on the rail or, past a third of the names, rail and names. Not where a
+    // swipe or drag of its own is: a slider, a text box, a grip, the volume dial, the zone swipes (class ownswipe).
+    // Once it moves, the press is the menu's: what it began on gets no tap.
+    private const double SwipeEdge = 28, SwipeStart = 12, RailWidth = 56, NamesWidth = 224;
+    private Point _swipeStart;
+    private IPointer? _swipePointer;
+    private bool _dragging;
+    private double _from, _open; // How far the menu was out at the start, and is now (0 closed, 56 rail, 280 names).
+    private void SwipePressed(object? sender, PointerPressedEventArgs e)
+    {
+        _swipePointer = null;
+        if (e.Pointer.Type == PointerType.Mouse || _model.IsSetup || OwnGesture(e.Source)) return;
+        _swipeStart = e.GetPosition(this); _swipePointer = e.Pointer; _dragging = false;
+        _from = _model.IsMenuExpanded ? RailWidth + NamesWidth : _model.IsMenuOpen ? RailWidth : 0;
+    }
+    private void SwipeMoved(object? sender, PointerEventArgs e)
+    {
+        if (_swipePointer != e.Pointer) return;
+        var delta = e.GetPosition(this) - _swipeStart;
+        if (!_dragging)
+        {
+            if (Math.Abs(delta.X) < SwipeStart) return;
+            // Mostly sideways, and closed only from the edge rightwards.
+            if (Math.Abs(delta.X) < Math.Abs(delta.Y) * 1.5 || _from == 0 && (delta.X < 0 || _swipeStart.X > SwipeEdge)) { _swipePointer = null; return; }
+            _dragging = true;
+            _model.MenuDragging = true;
+            foreach (var part in new Visual[] { MenuRail, MenuPanel, MenuScrim }) part.Transitions = null; // It follows, no slide.
+            e.Pointer.Capture(this); // What it began on gets no release: the swipe is the menu's.
+        }
+        e.Handled = true;
+        _open = Math.Clamp(_from + delta.X, 0, RailWidth + NamesWidth);
+        var rail = Math.Min(_open, RailWidth);
+        var names = Math.Clamp(_open - RailWidth, 0, NamesWidth);
+        MenuRail.RenderTransform = new TranslateTransform(rail * 64 / RailWidth - 64, 0);
+        MenuPanel.RenderTransform = new TranslateTransform(names - NamesWidth, 0);
+        MenuScrim.Opacity = names / NamesWidth;
+    }
+    private void SwipeReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_swipePointer != e.Pointer) return;
+        _swipePointer = null;
+        if (!_dragging) return;
+        e.Handled = true; e.Pointer.Capture(null);
+        Settle(e.GetPosition(this).X < _swipeStart.X);
+    }
+    // Leftwards: closed. Rightwards: closed below half the rail, the rail below a third of the names, else both. It
+    // slides there from where it is.
+    private void Settle(bool leftwards = false)
+    {
+        _dragging = false;
+        var open = !leftwards && _open >= RailWidth / 2;
+        var expanded = open && _open >= RailWidth + NamesWidth / 3;
+        foreach (var part in new Visual[] { MenuRail, MenuPanel, MenuScrim }) part.ClearValue(Visual.TransitionsProperty);
+        MenuRail.ClearValue(Visual.RenderTransformProperty);
+        MenuPanel.ClearValue(Visual.RenderTransformProperty);
+        MenuScrim.ClearValue(Visual.OpacityProperty);
+        _model.IsMenuOpen = open;
+        _model.IsMenuExpanded = expanded;
+        _model.MenuDragging = false;
+    }
+    private static bool OwnGesture(object? source) => source is Visual visual && visual.GetSelfAndVisualAncestors().Any(v =>
+        v is Slider or TextBox or VolumeDial || v is StyledElement { Classes: var classes } && (classes.Contains("ownswipe") || classes.Contains("grip")));
     private void SystemBack(object? sender, RoutedEventArgs e) { if (_model.GoBack()) e.Handled = true; }
     // The menus show the page, never set it on their own: Browse is not among them (OneWay selection).
     private void PagePicked(object? sender, SelectionChangedEventArgs e)
     {
-        if (e.AddedItems is [string page]) _model.SelectedPage = page;
+        if (e.AddedItems is not [string page]) return;
+        _model.SelectedPage = page;
+        // Settings → App: a page picked closes the menu.
+        if (_model.CloseMenuOnPick) _model.IsMenuOpen = false;
     }
     // On the queue already, its button brings the playing track back to the middle, as opening the queue does.
     private void QueueTapped(object? sender, RoutedEventArgs e) { if (_model.IsQueue) QueuePage.ScrollToCurrent(); }

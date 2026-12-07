@@ -28,16 +28,18 @@ public sealed partial class QueueEngine : IQueueEngine, ICoreEventSubscriber
     private readonly string _run = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4));
     private long _nextSourceId;
     private long _nextItemId;
+    private readonly TrackDurations? _durations;
 
     // The time provider is the playhead's clock; a test passes its own.
     public QueueEngine(CoreLink link, ProviderRegistry providers, IMediaPublisher media, ILogger<QueueEngine> log,
-        TimeProvider? time = null)
+        TimeProvider? time = null, TrackDurations? durations = null)
     {
         Link = link;
         Providers = providers;
         Media = media;
         Log = log;
         Time = time ?? TimeProvider.System;
+        _durations = durations;
         link.Subscribe(this);
     }
 
@@ -114,33 +116,56 @@ public sealed partial class QueueEngine : IQueueEngine, ICoreEventSubscriber
 
     public Task<Result<QueueState, QueueError>> AddEntriesAsync(string zone, IReadOnlyList<QueueEntry> entries,
         int? index, CancellationToken cancellationToken) =>
-        Checked(entries) ?? Create(zone, s => s.AddAsync(entries, index), cancellationToken);
+        AddEntriesAsync(zone, entries, (s, items) => s.AddAsync(items, index), cancellationToken);
 
     public Task<Result<QueueState, QueueError>> AddEntriesNextAsync(string zone, IReadOnlyList<QueueEntry> entries,
         CancellationToken cancellationToken) =>
-        Checked(entries) ?? Create(zone, s => s.AddNextAsync(entries), cancellationToken);
+        AddEntriesAsync(zone, entries, static (s, items) => s.AddNextAsync(items), cancellationToken);
 
     public Task<Result<QueueState, QueueError>> ReplaceEntriesAsync(string zone, IReadOnlyList<QueueEntry> entries,
         CancellationToken cancellationToken) =>
-        Checked(entries) ?? Create(zone, s => s.ReplaceAsync(entries), cancellationToken);
+        AddEntriesAsync(zone, entries, static (s, items) => s.ReplaceAsync(items), cancellationToken);
+
+    private async Task<Result<QueueState, QueueError>> AddEntriesAsync(string zone, IReadOnlyList<QueueEntry> entries,
+        Func<ZoneSession, IReadOnlyList<QueueEntry>, Task<Failure<QueueError>?>> add, CancellationToken cancellationToken)
+    {
+        if (Checked(entries) is { } invalid)
+            return invalid;
+        if (_durations is not null && entries.Any(e => e.Track is { Duration: null }))
+        {
+            var durations = await _durations.FindAsync(entries.Select(e => e.Track).OfType<Track>(), cancellationToken,
+                limitBatch: true).ConfigureAwait(false);
+            if (durations.Count > 0)
+                entries = [.. entries.Select(e => e.Track is { } t ? e with { Track = TrackDurations.Fill(t, durations) } : e)];
+        }
+        return await Create(zone, s => add(s, entries), cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task FillDurationsAsync(IReadOnlyDictionary<(string, string), TimeSpan> durations, CancellationToken cancellationToken)
+    {
+        foreach (var session in _sessions.Values)
+        {
+            if (session.State.Items.Any(i => i.Track is { Duration: null } track &&
+                    durations.ContainsKey((track.ProviderId, track.ProviderItemId))))
+                await session.RunAsync(() => session.FillDurationsAsync(durations), cancellationToken).ConfigureAwait(false);
+        }
+    }
 
     private static QueueEntry[] Entries(IReadOnlyList<Track> tracks) => [.. tracks.Select(t => new QueueEntry(t))];
 
     // Exactly one of a track, a station or a group, and a group with parts.
-    private static Task<Result<QueueState, QueueError>>? Checked(IReadOnlyList<QueueEntry> entries)
+    private static Failure<QueueError>? Checked(IReadOnlyList<QueueEntry> entries)
     {
         foreach (var entry in entries)
         {
             var kinds = (entry.Track is null ? 0 : 1) + (entry.Station is null ? 0 : 1) + (entry.Group is null ? 0 : 1);
             if (kinds != 1)
             {
-                return Task.FromResult<Result<QueueState, QueueError>>(Result.Fail(QueueError.InvalidArgument,
-                    "a queue entry is exactly one of a track, a station or a group"));
+                return Result.Fail(QueueError.InvalidArgument, "a queue entry is exactly one of a track, a station or a group");
             }
             if (entry.Group is { Parts.Count: 0 } empty)
             {
-                return Task.FromResult<Result<QueueState, QueueError>>(Result.Fail(QueueError.InvalidArgument,
-                    $"group {empty.Title} has no parts"));
+                return Result.Fail(QueueError.InvalidArgument, $"group {empty.Title} has no parts");
             }
         }
         return null;

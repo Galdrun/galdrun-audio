@@ -349,6 +349,9 @@ internal sealed class FakeTidal : IAsyncDisposable
             case ["mixes", MixId, "items"]:
                 await Json(context, 200, $$"""{"items":[{"item":{{SoWhat}},"type":"track"}],"totalNumberOfItems":1}""");
                 return;
+            case ["tracks", "1001"]:
+                await Json(context, 200, SoWhat);
+                return;
             case ["tracks", var id, "playbackinfopostpaywall"]:
                 Qualities.Enqueue(context.Request.Query["audioquality"].ToString());
                 if (long.TryParse(id, CultureInfo.InvariantCulture, out var trackId) && _playback.TryGetValue(trackId, out var info))

@@ -171,6 +171,8 @@ public static partial class ServerHost
 
         // Subscribes itself to CoreLink's events when it is first resolved,
         // which is before it holds a queue.
+        builder.Services.AddSingleton(services => new TrackDurations(services.GetRequiredService<ProviderRegistry>(),
+            settings.Api.SearchTimeout));
         builder.Services.AddSingleton<QueueEngine>();
         builder.Services.AddSingleton<IQueueEngine>(services => services.GetRequiredService<QueueEngine>());
         builder.Services.AddSingleton<PlaybackSettings>();
@@ -207,6 +209,7 @@ public static partial class ServerHost
             settings.AutoResume));
         builder.Services.AddHostedService<PlaybackStore>();
         builder.Services.AddHostedService(services => services.GetRequiredService<CoreLink>());
+        builder.Services.AddHostedService<TrackDurationBackfill>();
 
         // Last: everything it drives is up when the first request can arrive,
         // and it is stopped first.

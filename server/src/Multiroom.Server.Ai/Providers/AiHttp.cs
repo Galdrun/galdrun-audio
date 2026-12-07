@@ -7,16 +7,17 @@ namespace Multiroom.Server.Ai.Providers;
 // What a provider is given by the registry: the HTTP client every provider
 // shares (no timeout of its own: the registry's bounds each call), its key
 // as it is now (the store's, read on each call, so a key set through the API
-// is used at once), the config's base URL, when one is set, and its login's
+// is used at once), the config's base URL, when one is set, else the one set
+// through the API (a local provider's, read on each call), and its login's
 // token, when it has a login (phase 22).
 public sealed class AiProviderContext(HttpClient http, Func<string?> key, Uri? baseUrl = null,
-    AiTokenSource? token = null)
+    AiTokenSource? token = null, Func<Uri?>? setBaseUrl = null)
 {
     public HttpClient Http { get; } = http;
 
     public Func<string?> Key { get; } = key;
 
-    public Uri? BaseUrl { get; } = baseUrl;
+    public Uri? BaseUrl => baseUrl ?? setBaseUrl?.Invoke();
 
     public AiTokenSource? Token { get; } = token;
 

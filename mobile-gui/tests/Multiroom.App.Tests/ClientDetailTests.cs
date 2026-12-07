@@ -113,7 +113,7 @@ public sealed class ClientDetailTests
     public void The_equalizer_edits_basic_bands_with_automatic_headroom_profiles_and_advanced_bands()
     {
         var (clients, sent, api) = Model(r => r.Method == HttpMethod.Get && r.RequestUri!.AbsolutePath.EndsWith("/equalizer/profiles", StringComparison.Ordinal)
-            ? FakeHttp.Json("[{\"name\":\"Flat\",\"builtIn\":true,\"preampDb\":0,\"bands\":[]},{\"name\":\"Mine\",\"builtIn\":false,\"preampDb\":-1,\"bands\":[]}]") : null);
+            ? FakeHttp.Json("[{\"name\":\"Flat\",\"builtIn\":true,\"preampDb\":0,\"bands\":[]},{\"name\":\"Mine\",\"builtIn\":false,\"preampDb\":-1,\"bands\":[{\"type\":\"lowShelf\",\"frequencyHz\":100,\"q\":0.7,\"gainDb\":3}]}]") : null);
         using var _ = api;
         clients.Apply(new([], [Room() with { Desired = Room().Desired with { Equalizer = null } }]));
         clients.OpenDetail("kitchen-1");
@@ -136,9 +136,14 @@ public sealed class ClientDetailTests
         // Profiles.
         clients.Detail.OpenSectionCommand.Execute(ClientDetailViewModel.Equalizer);
         Assert.Equal(["Flat", "Mine (own)"], eq.Profiles.Select(p => p.Label));
+        // Applying one copies its bands and preamp; the equalizer stays off.
         eq.SelectedProfile = eq.Profiles[1];
-        Assert.Equal("POST /api/v1/rooms/kitchen-1/equalizer/profile {\"profile\":\"Mine\"}", sent[^1]);
         Assert.Null(eq.SelectedProfile);
+        var applied = JsonDocument.Parse(sent[^1][(sent[^1].IndexOf('{'))..]).RootElement.GetProperty("equalizer");
+        Assert.False(applied.GetProperty("enabled").GetBoolean());
+        Assert.Equal(-1, applied.GetProperty("preampDb").GetDouble());
+        Assert.Equal("lowShelf", applied.GetProperty("bands")[0].GetProperty("type").GetString());
+        Assert.True(eq.IsAdvanced);
     }
 
     [Fact]
@@ -264,9 +269,14 @@ public sealed class ClientDetailTests
         detail.CpuSpeed = detail.CpuSpeeds[1];
         await Task.Delay(50, Ct);
         Assert.Equal("POST /api/v1/rooms/kitchen-1/control {\"command\":\"setCpu\",\"params\":{\"mhz\":996}}", sent[^1]);
-        // The two new SSH passwords must match.
+        // Switching SSH on the first time asks for a new password in a popup; the two must match; cancel switches back.
+        sent.Clear();
+        detail.SshOn = true;
+        Assert.True(detail.SshDialog); Assert.True(detail.SshAsksNew); Assert.Empty(sent);
         detail.SshPassword = "a"; detail.SshRepeat = "b";
-        await Assert.ThrowsAsync<ArgumentException>(() => detail.SaveSshPasswordCommand.ExecuteAsync(null));
+        await Assert.ThrowsAsync<ArgumentException>(() => detail.SaveSshCommand.ExecuteAsync(null));
+        detail.CancelSshCommand.Execute(null);
+        Assert.False(detail.SshDialog); Assert.False(detail.SshOn); Assert.Empty(sent);
 
         detail.OpenSectionCommand.Execute(ClientDetailViewModel.Network);
         await Task.Delay(100, Ct);
@@ -288,12 +298,38 @@ public sealed class ClientDetailTests
         detail.OpenSectionCommand.Execute(ClientDetailViewModel.Audio);
         await Task.Delay(100, Ct);
         Assert.Equal("PCM5122", detail.DacName);
-        Assert.Equal(["Digital Playback Volume — left", "Digital Playback Volume — right", "Output Switch"], detail.DacControls.Select(c => c.Label));
-        Assert.False(detail.DacControls[2].Editable);
+        // The hardware output level and switch are the room's volume and mute: not listed.
+        Assert.Equal(["Digital Playback Volume — left", "Digital Playback Volume — right"], detail.DacControls.Select(c => c.Label));
         sent.Clear();
         detail.DacControls[1].Value = 180;
         await Task.Delay(50, Ct);
         Assert.Equal("POST /api/v1/rooms/kitchen-1/control {\"command\":\"setDac\",\"params\":{\"card\":\"Card\",\"controls\":{\"Digital Playback Volume\":[200,180]}}}", Assert.Single(sent));
+    }
+
+    // Buttons & encoders only for a client that has any; a gesture changed goes on its own, with a volume action's
+    // step and scope; deep sleep is offered only where the client has it.
+    [Fact]
+    public void Buttons_and_encoders_show_for_a_client_that_has_them_and_a_gesture_goes_on_its_own()
+    {
+        var (clients, sent, api) = Model();
+        using var _ = api;
+        clients.OpenDetail("kitchen-1");
+        var detail = clients.Detail;
+        Assert.DoesNotContain(detail.Sections, s => s.Key == ClientDetailViewModel.Buttons);
+
+        var inputs = JsonDocument.Parse("""[{"id":"Preset 1","kind":"button","bindings":{"click":{"action":"action1"},"longPress":{"action":"none"}}},{"id":"Volume","kind":"encoder","bindings":{"clockwise":{"action":"volumeUp","step":0.03,"scope":"zone"}}}]""").RootElement;
+        var room = Room() with { Actual = Room().Actual! with { Inputs = inputs, DeepSleep = false } };
+        clients.Apply(new([], [room]));
+        Assert.Contains(detail.Sections, s => s.Key == ClientDetailViewModel.Buttons);
+        Assert.Equal(["Preset 1", "Volume"], detail.Inputs.Select(i => i.Id));
+        var turn = detail.Inputs[1].Gestures[0];
+        Assert.Equal(("Turn right", "volumeUp", 3.0, "zone"), (turn.Label, turn.Action.Value, turn.Amount, turn.Scope.Value));
+        Assert.DoesNotContain(detail.Inputs[0].Gestures[0].Actions, a => a.Value == "deepSleep");
+
+        sent.Clear();
+        var click = detail.Inputs[0].Gestures[0];
+        click.Action = click.Actions.Single(a => a.Value == "togglePause");
+        Assert.Equal("PATCH /api/v1/rooms/kitchen-1/inputs/Preset%201 {\"click\":{\"action\":\"togglePause\"}}", Assert.Single(sent));
     }
 
     [Fact]

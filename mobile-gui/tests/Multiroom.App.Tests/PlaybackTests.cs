@@ -95,16 +95,6 @@ public sealed class PlaybackTests
     }
 
     [Fact]
-    public async Task Using_an_existing_zone_never_clears_its_membership()
-    {
-        var calls = 0;
-        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => { calls++; return Task.FromResult(FakeHttp.Json("{}")); }));
-        var vm = new PlaybackViewModel(action => action(api, TestContext.Current.CancellationToken)); vm.Apply(Snapshot());
-        vm.NewZone = "kitchen"; await vm.CreateZoneCommand.ExecuteAsync(null);
-        Assert.Equal("kitchen", vm.SelectedZone); Assert.Equal(0, calls);
-    }
-
-    [Fact]
     public async Task Membership_edits_survive_refresh_and_send_the_full_set()
     {
         using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (request, ct) =>
@@ -130,7 +120,7 @@ public sealed class PlaybackTests
             await preferences.SaveAsync(path, TestContext.Current.CancellationToken);
             Assert.Equal(preferences, await Preferences.LoadAsync(path, TestContext.Current.CancellationToken));
             using var json = JsonDocument.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
-            Assert.Equal(["Address", "ActiveZone", "ServerId", "ShowPerformance", "PlayNowKeepsQueue", "RecentSearches"], json.RootElement.EnumerateObject().Select(p => p.Name));
+            Assert.Equal(["Address", "ActiveZone", "ServerId", "ShowPerformance", "PlayNowKeepsQueue", "RecentSearches", "ShowAssistant", "ShowCommandSteps", "CloseMenuOnPick"], json.RootElement.EnumerateObject().Select(p => p.Name));
             Assert.Null(json.RootElement.GetProperty("ServerId").GetString()); // a manual address has no id
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
@@ -143,13 +133,4 @@ public sealed class PlaybackTests
         var vm = new ShellViewModel(); vm.SetWidth(width); Assert.Equal(compact, vm.IsCompact); Assert.Equal(wide, vm.IsWide);
     }
 
-    [Theory]
-    [InlineData(ProviderState.Ready, true)] [InlineData(ProviderState.Unavailable, false)]
-    [InlineData(ProviderState.AuthRequired, false)] [InlineData(ProviderState.Disabled, false)]
-    public void Browse_action_respects_capabilities_and_availability(ProviderState state, bool enabled)
-    {
-        var vm = new ShellViewModel { SelectedProvider = new("fourth", state, "detail", Capabilities: ["browse"]) };
-        Assert.Equal(enabled, vm.CanBrowseProvider);
-        vm.SelectedProvider = new("fourth", state, "detail", Capabilities: ["search"]); Assert.False(vm.CanBrowseProvider);
-    }
 }

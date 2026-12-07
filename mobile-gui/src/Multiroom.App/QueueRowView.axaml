@@ -1,12 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.QueueRowView" x:DataType="vm:QueueRow">
- <!-- One queue row (QueueView): its number (bars while playing), artwork, two lines and length; a swipe right
-      shows its delete. In Edit, a check box instead of the number and a grip to move it. Made once and given item after item while scrolling (RecyclingRowPanel). -->
+ <!-- One queue row (QueueView): its number (bars while playing), artwork, two lines and length. In Edit, a check box instead of the number and a grip to move it. Made once and given item after item while scrolling (RecyclingRowPanel). -->
  <Border Classes="queuerow" Classes.current="{Binding IsCurrent, FallbackValue=False}">
     <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-     <Button x:Name="Delete" Classes="rowdelete" CommandParameter="{Binding}" Background="Transparent" CornerRadius="0" Padding="0" Width="44" Height="44" HorizontalAlignment="Left" VerticalAlignment="Center" AutomationProperties.Name="Remove from queue" ToolTip.Tip="Remove from queue">
-      <Path Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" Stroke="#F4BA9D" StrokeThickness="1.7" Width="24" Height="24" />
-     </Button>
      <Grid Grid.Column="0" Classes="rowcontent" ColumnDefinitions="28,Auto,*">
       <Panel Classes="numbers">
        <TextBlock Text="{Binding Number}" Classes="muted" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsCurrent}" />

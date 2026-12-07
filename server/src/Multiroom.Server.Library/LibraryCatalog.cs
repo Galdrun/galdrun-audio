@@ -208,6 +208,12 @@ public sealed partial class LibraryCatalog(LibraryDatabase database, string prov
         return FileOf("SELECT path FROM library_file WHERE track_id = $id AND missing_since IS NULL", id, trackItemId);
     }
 
+    public Task<Result<TimeSpan?, ProviderError>> TrackDurationAsync(string itemId) =>
+        Read<TimeSpan?>(c => Id(itemId, TrackPrefix) is { } id
+            ? Rows(c, "SELECT duration_ms FROM track WHERE id = $id AND duration_ms IS NOT NULL",
+                r => (TimeSpan?)TimeSpan.FromMilliseconds(r.GetInt64(0)), ("$id", id)).FirstOrDefault()
+            : null);
+
     // A track's integrated loudness in LUFS as the indexer read it from its
     // tags, for a library track ("track:<id>") or a file path; null where it
     // has none or the library does not know the file. Playback goes on

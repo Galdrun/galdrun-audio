@@ -32,7 +32,7 @@ public static class LocalFilesServiceCollectionExtensions
 // cache; an album or track without either shows its artist's picture.
 public sealed class LocalFilesProvider(LibraryFolders folders, LibraryCatalog catalog, LibraryIndexer indexer,
     string artworkDirectory, ArtStore? store = null)
-    : IProvider, ISearchProvider, IBrowseProvider, IStreamResolver, IArtworkProvider, IContainerExpander
+    : IProvider, ISearchProvider, IBrowseProvider, IStreamResolver, IArtworkProvider, IContainerExpander, ITrackDurationProvider
 {
     public const string ProviderId = LibraryCatalog.LocalProvider;
 
@@ -82,6 +82,12 @@ public sealed class LocalFilesProvider(LibraryFolders folders, LibraryCatalog ca
     // full path (or an smb URI) inside a folder resolves as itself, so a file
     // can be queued before the indexer reaches it.
     // The loudness its tags gave the indexer goes with it.
+    public Task<Result<TimeSpan?, ProviderError>> GetTrackDurationAsync(string itemId, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return catalog.TrackDurationAsync(itemId);
+    }
+
     public async Task<Result<ResolvedStream, ProviderError>> ResolveAsync(Track track, CancellationToken cancellationToken)
     {
         var path = track.ProviderItemId;

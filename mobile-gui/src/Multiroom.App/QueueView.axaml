@@ -1,12 +1,9 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.QueueView" x:DataType="vm:PlaybackViewModel">
  <UserControl.Styles>
-  <Style Selector="Button.rowdelete"><Setter Property="IsVisible" Value="False" /></Style>
-  <Style Selector="vm|QueueRowView.revealed Button.rowdelete"><Setter Property="IsVisible" Value="True" /></Style>
   <Style Selector="Grid.rowcontent">
    <Setter Property="Transitions"><Transitions><ThicknessTransition Property="Margin" Duration="0:0:0.18" /></Transitions></Setter>
   </Style>
-  <Style Selector="vm|QueueRowView.revealed Grid.rowcontent"><Setter Property="Margin" Value="52,0,0,0" /></Style>
   <!-- The playing row is lit, not the selected one: a tap plays a row at once. -->
   <Style Selector="vm|QueueRowView"><Setter Property="MinHeight" Value="64" /><Setter Property="Margin" Value="0,1" /></Style>
   <Style Selector="Border.queuerow"><Setter Property="Padding" Value="4,6" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Background" Value="Transparent" /></Style>
@@ -39,7 +36,7 @@
   </Style>
  </UserControl.Styles>
  <!-- As the web interface's queue: rows with their number (bars while playing), artwork, two lines
-      and length; the playing row is lit. A tap plays a row, a swipe right shows its delete. In Edit a tap marks a row and its grip moves it. -->
+      and length; the playing row is lit. A tap plays a row. In Edit a tap marks a row and its grip moves it. -->
  <Grid>
   <!-- Rows of one height, made once and given item after item while scrolling (RecyclingRowPanel). -->
   <ScrollViewer x:Name="QueueScroll" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Queue">

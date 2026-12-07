@@ -104,6 +104,12 @@ public interface IStreamResolver
     Task<Result<ResolvedStream, ProviderError>> ResolveAsync(Track track, CancellationToken cancellationToken);
 }
 
+// Metadata for an exact provider item, without resolving or opening its stream.
+public interface ITrackDurationProvider
+{
+    Task<Result<TimeSpan?, ProviderError>> GetTrackDurationAsync(string itemId, CancellationToken cancellationToken);
+}
+
 // A station to an endless relay, connected at stage time. The answer is Live.
 public interface ILiveStreamResolver
 {

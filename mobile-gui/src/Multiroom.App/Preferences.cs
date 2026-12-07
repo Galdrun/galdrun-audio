@@ -7,7 +7,8 @@ namespace Multiroom.App;
 // is the last one that worked there, the fallback when no announcement
 // answers on the next start. RecentSearches are the Search page's, by kind. The rest are the Settings page's.
 public sealed record Preferences(string Address, string? ActiveZone = null, string? ServerId = null, bool ShowPerformance = false,
-    bool PlayNowKeepsQueue = false, IReadOnlyDictionary<string, IReadOnlyList<string>>? RecentSearches = null)
+    bool PlayNowKeepsQueue = false, IReadOnlyDictionary<string, IReadOnlyList<string>>? RecentSearches = null, bool ShowAssistant = false,
+    bool ShowCommandSteps = true, bool CloseMenuOnPick = true)
 {
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Branding.Name, "Controller", "settings.json");
     public static async Task<Preferences?> LoadAsync(string path, CancellationToken ct)

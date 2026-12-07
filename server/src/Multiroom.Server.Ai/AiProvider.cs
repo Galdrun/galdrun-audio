@@ -25,6 +25,10 @@ public interface IAiProvider
     // by name, never sent with the ask silently dropped.
     IReadOnlyList<AiCapability> Capabilities => [];
 
+    // The processing tiers it takes (the vendor's service_tier: OpenAI's flex or priority, Groq's flex), none
+    // where it has none. One is chosen per provider in the AI settings (ServiceTiers) and sent with each request.
+    IReadOnlyList<string> ServiceTiers => [];
+
     // Whether it has what it needs to be asked (a key, where it takes one).
     // Whether the vendor took the key and answered is the registry's to say,
     // from the last call: asking the vendor here would cost a call per status.
@@ -158,7 +162,8 @@ public sealed record AiRequest(
     int MaxTokens = AiRequest.DefaultMaxTokens,
     string? RequiredTool = null,
     AiReasoning Reasoning = AiReasoning.Default,
-    bool WebSearch = false)
+    bool WebSearch = false,
+    string? ServiceTier = null)
 {
     public const int DefaultMaxTokens = 1024;
 }

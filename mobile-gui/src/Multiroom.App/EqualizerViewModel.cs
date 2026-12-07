@@ -162,20 +162,29 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
         Changed(bandsChanged: preamp is null);
     }
 
-    public Task LoadProfilesAsync() => execute(async (api, ct) =>
+    public Task LoadProfilesAsync() => execute(async (api, ct) => SetProfiles(await api.EqualizerProfilesAsync(ct)));
+    // The profiles with their bands, kept to apply one here.
+    private Dictionary<string, JsonElement> _profileBands = [];
+    private void SetProfiles(JsonElement list)
     {
-        var list = await api.EqualizerProfilesAsync(ct);
-        Profiles = list.ValueKind != JsonValueKind.Array ? [] : [.. list.EnumerateArray()
-            .Select(p => (Name: ClientRow.Text(p, "name"), BuiltIn: ClientRow.Flag(p, "builtIn") == true)).Where(p => p.Name is not null)
-            .Select(p => new SettingOption(p.Name!, p.BuiltIn ? p.Name! : $"{p.Name} (own)"))];
-    });
-    // A profile is copied into the room and switched on; the room's next snapshot shows it.
+        var named = list.ValueKind != JsonValueKind.Array ? [] : list.EnumerateArray().Where(p => ClientRow.Text(p, "name") is not null).ToList();
+        _profileBands = named.ToDictionary(p => ClientRow.Text(p, "name")!, p => p.Clone());
+        Profiles = [.. named.Select(p => (Name: ClientRow.Text(p, "name")!, BuiltIn: ClientRow.Flag(p, "builtIn") == true))
+            .Select(p => new SettingOption(p.Name, p.BuiltIn ? p.Name : $"{p.Name} (own)"))];
+    }
+    // A profile's bands and preamp are copied into the room as an edit here would be; the equalizer stays on or off as
+    // it is (the server's profile apply would switch it on).
     partial void OnSelectedProfileChanged(SettingOption? value)
     {
         if (value is null) return;
-        _quietUntil = DateTime.MinValue; _sendTimer?.Dispose(); _sendTimer = null;
-        _ = execute(async (api, ct) => { if (client() is { } room) await api.ApplyEqualizerProfileAsync(room, value.Value, ct); });
         SelectedProfile = null;
+        if (!_profileBands.TryGetValue(value.Value, out var profile)) return;
+        var bands = ClientRow.Property(profile, "bands") is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() > 0
+            ? list.EnumerateArray().Select(b => (ClientRow.Text(b, "type") ?? "peak", ClientRow.Number(b, "frequencyHz") ?? 1000,
+                ClientRow.Number(b, "q") ?? 1, ClientRow.Number(b, "gainDb") ?? 0)).ToArray()
+            : BasicHz.Select(hz => ("peak", hz, BasicQ, 0.0)).ToArray();
+        ReplaceBands(bands, preamp: ClientRow.Number(profile, "preampDb") ?? 0);
+        IsAdvanced = !IsBasic();
     }
     [RelayCommand] private Task SaveProfileAsync()
     {
@@ -185,9 +194,7 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
         {
             await api.SaveEqualizerProfileAsync(name, Math.Round(PreampDb, 1), Bands.Select(b => b.ToJson()).ToArray(), ct);
             ProfileName = "";
-            var list = await api.EqualizerProfilesAsync(ct);
-            Profiles = [.. list.EnumerateArray().Select(p => (Name: ClientRow.Text(p, "name"), BuiltIn: ClientRow.Flag(p, "builtIn") == true))
-                .Where(p => p.Name is not null).Select(p => new SettingOption(p.Name!, p.BuiltIn ? p.Name! : $"{p.Name} (own)"))];
+            SetProfiles(await api.EqualizerProfilesAsync(ct));
         });
     }
 

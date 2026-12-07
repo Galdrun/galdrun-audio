@@ -54,6 +54,33 @@ public sealed class PlaylistTests : IAsyncDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public async Task Duration_backfill_preserves_the_saved_queue_and_playlist_entries()
+    {
+        var (one, _) = await IndexedAsync();
+        await _providers.StartAsync(Ct);
+        var missing = one with { Duration = null };
+        var known = one with { Duration = TimeSpan.FromMinutes(2) };
+        var playlist = Ok(_store.CreatePlaylist("Existing"));
+        var entries = Ok(_store.AddEntries(playlist.Id, [missing, known], null));
+        var saved = new SavedQueueState(Zone, [new(new(23), missing, null), new(new(68), known, null)],
+            new(23), RepeatMode.All, true, 250_000_000, false);
+        _engine.Restore([saved], resume: false);
+
+        using var backfill = new TrackDurationBackfill(_engine, _store, new TrackDurations(_providers, Patience),
+            NullLogger<TrackDurationBackfill>.Instance);
+        await backfill.StartAsync(Ct);
+        await backfill.ExecuteTask!.WaitAsync(Patience, Ct);
+
+        Assert.NotNull(one.Duration);
+        var after = Assert.Single(_engine.Save());
+        Assert.Equal(saved with { Items = after.Items }, after);
+        Assert.Equal(new[] { saved.Items[0] with { Track = one }, saved.Items[1] }, after.Items);
+        var stored = Ok(_store.Entries(playlist.Id));
+        Assert.Equal(entries.Select(e => e.Id), stored.Select(e => e.Id));
+        Assert.Equal(new[] { one.Duration, known.Duration }, stored.Select(e => e.Track!.Duration));
+    }
+
     public async ValueTask DisposeAsync()
     {
         await _link.StopAsync(CancellationToken.None);

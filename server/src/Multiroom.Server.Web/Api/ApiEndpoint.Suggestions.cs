@@ -39,8 +39,10 @@ public sealed record ChatPatch(string Title);
 
 // User is who speaks (list_users); absent, the zone's listener when a zone is
 // named, else the household.
+// CommandId is the caller's own, echoed on the command's events (ai.commandStarted, .commandAction, .commandEnded),
+// so it can show what its command does as it happens.
 public sealed record CommandRequest(string Text, string? Zone = null, string? Provider = null, string? Model = null,
-    string? ConversationId = null, AiReasoning? Reasoning = null, string? User = null);
+    string? ConversationId = null, AiReasoning? Reasoning = null, string? User = null, string? CommandId = null);
 
 // Song suggestions (phase 24) and the agent's commands (phase 25). The
 // suggestion loop is SongSuggestions'; this reads the seed and queues what
@@ -59,6 +61,15 @@ public sealed partial class ApiEndpoint
     {
         app.MapPost("/api/v1/ai/suggestions", (Delegate)SuggestAsync);
         app.MapPost("/api/v1/ai/commands", (Delegate)CommandAsync);
+        // Stops a running command by the caller's commandId (a new spoken command replaces the last): 204, or 404
+        // when none runs by that id. What it did so far stays.
+        app.MapPost("/api/v1/ai/commands/{commandId}/cancel", (string commandId) =>
+        {
+            if (!_runningCommands.TryGetValue(commandId, out var running))
+                return Error(Result.Fail(ApiRequestError.NotFound, $"no command {commandId} runs"));
+            running.Cancel();
+            return Results.NoContent();
+        });
         app.MapGet("/api/v1/ai/chats", () => Json(chats.Chats));
         app.MapGet("/api/v1/ai/chats/{id}", (string id) => Answer(chats.Get(id)));
         app.MapMethods("/api/v1/ai/chats/{id}", [HttpMethods.Patch], (Delegate)((HttpContext c, string id) =>
@@ -176,7 +187,7 @@ public sealed partial class ApiEndpoint
         var request = body.Value!;
         // The agent is told the zone by its name, as a person says it; the
         // tools take it back to the id.
-        string? zoneName = null;
+        string? zoneName = null, zoneId = null;
         var speaker = request.User;
         if (request.Zone is { } zone)
         {
@@ -184,8 +195,12 @@ public sealed partial class ApiEndpoint
             if (!known.IsSuccess)
                 return Error(known.Failure);
             zoneName = known.Value.Name;
+            zoneId = known.Value.Zone;
             speaker ??= known.Value.User;
         }
+        // A plain command (pause, go on, louder, ...) on a zone runs at once: the AI would take seconds a round.
+        if (zoneId is not null && request.ConversationId is null && QuickCommands.Parse(request.Text) is { } quick)
+            return await QuickAsync(request, zoneId, quick, context.RequestAborted).ConfigureAwait(false);
         var user = users.Resolve(speaker);
         if (!user.IsSuccess)
             return Error(user.Failure);
@@ -194,15 +209,40 @@ public sealed partial class ApiEndpoint
         var chat = request.ConversationId is { } chatId && chats.Get(chatId) is { IsSuccess: true } kept ? kept.Value : null;
         var clock = Stopwatch.StartNew();
         var at = DateTimeOffset.UtcNow;
-        events.Publish("ai.commandStarted", new { zone = request.Zone, conversationId = request.ConversationId });
-        var reply = await agent.RunAsync(new AgentCommand(request.Text, zoneName, request.Provider, request.Model,
-            request.ConversationId, request.Reasoning, chat is null ? null : AgentChatStore.History(chat), user.Value), ConnectAgentAsync,
-            context.RequestAborted).ConfigureAwait(false);
+        events.Publish("ai.commandStarted", new { zone = request.Zone, conversationId = request.ConversationId, commandId = request.CommandId });
+        // Each tool call as it ends, for a caller showing what its command does (its own CommandId).
+        void Progress(AgentAction action) => events.Publish("ai.commandAction", new
+        {
+            zone = request.Zone, conversationId = request.ConversationId, commandId = request.CommandId,
+            tool = action.Tool, ok = action.Ok, summary = action.Summary,
+        });
+        // Not the request's: a caller that hangs up must not leave the command half done (the queue read, the songs
+        // found, nothing added). The agent's own timeout bounds it; its caller can cancel it by its commandId.
+        using var stop = new CancellationTokenSource();
+        if (request.CommandId is { Length: > 0 } id)
+            _runningCommands[id] = stop;
+        Result<AgentReply, AiError> reply;
+        try
+        {
+            reply = await agent.RunAsync(new AgentCommand(request.Text, zoneName, request.Provider, request.Model,
+                request.ConversationId, request.Reasoning, chat is null ? null : AgentChatStore.History(chat), user.Value,
+                HouseNow(), Progress), ConnectAgentAsync, stop.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            reply = new AgentReply("Stopped.", [], new AiUsage(0, 0), StoppedBy: "cancelled");
+        }
+        finally
+        {
+            if (request.CommandId is { Length: > 0 } done)
+                _runningCommands.TryRemove(new KeyValuePair<string, CancellationTokenSource>(done, stop));
+        }
         Keep(request, at, reply);
         events.Publish("ai.commandEnded", new
         {
             zone = request.Zone,
             conversationId = request.ConversationId,
+            commandId = request.CommandId,
             ok = reply.IsSuccess,
             toolCalls = reply.IsSuccess ? reply.Value.Actions.Count : 0,
             stoppedBy = reply.IsSuccess ? reply.Value.StoppedBy : ApiError.From(reply.Failure).Error,
@@ -210,6 +250,66 @@ public sealed partial class ApiEndpoint
         });
         return Answer(reply);
     }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CancellationTokenSource> _runningCommands = new(StringComparer.Ordinal);
+
+    // The house for the agent's instructions, a zone a line: its id and name, its rooms, its transport, its volume
+    // and what plays.
+    private string HouseNow() => string.Join('\n', house.Zones().Select(z =>
+    {
+        var queue = z.Queue;
+        var playing = queue?.Items.FirstOrDefault(i => i.Id == queue.Current) is { } item
+            ? $"{item.Title}{(item.Track?.Artist is { Length: > 0 } artist ? $" by {artist}" : "")} (item {item.Id.Value})"
+            : "nothing";
+        var rooms = string.Join(", ", z.Desired?.Clients ?? []);
+        var volume = z.Desired is { } d ? $"{Math.Round(d.Volume * 100):0}%{(d.Muted ? " muted" : "")}" : "?";
+        return $"- {z.Zone}: {z.Name}; rooms {(rooms.Length > 0 ? rooms : "none")}; {queue?.Transport.ToString().ToLowerInvariant() ?? "idle"}; " +
+            $"volume {volume}; {(z.StreamTitle is { Length: > 0 } title ? $"station says \"{title}\"" : $"current {playing}")}";
+    }));
+
+    // A plain command (QuickCommands) run at once on the zone, answered as the agent would answer it.
+    private async Task<IResult> QuickAsync(CommandRequest request, string zone, QuickCommand quick, CancellationToken cancellationToken)
+    {
+        var clock = Stopwatch.StartNew();
+        events.Publish("ai.commandStarted", new { zone = request.Zone, conversationId = (string?)null, commandId = request.CommandId });
+        var tool = quick.Kind.ToString().ToLowerInvariant();
+        string? failure = null, said = null;
+        double? volume = null;
+        switch (quick.Kind)
+        {
+            // Nothing playing: nothing to pause, said so instead of the core's refusal.
+            case QuickKind.Pause when queues.GetQueue(zone) is { IsSuccess: true } q && q.Value.Transport is not (QueueTransport.Playing or QueueTransport.Starting):
+                said = quick.German ? "Es läuft gerade nichts." : "Nothing is playing.";
+                break;
+            case QuickKind.Pause: failure = Failed(await queues.PauseAsync(zone, cancellationToken).ConfigureAwait(false)); break;
+            case QuickKind.Resume: failure = Failed(await queues.PlayAsync(zone, null, cancellationToken).ConfigureAwait(false)); break;
+            case QuickKind.Stop: failure = Failed(await queues.StopAsync(zone, cancellationToken).ConfigureAwait(false)); break;
+            case QuickKind.Next: failure = Failed(await queues.NextAsync(zone, cancellationToken).ConfigureAwait(false)); break;
+            case QuickKind.Previous: failure = Failed(await queues.PreviousAsync(zone, cancellationToken).ConfigureAwait(false)); break;
+            default:
+                var now = house.Zone(zone).Value.Desired?.Volume ?? 0;
+                volume = quick.Kind switch
+                {
+                    QuickKind.Louder => Math.Min(1, now + QuickCommands.Step),
+                    QuickKind.Quieter => Math.Max(0, now - QuickCommands.Step),
+                    QuickKind.Volume => quick.Value,
+                    _ => null,
+                };
+                bool? muted = quick.Kind switch { QuickKind.Mute => true, QuickKind.Unmute => false, _ => null };
+                var set = await house.SetZoneLevelAsync(zone, volume is { } v ? Math.Round(v, 2) : null, muted, cancellationToken).ConfigureAwait(false);
+                failure = set.IsSuccess ? null : set.Failure.Detail;
+                break;
+        }
+        var action = new AgentAction(tool, failure is null, failure ?? $"{{\"zone\":\"{zone}\"}}");
+        events.Publish("ai.commandAction", new { zone = request.Zone, conversationId = (string?)null, commandId = request.CommandId,
+            tool = action.Tool, ok = action.Ok, summary = action.Summary });
+        var reply = new AgentReply(failure ?? said ?? QuickCommands.Reply(quick, volume), [action], new AiUsage(0, 0), failure is null ? null : "failed",
+            Detail: failure, Provider: "galdrun", Model: "shortcut");
+        events.Publish("ai.commandEnded", new { zone = request.Zone, conversationId = (string?)null, commandId = request.CommandId,
+            ok = failure is null, toolCalls = 1, stoppedBy = reply.StoppedBy, ms = clock.ElapsedMilliseconds });
+        return Answer((Result<AgentReply, AiError>)reply);
+    }
+    private static string? Failed<T>(Result<T, QueueError> result) => result.IsSuccess ? null : result.Failure.Detail;
 
     // Every command with a conversation id the agent took is a chat's turn;
     // one the store cannot write is still answered.

@@ -1,0 +1,270 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.TimedPlaysView" x:DataType="vm:TimedPlaysViewModel">
+ <!-- Timed plays (TimedPlaysViewModel): the list (each row its name, what and where, its week at a glance and its
+      switch), and one opened as a page of its own in the settings pages' style; its week is a row per day with its
+      blocks as chips, a chip tapped opens its settings below the week. -->
+ <UserControl.Styles>
+  <StyleInclude Source="/SettingsStyles.axaml" />
+  <!-- A day's letter in a row's week strip: lit where the day has a block. -->
+  <Style Selector="Border.day"><Setter Property="Width" Value="22" /><Setter Property="Height" Value="22" /><Setter Property="Background" Value="#1B2123" /></Style>
+  <Style Selector="Border.day TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#6E7A77" />
+   <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <Style Selector="Border.day.on"><Setter Property="Background" Value="#2C372F" /></Style>
+  <Style Selector="Border.day.on TextBlock"><Setter Property="Foreground" Value="#CBEC97" /></Style>
+  <!-- A block: square as the segments, lit when picked, dim when switched off. No hover or press change. -->
+  <Style Selector="Button.chip"><Setter Property="Background" Value="#1B2123" /><Setter Property="CornerRadius" Value="0" /><Setter Property="MinHeight" Value="40" />
+   <Setter Property="Padding" Value="12,0" /><Setter Property="Margin" Value="0,0,8,8" /><Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.chip:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#1B2123" /></Style>
+  <Style Selector="Button.chip:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
+  <Style Selector="Button.chip.off"><Setter Property="Opacity" Value="0.45" /></Style>
+  <!-- The popup's From and To tiles (the one the grids set is lit) and its hour and minute cells. -->
+  <Style Selector="Button.tile"><Setter Property="Background" Value="#101315" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="12,8" />
+   <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="BorderThickness" Value="2" />
+   <Setter Property="BorderBrush" Value="#2E3638" /></Style>
+  <Style Selector="Button.tile:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tile:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#101315" /><Setter Property="BorderBrush" Value="#2E3638" /></Style>
+  <Style Selector="Button.tile.on"><Setter Property="BorderBrush" Value="#CBEC97" /></Style>
+  <Style Selector="Button.tile.on:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tile.on:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="BorderBrush" Value="#CBEC97" /></Style>
+  <Style Selector="Button.tile:pressed, Button.cell:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
+  <Style Selector="Button.tile TextBlock.big"><Setter Property="FontSize" Value="34" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
+  <Style Selector="Button.tile.on TextBlock.big"><Setter Property="Foreground" Value="#CBEC97" /></Style>
+  <Style Selector="Button.cell"><Setter Property="Background" Value="#252D30" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="0" />
+   <Setter Property="MinHeight" Value="44" /><Setter Property="Margin" Value="2" /><Setter Property="HorizontalAlignment" Value="Stretch" />
+   <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="FontSize" Value="15" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="Button.cell:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.cell:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#252D30" /></Style>
+  <Style Selector="Button.cell.selected"><Setter Property="Background" Value="#CBEC97" /><Setter Property="Foreground" Value="#101315" /></Style>
+  <Style Selector="Button.cell.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.cell.selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#CBEC97" /><Setter Property="Foreground" Value="#101315" /></Style>
+  <Style Selector="Button.chip.selected"><Setter Property="Background" Value="#CBEC97" /><Setter Property="Foreground" Value="#101315" /></Style>
+  <Style Selector="Button.chip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.chip.selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#CBEC97" /><Setter Property="Foreground" Value="#101315" /></Style>
+ </UserControl.Styles>
+ <Grid>
+  <Arc Classes="busy" Width="40" Height="40" StrokeThickness="3" IsVisible="{Binding IsLoading}" VerticalAlignment="Top" Margin="0,80,0,0" />
+
+  <!-- The list. -->
+  <ScrollViewer IsVisible="{Binding !IsOpen}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760" IsVisible="{Binding !IsLoading}">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+     <TextBlock Text="A playlist started and stopped in some rooms on a weekly schedule." Classes="note" VerticalAlignment="Center" TextWrapping="Wrap" />
+     <Button x:Name="NewTimedPlayButton" Grid.Column="1" Classes="action" Margin="12,0,0,0" Content="New" Command="{Binding NewCommand}" AutomationProperties.Name="New timed play" />
+    </Grid>
+    <TextBlock Text="No timed play yet: add one with New." Classes="note" IsVisible="{Binding IsEmpty}" Margin="0,16,0,0" />
+    <ItemsControl x:Name="TimedPlayList" ItemsSource="{Binding Rows}">
+     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TimedPlayRow">
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <Button Classes="sectionrow" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+         Command="{Binding $parent[vm:TimedPlaysView].((vm:TimedPlaysViewModel)DataContext).OpenPlayCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
+         AutomationProperties.Name="{Binding Name}">
+         <Grid ColumnDefinitions="Auto,*">
+          <Path Classes="icon" Data="M 12,21 a 9,9 0 1,1 0.01,0 M 12,7 L 12,12 L 15.5,14" VerticalAlignment="Top" Margin="0,2,0,0" />
+          <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="4">
+           <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Border Classes="badge on" MinWidth="0" IsVisible="{Binding Running}" VerticalAlignment="Center"><TextBlock Text="Running" /></Border>
+           </StackPanel>
+           <TextBlock Text="{Binding Summary}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+           <ItemsControl ItemsSource="{Binding Days}" Margin="0,4,0,0">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:DayMark">
+             <Border Classes="day" Classes.on="{Binding On}"><TextBlock Text="{Binding Letter}" /></Border>
+            </DataTemplate></ItemsControl.ItemTemplate>
+           </ItemsControl>
+           <TextBlock Text="{Binding Week}" Classes="note" TextWrapping="Wrap" />
+          </StackPanel>
+         </Grid>
+        </Button>
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding Enabled}" OnContent="" OffContent="" VerticalAlignment="Center"
+         AutomationProperties.Name="{Binding Name, StringFormat='{}{0} active'}" />
+       </Grid>
+      </Border>
+     </DataTemplate></ItemsControl.ItemTemplate>
+    </ItemsControl>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- One timed play. -->
+  <ScrollViewer IsVisible="{Binding IsOpen}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760" IsVisible="{Binding !IsLoading}">
+    <Border Classes="setting">
+     <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+       <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Text="Active" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Border Classes="badge on" MinWidth="0" IsVisible="{Binding Running}" VerticalAlignment="Center"><TextBlock Text="Running" /></Border>
+       </StackPanel>
+       <TextBlock Text="Off: it starts nothing until it is switched on again." Classes="note" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding Enabled}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Active" />
+     </Grid>
+    </Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Name" />
+     <TextBox x:Name="TimedPlayName" Text="{Binding Name}" MaxLength="64" AutomationProperties.Name="Name" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Playlist" />
+     <ComboBox ItemsSource="{Binding PlaylistChoices}" SelectedItem="{Binding SelectedPlaylist}" ItemTemplate="{StaticResource Option}"
+      PlaceholderText="Pick a playlist…" HorizontalAlignment="Stretch" AutomationProperties.Name="Playlist" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Rooms" />
+     <ItemsControl ItemsSource="{Binding Rooms}">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TimedRoom">
+       <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsOn}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Name}" />
+       </Grid>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     <TextBlock Text="It starts in those of them that play nothing, as one zone; when none is free it does not start." Classes="note" />
+    </StackPanel></Border>
+    <Border Classes="setting"><vm:StepSlider DataContext="{Binding Volume}" /></Border>
+    <Border Classes="setting"><StackPanel Classes="field">
+     <TextBlock Classes="label" Text="Repeat" />
+     <ListBox Classes="segments" ItemsSource="{Binding RepeatChoices}" SelectedItem="{Binding SelectedRepeat}" AutomationProperties.Name="Repeat" />
+    </StackPanel></Border>
+    <Border Classes="setting">
+     <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="Shuffle" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding Shuffle}" OnContent="" OffContent="" AutomationProperties.Name="Shuffle" />
+     </Grid>
+    </Border>
+    <Border Classes="setting">
+     <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+       <TextBlock Text="AutoFill" FontWeight="SemiBold" />
+       <TextBlock Text="When the playlist ends, music like it plays on." Classes="note" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoFill}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="AutoFill" />
+     </Grid>
+    </Border>
+    <Border Classes="setting"><vm:StepSlider DataContext="{Binding FadeIn}" /></Border>
+    <Border Classes="setting"><vm:StepSlider DataContext="{Binding FadeOut}" /></Border>
+
+    <!-- The week: a row per day, its blocks as chips and a + for another. -->
+    <Border Classes="setting"><StackPanel Spacing="4">
+     <TextBlock Classes="part" Text="Times" />
+     <TextBlock Text="Tap a time to change it, hold it to copy it to other days, + adds one. Times that touch (24:00 and 00:00) play on." Classes="note" Margin="0,0,0,6" />
+     <ItemsControl ItemsSource="{Binding Days}">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TimedDay">
+       <Grid ColumnDefinitions="104,*,Auto" Margin="0,4">
+        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Top" Margin="0,10,0,0" TextTrimming="CharacterEllipsis" />
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding Blocks}">
+         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TimedBlock">
+          <Button Classes="chip" Classes.off="{Binding Off}" Content="{Binding Text}" Click="ChipClick" Holding="ChipHolding" />
+         </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Grid.Column="2" Classes="mute" BorderThickness="0" VerticalAlignment="Top" ToolTip.Tip="Add a time"
+         AutomationProperties.Name="{Binding Name, StringFormat='Add a time on {0}'}"
+         Command="{Binding $parent[vm:TimedPlaysView].((vm:TimedPlaysViewModel)DataContext).AddBlockCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+         <Path Classes="speaker" Data="M 4,10 L 16,10 M 10,4 L 10,16" />
+        </Button>
+       </Grid>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     <TextBlock Text="{Binding BlockNote}" Classes="note warn" IsVisible="{Binding BlockNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel></Border>
+
+    <Border Classes="setting"><StackPanel Spacing="8">
+     <TextBlock Text="At a time's end the zone stops, but only if this timed play started it and it still plays its playlist." Classes="note" />
+     <Button Classes="action danger" Margin="0" Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" HorizontalAlignment="Left" />
+    </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+  <!-- A time's popup (a chip tapped, or a day's +), sized to fit without scrolling: From and To as two tiles, the
+       lit one set by the hour grid (3 rows of 8) and the minute grid (2 rows of 6, 5-minute steps); whether it is active, resumes and
+       has its own volume. OK keeps it, Cancel or a tap beside not; the bin in its title row removes it. -->
+  <Grid x:Name="BlockPopup" IsVisible="{Binding BlockDialog}">
+   <Border Background="#A6000000" Tapped="ScrimTapped" />
+   <Border Classes="dialog" Margin="8,12,8,8" MaxWidth="560" Padding="16">
+    <ScrollViewer VerticalScrollBarVisibility="Hidden">
+     <StackPanel Spacing="10">
+      <Grid ColumnDefinitions="*,Auto">
+       <TextBlock Text="{Binding BlockTitle}" Classes="section" FontSize="18" VerticalAlignment="Center" />
+       <Button Grid.Column="1" Classes="mute" BorderThickness="0" Command="{Binding RemoveBlockCommand}" IsVisible="{Binding !IsNewBlock}"
+        AutomationProperties.Name="Remove this time" ToolTip.Tip="Remove this time">
+        <Path Classes="speaker" Data="M 4,6 L 16,6 M 8,6 L 8,3.5 L 12,3.5 L 12,6 M 5.5,6 L 6.5,17 L 13.5,17 L 14.5,6" />
+       </Button>
+      </Grid>
+      <Grid ColumnDefinitions="*,10,*">
+       <Button x:Name="FromTile" Classes="tile" Classes.on="{Binding !EditingTo}" Command="{Binding EditStartCommand}" AutomationProperties.Name="From">
+        <StackPanel><TextBlock Text="From" Classes="note" HorizontalAlignment="Center" /><TextBlock Classes="big" Text="{Binding FromText}" /></StackPanel>
+       </Button>
+       <Button x:Name="ToTile" Grid.Column="2" Classes="tile" Classes.on="{Binding EditingTo}" Command="{Binding EditEndCommand}" AutomationProperties.Name="To">
+        <StackPanel><TextBlock Text="To" Classes="note" HorizontalAlignment="Center" /><TextBlock Classes="big" Text="{Binding ToText}" /></StackPanel>
+       </Button>
+      </Grid>
+      <TextBlock Classes="note" Text="Hour" />
+      <ItemsControl ItemsSource="{Binding Hours}" Margin="-2,-6,-2,0">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TimeCell">
+        <Button Classes="cell" Classes.selected="{Binding Selected}" Content="{Binding Label}" AutomationProperties.Name="{Binding Label, StringFormat='Hour {0}'}"
+         Command="{Binding $parent[vm:TimedPlaysView].((vm:TimedPlaysViewModel)DataContext).PickHourCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Classes="note" Text="Minute" />
+      <ItemsControl ItemsSource="{Binding Minutes}" Margin="-2,-6,-2,0">
+       <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TimeCell">
+        <Button Classes="cell" Classes.selected="{Binding Selected}" Content="{Binding Label}" AutomationProperties.Name="{Binding Label, StringFormat='Minute {0}'}"
+         Command="{Binding $parent[vm:TimedPlaysView].((vm:TimedPlaysViewModel)DataContext).PickMinuteCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding BlockNote}" Classes="note warn" IsVisible="{Binding BlockNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <Grid ColumnDefinitions="*,Auto">
+       <TextBlock Text="Active" FontWeight="SemiBold" VerticalAlignment="Center" />
+       <ToggleSwitch Grid.Column="1" IsChecked="{Binding BlockEnabled}" OnContent="" OffContent="" AutomationProperties.Name="Time active" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto">
+       <TextBlock Text="Resume where it stopped" FontWeight="SemiBold" VerticalAlignment="Center" />
+       <ToggleSwitch Grid.Column="1" IsChecked="{Binding BlockResume}" OnContent="" OffContent="" AutomationProperties.Name="Resume" />
+      </Grid>
+      <Grid ColumnDefinitions="*,Auto">
+       <TextBlock Text="Own volume" FontWeight="SemiBold" VerticalAlignment="Center" />
+       <ToggleSwitch Grid.Column="1" IsChecked="{Binding BlockOwnVolume}" OnContent="" OffContent="" AutomationProperties.Name="Own volume" />
+      </Grid>
+      <vm:StepSlider DataContext="{Binding BlockVolume}" IsVisible="{Binding $parent[vm:TimedPlaysView].((vm:TimedPlaysViewModel)DataContext).BlockOwnVolume, FallbackValue=False}" />
+      <Grid ColumnDefinitions="*,12,*" Margin="0,4,0,0">
+       <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelBlockCommand}" />
+       <Button x:Name="BlockOkButton" Grid.Column="2" Classes="galdrun" Content="OK" HorizontalAlignment="Stretch" Command="{Binding SaveBlockCommand}" IsEnabled="{Binding BlockValid}" />
+      </Grid>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+
+  <!-- Copy a time (a long press on its chip): the other days as switches, quick picks for weekdays, the weekend or
+       every day. A day where it would overlap is left out (the week's note says which). -->
+  <Grid x:Name="CopyPopup" IsVisible="{Binding CopyDialog}">
+   <Border Background="#A6000000" Tapped="CopyScrimTapped" />
+   <Border Classes="dialog" Margin="8,12,8,8" MaxWidth="560" Padding="16">
+    <StackPanel Spacing="10">
+     <TextBlock Text="{Binding CopyTitle}" Classes="section" FontSize="18" TextWrapping="Wrap" />
+     <UniformGrid Columns="3">
+      <Button Classes="cell" Content="Weekdays" Command="{Binding CopyPickCommand}" CommandParameter="weekdays" />
+      <Button Classes="cell" Content="Weekend" Command="{Binding CopyPickCommand}" CommandParameter="weekend" />
+      <Button Classes="cell" Content="Every day" Command="{Binding CopyPickCommand}" CommandParameter="all" />
+     </UniformGrid>
+     <ItemsControl ItemsSource="{Binding CopyDays}">
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:CopyDay">
+       <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsOn}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Name}" />
+       </Grid>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     <Grid ColumnDefinitions="*,12,*" Margin="0,4,0,0">
+      <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelCopyCommand}" />
+      <Button x:Name="CopyOkButton" Grid.Column="2" Classes="galdrun" Content="Copy" HorizontalAlignment="Stretch" Command="{Binding CopyCommand}" />
+     </Grid>
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

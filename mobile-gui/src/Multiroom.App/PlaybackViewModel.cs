@@ -10,7 +10,6 @@ public sealed partial class PlaybackViewModel : ObservableObject
 {
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
     private PlaybackSnapshot _snapshot = new([], []);
-    private string? _selectWhenAvailable;
     private readonly LatestValue _zoneVolumeSend;
     private string? _zoneVolumeTarget;
     private bool _applyingZoneVolume;
@@ -34,7 +33,6 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // The zones as people call them, in Zones' order; a picker selects by Zone (the id).
     [ObservableProperty] private IReadOnlyList<ZoneChoice> _zoneChoices = [];
     [ObservableProperty] private QueueRow? _selectedItem;
-    [ObservableProperty] private string _newZone = "";
     [ObservableProperty] private string _title = "Nothing playing";
     [ObservableProperty] private string _subtitle = "Choose music to fill the room";
     [ObservableProperty] private string _transport = "Stopped";
@@ -62,6 +60,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
     public bool IsPlaying => Queue?.Transport is QueueTransport.Playing or QueueTransport.Starting;
     public string PlayPauseLabel => IsPlaying ? "Pause" : "Play";
     public string? ZoneName => _snapshot.Zones.FirstOrDefault(z => z.Zone == SelectedZone)?.DisplayName ?? SelectedZone;
+    // Every room the server knows (Timed plays picks among them).
+    public IReadOnlyList<RoomView> AllRooms => _snapshot.Rooms;
     public string ZoneNameOf(string zone) => _snapshot.Zones.FirstOrDefault(z => z.Zone == zone)?.DisplayName ?? zone;
     public string ZonePosition => $"Zone {Zones.ToList().IndexOf(SelectedZone ?? "") + 1} of {Zones.Count}: {ZoneName}";
     public IReadOnlyList<bool> ZoneIndicators => Zones.Select(zone => zone == SelectedZone).ToArray();
@@ -140,8 +140,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
         if (!Zones.SequenceEqual(names)) Zones = names;
         var choices = snapshot.Zones.Select(z => new ZoneChoice(z.Zone, z.DisplayName)).ToArray();
         if (!ZoneChoices.SequenceEqual(choices)) ZoneChoices = choices;
-        if (_selectWhenAvailable is { } desired && Zones.Contains(desired)) { SelectedZone = desired; _selectWhenAvailable = null; }
-        else if (SelectedZone is null || !Zones.Contains(SelectedZone))
+        if (SelectedZone is null || !Zones.Contains(SelectedZone))
             SelectedZone = PreferredZone is { } preferred && Zones.Contains(preferred) ? preferred : Zones.FirstOrDefault();
         if (SelectedZone is not null) PreferredZone = SelectedZone;
         Update();
@@ -364,7 +363,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
                 throw new ApiException(System.Net.HttpStatusCode.OK, "invalidResponse", "The server returned an unexpected response.");
             SetMarks(statuses[0], likeItem is null ? null : statuses[^1]);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested) { }
+        // Superseded by a newer read: however the cut connection failed (Android: "Socket closed"), it is no error.
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException && token.IsCancellationRequested && !ct.IsCancellationRequested) { }
         finally { if (ReferenceEquals(_markRead, read)) _markRead = null; }
     }
 
@@ -591,8 +591,6 @@ public sealed partial class PlaybackViewModel : ObservableObject
         catch (ApiException e) { SaveError = e.Message; }
     });
 
-    [RelayCommand] private Task RemoveItemAsync(QueueRow? row) => _execute(async (api, ct) =>
-    { if (SelectedZone is { } zone && row is not null) await api.RemoveQueueAsync(zone, row.Item.Id, ct); });
     [RelayCommand] private Task MoveToAsync(QueueRowMove? move) => _execute(async (api, ct) =>
     {
         if (SelectedZone is not { } zone || move is not { Row: { } row }) return;
@@ -604,15 +602,6 @@ public sealed partial class PlaybackViewModel : ObservableObject
         try { await api.MoveQueueAsync(zone, row.Item.Id, to, ct); }
         catch { if (Items.IndexOf(row) is var at && at >= 0) Items.Move(at, from); throw; }
     });
-    [RelayCommand] private Task CreateZoneAsync() => _execute(async (api, ct) =>
-    {
-        if (string.IsNullOrWhiteSpace(NewZone)) return;
-        var name = NewZone.Trim();
-        if (Zones.Contains(name)) { SelectedZone = name; return; }
-        await api.SetClientsAsync(name, [], ct); _selectWhenAvailable = name;
-    });
-    [RelayCommand] private Task DeleteZoneAsync() => _execute(async (api, ct) =>
-    { if (SelectedZone is { } zone) await api.DeleteZoneAsync(zone, ct); });
     [RelayCommand] private Task SaveMembershipAsync() => _execute(async (api, ct) =>
     {
         if (SelectedZone is not { } zone) return;
@@ -744,8 +733,18 @@ public sealed record QueueRow(QueueItem Item, bool IsCurrent, int Number)
 {
     public string Title => Item.Track?.Title ?? Item.Station?.Name ?? (Item.Item as MediaGroup)?.Title ?? "";
     public string? Artwork => Item.Item.ArtworkId;
-    public string Length => Item.Station is not null ? "LIVE" : Item.Track?.Duration is { } length
-        ? length.ToString(length.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss") : "";
+    public string Length => MediaLength(Item.Item);
+
+    internal static string MediaLength(MediaItem item)
+    {
+        if (item is RadioStation)
+            return "LIVE";
+        var duration = item switch { Track track => track.Duration, MediaGroup group => group.Duration, _ => null };
+        if (duration is not { } length)
+            return "";
+        return length.TotalHours >= 1 ? $"{(long)length.TotalHours}:{length.ToString(@"mm\:ss")}" : length.ToString(@"m\:ss");
+    }
+
     public string Subtitle => Item.Track is { } track ? string.Join(" · ", new[] { track.Artist, track.Album }.Where(t => !string.IsNullOrEmpty(t)))
         : Item.Station is { } station ? string.Join(" · ", new[] { station.Genre, "Radio" }.Where(t => !string.IsNullOrEmpty(t)))
         : (Item.Item as MediaGroup)?.Artist ?? "";

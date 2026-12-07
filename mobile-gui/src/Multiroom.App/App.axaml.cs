@@ -11,6 +11,10 @@ public partial class App : Application
     // The phone's volume keys (Android's activity): +1 up, -1 down; true when the app took the press. Set by the
     // shown MainView.
     public static Func<int, bool>? VolumeKey { get; set; }
+    // The phone's speech (Android's activity): Listen asks its speech recognition for what is said (null: nothing or
+    // cancelled); Speak reads a text aloud (empty stops). Null where the platform has none (typing only).
+    public static Func<Task<string?>>? Listen { get; set; }
+    public static Action<string>? Speak { get; set; }
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

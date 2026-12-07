@@ -16,7 +16,7 @@ namespace Multiroom.Server.Ai.Agent;
 // User is who speaks, a name UserStore knows; empty or null is the household.
 public sealed record AgentCommand(string Text, string? Zone = null, string? Provider = null, string? Model = null,
     string? ConversationId = null, AiReasoning? Reasoning = null, IReadOnlyList<AiMessage>? History = null,
-    string? User = null);
+    string? User = null, string? House = null, Action<AgentAction>? Progress = null);
 
 // One tool call: which tool, whether it answered, and in one line what was
 // asked (or, when it failed, why).
@@ -79,7 +79,8 @@ public sealed partial class MultiroomAgent(AiProviderRegistry ai, AiInstructions
     // What the agent is told (AiInstructions.Agent), with the zone filled in,
     // and the parts that apply: the web search, who speaks, and that it may
     // ask back in a conversation.
-    public string SystemPrompt(string? zone, bool webSearch = false, string? user = null, bool conversation = false)
+    // House: the zones as they are now (ApiEndpoint.HouseNow), so the model need not read them first: a round less.
+    public string SystemPrompt(string? zone, bool webSearch = false, string? user = null, bool conversation = false, string? house = null)
     {
         var text = instructions.Agent;
         var system = new StringBuilder(AiInstructions.Fill(text.System, "zone",
@@ -90,6 +91,8 @@ public sealed partial class MultiroomAgent(AiProviderRegistry ai, AiInstructions
             system.Append('\n').Append(AiInstructions.Fill(speaker, "user", user.Trim()));
         if (conversation && text.AskBack is { Length: > 0 } ask)
             system.Append('\n').Append(ask);
+        if (!string.IsNullOrWhiteSpace(house) && text.House is { Length: > 0 } now)
+            system.Append('\n').Append(AiInstructions.Fill(now, "house", house.Trim()));
         return system.ToString();
     }
     // `connect` opens the MCP connection for the agent's caller; it is closed
@@ -145,7 +148,7 @@ public sealed partial class MultiroomAgent(AiProviderRegistry ai, AiInstructions
             List<AiTool> tools = [.. listed.Select(t => new AiTool(t.Name, t.Description ?? "", t.JsonSchema))];
             // Phase 27: the vendor's own search, where the owner allows it and it has one.
             var webSearch = ai.Settings.Lookup == AiWebLookup.WhenAvailable && ai.Supports(provider, AiCapability.WebSearch);
-            var system = SystemPrompt(command.Zone, webSearch, command.User, command.ConversationId is not null);
+            var system = SystemPrompt(command.Zone, webSearch, command.User, command.ConversationId is not null, command.House);
 
             while (stoppedBy is null)
             {
@@ -176,7 +179,9 @@ public sealed partial class MultiroomAgent(AiProviderRegistry ai, AiInstructions
                         break;
                     }
                     var (ok, text) = await CallAsync(client, call, token).ConfigureAwait(false);
-                    actions.Add(new AgentAction(call.Name, ok, Cut(ok ? Compact(call.Arguments) : text, MaxSummary)));
+                    var action = new AgentAction(call.Name, ok, Cut(ok ? Compact(call.Arguments) : text, MaxSummary));
+                    actions.Add(action);
+                    command.Progress?.Invoke(action);
                     messages.Add(new AiMessage(AiRole.Tool, Cut(text, MaxToolResult), ToolCallId: call.Id, IsError: !ok));
                 }
                 if (stoppedBy is null && input + output > limits.TokenBudget)

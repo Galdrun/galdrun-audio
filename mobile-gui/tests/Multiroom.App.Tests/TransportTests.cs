@@ -14,6 +14,22 @@ public sealed class FakeHttp(Func<HttpRequestMessage, CancellationToken, Task<Ht
 
 public sealed class TransportTests
 {
+    // A connection kept for reuse that was closed meanwhile fails at once ("socket closed"): the request goes once
+    // more, with its body, on a new one. Liking and favouriting failed so on Android.
+    [Fact]
+    public async Task A_write_on_a_closed_connection_is_sent_once_more()
+    {
+        var bodies = new List<string>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
+        {
+            bodies.Add(await r.Content!.ReadAsStringAsync(ct));
+            if (bodies.Count == 1) throw new HttpRequestException("Socket closed", new IOException("Socket closed"));
+            return FakeHttp.Json("""{"id":1}""", HttpStatusCode.Created);
+        }));
+        await api.SendJsonAsync(HttpMethod.Post, "likes", new { track = "x" }, TestContext.Current.CancellationToken);
+        Assert.Equal(2, bodies.Count); Assert.Equal(bodies[0], bodies[1]);
+    }
+
     [Theory]
     [InlineData("http://localhost:4725", "http://localhost:4725/api/v1/")]
     [InlineData("https://music.example/api/v1/", "https://music.example/api/v1/")]

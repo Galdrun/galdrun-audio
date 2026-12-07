@@ -157,6 +157,20 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
 
     // --- the queue ----------------------------------------------------------
 
+    public Task<Failure<QueueError>?> FillDurationsAsync(IReadOnlyDictionary<(string, string), TimeSpan> durations)
+    {
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            if (item.Track is not { Duration: null } track)
+                continue;
+            var updated = TrackDurations.Fill(track, durations);
+            if (updated != track)
+                _items[i] = item with { Track = updated };
+        }
+        return Task.FromResult<Failure<QueueError>?>(null);
+    }
+
     public async Task<Failure<QueueError>?> AddAsync(IEnumerable<QueueEntry> entries, int? index)
     {
         if (index is { } at && (at < 0 || at > _items.Count))
@@ -260,6 +274,11 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
         {
             if (ItemOf(named) is not { } chosen)
                 return NoItem(named);
+            // The paused current item named again resumes where it was paused. Its saved place, used once at its
+            // first start, took a book back there or to its beginning (an agent's "play the book" after a pause did).
+            // Playing, named again it starts over, as a tap on it in the queue does.
+            if (named == _current && !fromStart && _transport is QueueTransport.Paused)
+                return await PlayAsync(null).ConfigureAwait(false);
             var (from, at) = !fromStart && SavedPlace(chosen) is { } saved
                 ? saved
                 : (new Spot(named, FirstPart(chosen)), 0UL);

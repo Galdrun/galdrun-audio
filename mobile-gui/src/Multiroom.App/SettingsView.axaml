@@ -40,6 +40,36 @@
          AutomationProperties.Name="Show performance" />
        </Grid>
       </Border>
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Close the menu after choosing" FontWeight="SemiBold" />
+         <TextBlock Text="A page chosen in the menu closes it. Off: the menu stays open from page to page." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch x:Name="CloseMenuOnPickSwitch" Grid.Column="1" IsChecked="{Binding Shell.CloseMenuOnPick}" OnContent="" OffContent="" Margin="12,0,0,0"
+         AutomationProperties.Name="Close the menu after choosing" />
+       </Grid>
+      </Border>
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Talk to Galdrun" FontWeight="SemiBold" />
+         <TextBlock Text="A microphone at the top right for a quick command: say what you want, Galdrun does it and answers. For a talk, open Assistant in the menu." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch x:Name="ShowAssistantSwitch" Grid.Column="1" IsChecked="{Binding Shell.ShowAssistant}" OnContent="" OffContent="" Margin="12,0,0,0"
+         AutomationProperties.Name="Talk to Galdrun" />
+       </Grid>
+      </Border>
+      <Border Classes="setting" IsVisible="{Binding Shell.ShowAssistant}">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Show what Galdrun does" FontWeight="SemiBold" />
+         <TextBlock Text="While a spoken command runs, each step over the top of the page; off: only the answer as a short note." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch x:Name="ShowCommandStepsSwitch" Grid.Column="1" IsChecked="{Binding Shell.ShowCommandSteps}" OnContent="" OffContent="" Margin="12,0,0,0"
+         AutomationProperties.Name="Show what Galdrun does" />
+       </Grid>
+      </Border>
      </StackPanel>
 
      <!-- Server core: the cores this server hears; the one connected is lit. -->
@@ -98,12 +128,55 @@
       <Border Classes="setting"><vm:StepSlider DataContext="{Binding SleepFade}" /></Border>
      </StackPanel>
 
+     <!-- Listeners: add one by name; remove asks whether their marks go to the household or with them. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Listeners}">
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Add a listener" />
+       <Grid ColumnDefinitions="*,Auto">
+        <TextBox x:Name="NewListenerBox" Text="{Binding NewListener}" MaxLength="40" PlaceholderText="Name (no login)" AutomationProperties.Name="New listener's name" />
+        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Add" Command="{Binding AddListenerCommand}" />
+       </Grid>
+       <TextBlock Text="A like, a favourite or a play may be one person's. Without a listener it is the household's. A room's listener is set on its client's page, under Listening." Classes="note" />
+      </StackPanel></Border>
+      <Border Classes="setting" IsVisible="{Binding !HasListeners}">
+       <TextBlock Text="No listeners yet: every like, favourite and play is the household's." Classes="note" />
+      </Border>
+      <ItemsControl ItemsSource="{Binding ListenerRows}">
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ListenerRow">
+        <Border Classes="setting"><StackPanel Spacing="10">
+         <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+           <TextBlock Text="{Binding Added}" Classes="note" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="mute" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" ToolTip.Tip="Remove"
+           Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).AskRemoveListenerCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
+           <Path Classes="speaker" Data="M 4,6 L 16,6 M 8,6 L 8,3.5 L 12,3.5 L 12,6 M 5.5,6 L 6.5,17 L 13.5,17 L 14.5,6" />
+          </Button>
+         </Grid>
+         <StackPanel Spacing="8" IsVisible="{Binding Asking}">
+          <TextBlock Text="Their likes, favourites, plays and book positions: move them to the household, or delete them? Their proposals go either way." Classes="note" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+           <Button Classes="action" Margin="0" Content="Move to household"
+            Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).KeepListenerDataCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+           <Button Classes="action danger" Margin="0" Content="Delete them"
+            Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).DeleteListenerDataCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
+          </StackPanel>
+         </StackPanel>
+        </StackPanel></Border>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </StackPanel>
+
      <!-- Core audio: the timings the running core takes, then the rest as it read them at its start. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='Core audio'}">
       <TextBlock Text="{Binding AudioNote}" Classes="note warn" IsVisible="{Binding AudioNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
       <ItemsControl ItemsSource="{Binding Timings}">
        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:StepValue"><Border Classes="setting"><vm:StepSlider /></Border></DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
+      <Border Classes="setting" IsVisible="{Binding Timings.Count}">
+       <Button Classes="action danger" Margin="0" Content="{Binding DefaultsLabel}" Command="{Binding SetAudioDefaultsCommand}" HorizontalAlignment="Left" />
+      </Border>
       <Border Classes="setting" IsVisible="{Binding AudioFixed.Count}"><StackPanel>
        <TextBlock Classes="part" Text="Read at the core's start" />
        <ItemsControl ItemsSource="{Binding AudioFixed}" ItemTemplate="{StaticResource FactRow}" />
@@ -125,13 +198,117 @@
       <Border Classes="setting"><StackPanel Classes="field">
        <TextBlock Classes="label" Text="Log level" />
        <ListBox Classes="segments" ItemsSource="{Binding LogLevels}" SelectedItem="{Binding SelectedLogLevel}" AutomationProperties.Name="Log level" />
-       <TextBlock Text="How much the server and its core write to their logs." Classes="note" />
       </StackPanel></Border>
+     </StackPanel>
+
+     <!-- The AI's proposals and defaults: the Providers page's AI (Shell.ProviderSettings), which also lists the providers. -->
+     <!-- Proposals: the AI's background runs. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='Proposals'}">
+      <StackPanel DataContext="{Binding Shell.ProviderSettings}" x:DataType="vm:ProvidersViewModel">
+      <TextBlock Text="Proposals need an AI. Switch one on and set it up under AI providers." Classes="note warn" IsVisible="{Binding !HasAi}" />
+      <StackPanel IsVisible="{Binding HasAi}">
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Background runs" FontWeight="SemiBold" />
+         <TextBlock Text="What the house or a listener might like, proposed now and then." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProposalsOn}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Background runs" />
+       </Grid>
+      </Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Interval}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Debounce}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding RunsPerDay}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Tracks}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Albums}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Artists}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Audiobooks}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Keep}" /></Border>
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Request" />
+       <Grid ColumnDefinitions="*,Auto">
+        <TextBox Text="{Binding ProposalRequest}" PlaceholderText="Instructions (default: the house's taste)" TextWrapping="Wrap" AutomationProperties.Name="Request" />
+        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Save" Command="{Binding SaveRequestCommand}" />
+       </Grid>
+       <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
+        <Grid>
+         <Button Classes="action" Margin="0" Content="Run now" Command="{Binding RefreshProposalsCommand}" IsEnabled="{Binding !ProposalsRunning}" />
+         <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding ProposalsRunning}" />
+        </Grid>
+        <TextBlock Text="Proposals calculating…" Classes="note" VerticalAlignment="Center" IsVisible="{Binding ProposalsRunning}" />
+       </StackPanel>
+      </StackPanel></Border>
+      </StackPanel>
+           </StackPanel>
+     </StackPanel>
+
+     <!-- AI defaults. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='AI defaults'}">
+      <StackPanel DataContext="{Binding Shell.ProviderSettings}" x:DataType="vm:ProvidersViewModel">
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Default provider" />
+       <ComboBox ItemsSource="{Binding ProviderChoices}" SelectedItem="{Binding DefaultProvider}" AutomationProperties.Name="Default provider">
+        <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AiProviderItem">
+         <StackPanel Orientation="Horizontal" Spacing="10">
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AiMark}" />
+          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+         </StackPanel>
+        </DataTemplate></ComboBox.ItemTemplate>
+       </ComboBox>
+       <TextBlock Classes="label" Text="Default model" Margin="0,6,0,0" />
+       <Button x:Name="ModelButton" Classes="sectionrow picker" Command="{Binding OpenModelsCommand}" AutomationProperties.Name="Default model">
+        <Grid ColumnDefinitions="*,Auto">
+         <TextBlock Text="{Binding DefaultModelLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+         <Path Grid.Column="1" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
+        </Grid>
+       </Button>
+       <!-- The default provider's processing tier, where it has tiers (OpenAI's flex or priority, Groq's flex). -->
+       <StackPanel Classes="field" IsVisible="{Binding HasTiers}" Margin="0,6,0,0">
+        <TextBlock Classes="label" Text="Processing tier" />
+        <ListBox Classes="segments" ItemsSource="{Binding TierChoices}" SelectedItem="{Binding SelectedTier}" AutomationProperties.Name="Processing tier" />
+        <TextBlock Text="How the provider schedules its answers: flex is cheaper and may be slower, priority faster and dearer." Classes="note" />
+       </StackPanel>
+      </StackPanel></Border>
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Reasoning: the assistant" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningAgent}" AutomationProperties.Name="Reasoning of the assistant" />
+       <TextBlock Classes="label" Text="Reasoning: suggestions" Margin="0,8,0,0" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningSuggestions}" AutomationProperties.Name="Reasoning of suggestions" />
+      </StackPanel></Border>
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Web lookup" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.WebLookups}" SelectedItem="{Binding WebLookup}" AutomationProperties.Name="Web lookup" />
+      </StackPanel></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Timeout}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding ToolCalls}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding TokenBudget}" /></Border>
+      <Border Classes="setting"><vm:StepSlider DataContext="{Binding Concurrent}" /></Border>
+           </StackPanel>
      </StackPanel>
 
     </StackPanel>
    </ScrollViewer>
   </Grid>
+  </Grid>
+  <!-- The default model: the provider's models, filtered by what is typed; what is typed can be used as it is. -->
+  <Grid x:Name="ModelDialog" DataContext="{Binding Shell.ProviderSettings}" x:DataType="vm:ProvidersViewModel" IsVisible="{Binding ModelDialog}">
+   <Border Background="#A6000000" Tapped="ModelScrimTapped" />
+   <Border Classes="dialog" Margin="24,40,24,24">
+    <StackPanel Spacing="12">
+     <TextBlock Text="Default model" Classes="section" FontSize="18" />
+     <TextBox Text="{Binding ModelFilter}" PlaceholderText="Search or type a model" AutomationProperties.Name="Search models" />
+     <TextBlock Text="{Binding ModelNote}" Classes="note" IsVisible="{Binding ModelNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+     <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Hidden">
+      <ItemsControl ItemsSource="{Binding ShownModels}">
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SettingOption">
+        <Button Classes="sectionrow" Padding="4,10" CommandParameter="{Binding}" Content="{Binding Label}"
+         Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).Shell.ProviderSettings.PickModelCommand, FallbackValue={x:Null}}" />
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+     <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CloseModelsCommand}" />
+    </StackPanel>
+   </Border>
   </Grid>
  </Grid>
 </UserControl>

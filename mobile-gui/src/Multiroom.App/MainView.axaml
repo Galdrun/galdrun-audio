@@ -41,7 +41,12 @@
   </Style>
   <!-- The open menu's rail takes its width from the page, which is laid out narrower (not moved, which cut its right
        side off); the rail slides in over the space. -->
-  <Style Selector="Grid#BodyHost.shifted, Grid#ChooserHost.shifted, Grid#ZoneSetupPage.shifted"><Setter Property="Margin" Value="56,0,0,0" /></Style>
+  <Style Selector="Grid#BodyHost.shifted, Grid#ChooserHost.shifted"><Setter Property="Margin" Value="56,0,0,0" /></Style>
+  <!-- Zone Setup covers the pages and the zone bar whole (nothing beneath shows through); with the menu open only its
+       content moves aside, the menu (rail and names) above it. -->
+  <!-- Both margins as styles: a Margin set on the element itself would win over the shifted one. -->
+  <Style Selector="vm|ZoneSetupView#ZoneSetupContent"><Setter Property="Margin" Value="16,16,16,12" /></Style>
+  <Style Selector="Grid#ZoneSetupPage.shifted vm|ZoneSetupView#ZoneSetupContent"><Setter Property="Margin" Value="72,16,16,12" /></Style>
   <!-- No padding around the pages: each keeps 16 px from the window's sides itself, so a page may run edge to edge
        (an album's cover, BrowserView). Pages with no heading above them start 16 px down. -->
   <Style Selector="Grid#Pages > :is(Control)"><Setter Property="Margin" Value="16,0,16,12" /></Style>
@@ -57,13 +62,26 @@
   <Style Selector="Button.galdrun.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.galdrun.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
    <Setter Property="Foreground" Value="#F4BA9D" /></Style>
   <Style Selector="Grid#Body.top Border#SideQueue"><Setter Property="Margin" Value="4,16,16,12" /></Style>
+  <!-- The header's page actions (the queue's, an open playlist's): narrow icons. -->
+  <Style Selector="Button.queueaction">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="0" />
+   <Setter Property="Width" Value="44" /><Setter Property="Height" Value="48" /><Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.queueaction:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
+  <Style Selector="Button.queueaction:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="Button.queueaction Path"><Setter Property="StrokeThickness" Value="1.7" /><Setter Property="StrokeLineCap" Value="Round" />
+   <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /></Style>
  </UserControl.Styles>
  <Grid RowDefinitions="Auto,*,Auto">
    <Border Grid.Row="0" Background="#1B2123">
     <Grid MinHeight="48">
      <Grid ColumnDefinitions="48,*,Auto,1,Auto" IsVisible="{Binding !IsSetup}">
-    <Button x:Name="HamburgerButton" Command="{Binding ToggleMenuCommand}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="Open navigation menu" ToolTip.Tip="Open navigation menu">
+    <Button x:Name="HamburgerButton" Command="{Binding ToggleMenuCommand}" IsVisible="{Binding !ShowBack}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="Open navigation menu" ToolTip.Tip="Open navigation menu">
      <Path Data="M 4,7 L 20,7 M 4,12 L 20,12 M 4,17 L 20,17" Stroke="#EEF1ED" StrokeThickness="1.7" Width="24" Height="24" />
+    </Button>
+    <!-- On a sub-page: back one step (the page it belongs to), in the accent's green. -->
+    <Button x:Name="BackButton" Command="{Binding BackCommand}" IsVisible="{Binding ShowBack}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="Back" ToolTip.Tip="Back">
+     <Path Data="{x:Static vm:MenuIcons.Collapse}" Stroke="#CBEC97" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" />
     </Button>
     <!-- Requests in flight: a dot pulsing after the title, shown only when a request takes a moment. -->
     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="6,0,12,0" ClipToBounds="True">
@@ -89,16 +107,6 @@
          repeat all or shuffle holds it back; Clear, Save as playlist and Edit. While editing: delete the marked rows,
          mark all or none, and Done. -->
     <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding IsQueue}">
-     <StackPanel.Styles>
-      <Style Selector="Button.queueaction">
-       <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="0" />
-       <Setter Property="Width" Value="44" /><Setter Property="Height" Value="48" /><Setter Property="HorizontalContentAlignment" Value="Center" />
-      </Style>
-      <Style Selector="Button.queueaction:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
-      <Style Selector="Button.queueaction:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
-      <Style Selector="Button.queueaction Path"><Setter Property="StrokeThickness" Value="1.7" /><Setter Property="StrokeLineCap" Value="Round" />
-       <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /></Style>
-     </StackPanel.Styles>
      <Grid IsVisible="{Binding !Playback.IsEditing}">
      <Button x:Name="AutoFillButton" IsVisible="{Binding Playback.CanAutoFill}" Command="{Binding Playback.ToggleAutoFillCommand}"
       Background="Transparent" CornerRadius="0" Padding="0" Width="44" Height="48"
@@ -139,6 +147,34 @@
       </Button>
      </StackPanel>
     </StackPanel>
+    <!-- An open playlist's actions, as the queue's: play (the item sheet) and Edit; while editing: delete the marked,
+         mark all or none, and Done. -->
+    <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding PlaylistOpen}">
+     <StackPanel Orientation="Horizontal" IsVisible="{Binding !Playlists.IsEditing}">
+      <Button x:Name="PlayPlaylistButton" Classes="queueaction" Command="{Binding Playlists.PlayCommand}" AutomationProperties.Name="Play" ToolTip.Tip="Play">
+       <Path Stroke="#CBEC97" Data="M 7,5 L 19,12 L 7,19 Z" />
+      </Button>
+      <Button x:Name="MovePlaylistButton" Classes="queueaction" Command="{Binding Playlists.AskMoveCommand}" AutomationProperties.Name="Move to folder" ToolTip.Tip="Move to folder">
+       <Path Stroke="#EEF1ED" Data="M 3,6 L 9,6 L 11,8 L 21,8 L 21,19 L 3,19 Z M 8,13.5 L 15,13.5 M 12.5,11 L 15,13.5 L 12.5,16" />
+      </Button>
+      <Button x:Name="EditPlaylistButton" Classes="queueaction" Command="{Binding Playlists.ToggleEditCommand}" IsEnabled="{Binding !Playlists.NoEntries}"
+       AutomationProperties.Name="Edit the playlist" ToolTip.Tip="Edit the playlist">
+       <Path Stroke="#EEF1ED" Data="M 4,20 L 8.5,19 L 19,8.5 L 15.5,5 L 5,15.5 Z M 13.5,7 L 17,10.5" />
+      </Button>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" IsVisible="{Binding Playlists.IsEditing}">
+      <Button Classes="queueaction" Command="{Binding Playlists.DeleteMarkedCommand}" IsEnabled="{Binding Playlists.HasMarked}"
+       AutomationProperties.Name="Delete marked" ToolTip.Tip="Delete marked">
+       <Path Stroke="#F4BA9D" Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" />
+      </Button>
+      <Button Classes="queueaction" Command="{Binding Playlists.MarkAllCommand}" AutomationProperties.Name="Mark all or none" ToolTip.Tip="Mark all or none">
+       <Path Stroke="#EEF1ED" Data="M 3,7 L 5,9 L 9,5 M 3,16 L 5,18 L 9,14 M 12,7 L 21,7 M 12,16 L 21,16" />
+      </Button>
+      <Button Classes="queueaction" Command="{Binding Playlists.ToggleEditCommand}" AutomationProperties.Name="Done" ToolTip.Tip="Done">
+       <Path Stroke="#CBEC97" Data="M 5,12.5 L 10,17.5 L 19,7" />
+      </Button>
+     </StackPanel>
+    </StackPanel>
     <Border x:Name="ToolbarDivider" Grid.Column="3" Background="#4A5450" IsHitTestVisible="False" />
     <StackPanel Grid.Column="4" Orientation="Horizontal">
      <Button x:Name="InfoButton" IsVisible="{Binding HasInfo}" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="Information" ToolTip.Tip="Information">
@@ -156,6 +192,14 @@
      <Button x:Name="QueueButton" Click="QueueTapped" Command="{Binding NavigateCommand}" CommandParameter="Queue" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="Queue" ToolTip.Tip="Queue">
       <Path Data="M 4,7 L 20,7 M 4,12 L 20,12 M 4,17 L 14,17" Stroke="#EEF1ED" StrokeThickness="1.7" Width="24" Height="24" />
      </Button>
+     <!-- Talk to Galdrun (Settings → App), right-most: a command, its answer a note over the page; spinning while it runs. -->
+     <Grid IsVisible="{Binding ShowAssistant}">
+      <Button x:Name="AssistantButton" Command="{Binding TalkCommand}" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48"
+       AutomationProperties.Name="Talk to Galdrun" ToolTip.Tip="Talk to Galdrun">
+       <Path Data="{x:Static vm:MenuIcons.Microphone}" Stroke="#CBEC97" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" />
+      </Button>
+      <Arc Classes="busy" Width="36" Height="36" IsVisible="{Binding Assistant.CommandRunning}" />
+     </Grid>
     </StackPanel>
     </Grid>
     <TextBlock Text="GALDRUN" IsVisible="{Binding IsSetup}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -173,13 +217,15 @@
     <Grid Grid.Row="2" x:Name="Pages">
      <Grid IsVisible="{Binding IsHome}" Margin="16,16,16,12"><vm:HomeView /></Grid>
      <Grid IsVisible="{Binding IsCollections}"><vm:CollectionsView DataContext="{Binding Collections}" /></Grid>
+     <Grid IsVisible="{Binding IsPlaylists}" Margin="16,8,16,12"><vm:PlaylistsView DataContext="{Binding Playlists}" /></Grid>
+     <Grid IsVisible="{Binding IsTimedPlays}" Margin="16,16,16,12"><vm:TimedPlaysView DataContext="{Binding TimedPlays}" /></Grid>
      <Grid IsVisible="{Binding IsClients}" Margin="16,16,16,12"><vm:ClientsView DataContext="{Binding Clients}" /></Grid>
      <Grid IsVisible="{Binding IsClient}" Margin="16,16,16,12"><vm:ClientDetailView DataContext="{Binding Clients.Detail}" /></Grid>
      <Grid IsVisible="{Binding IsVolume}" Margin="16,16,16,12"><vm:VolumeView DataContext="{Binding Playback}" /></Grid>
-     <ScrollViewer IsVisible="{Binding IsDiagnostics}"><TextBlock Text="{Binding Clients.Diagnostics}" TextWrapping="Wrap" /></ScrollViewer>
      <Grid IsVisible="{Binding IsAppSettings}" Margin="16,16,16,12"><vm:SettingsView DataContext="{Binding Settings}" /></Grid>
      <Grid IsVisible="{Binding IsProviders}" Margin="16,16,16,12"><vm:ProvidersView DataContext="{Binding ProviderSettings}" /></Grid>
      <Grid IsVisible="{Binding IsUpdates}" Margin="16,16,16,12"><vm:UpdatesView DataContext="{Binding Updates}" /></Grid>
+     <Grid IsVisible="{Binding IsAssistant}" Margin="16,8,16,12"><vm:AssistantView DataContext="{Binding Assistant}" /></Grid>
      <!-- Shown and hidden in MainView.axaml.cs: it slides down from the top when it opens and back up when it
           closes, clipped to the pages so it never passes over the header. -->
      <Grid x:Name="QueueHost" Margin="0" ClipToBounds="True" ZIndex="1">
@@ -189,39 +235,8 @@
       <vm:BrowserView DataContext="{Binding Browser}" />
      </Grid>
      <Grid IsVisible="{Binding IsSearch}" Margin="0,0,0,12"><vm:SearchView DataContext="{Binding Search}" /></Grid>
-     <ScrollViewer IsVisible="{Binding IsZones}">
-      <StackPanel Spacing="12">
-       <TextBlock Text="Each zone has its own queue." Classes="muted" />
-       <ComboBox ItemsSource="{Binding Playback.ZoneChoices}" DisplayMemberBinding="{Binding Name, x:DataType=vm:ZoneChoice}" SelectedValueBinding="{Binding Zone, x:DataType=vm:ZoneChoice}" SelectedValue="{Binding Playback.SelectedZone}" HorizontalAlignment="Stretch" AutomationProperties.Name="Zone" />
-       <TextBox Text="{Binding Playback.NewZone}" PlaceholderText="New zone name" />
-       <Button Content="Create / use zone" Command="{Binding Playback.CreateZoneCommand}" />
-       <Button Content="Delete selected zone and queue" Command="{Binding Playback.DeleteZoneCommand}" />
-       <TextBlock Text="Rooms in this zone" Classes="section" Margin="0,16,0,0" />
-       <ItemsControl ItemsSource="{Binding Playback.Membership}">
-        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RoomChoice"><CheckBox Content="{Binding Name}" IsChecked="{Binding Assigned}" MinHeight="44" /></DataTemplate></ItemsControl.ItemTemplate>
-       </ItemsControl>
-       <Button Content="Apply full room membership" Command="{Binding Playback.SaveMembershipCommand}" IsEnabled="{Binding Playback.HasZone}" />
-      </StackPanel>
-     </ScrollViewer>
      <!-- Shown and hidden in MainView.axaml.cs: it slides down over the next page when it closes. -->
      <Grid x:Name="NowPlayingPage" ZIndex="1" Margin="0,16,0,12" Background="Transparent"><vm:NowPlayingView /></Grid>
-      <Grid IsVisible="{Binding IsSources}" RowDefinitions="Auto,*,Auto">
-      <TextBlock Text="Choose where the music begins." Classes="muted" Margin="0,0,0,20" />
-      <ListBox Grid.Row="1" ItemsSource="{Binding Providers}" Background="Transparent" SelectedItem="{Binding SelectedProvider}">
-       <ListBox.ItemTemplate><DataTemplate x:DataType="api:ProviderView">
-        <Border Classes="panel" HorizontalAlignment="Stretch"><StackPanel Spacing="6">
-         <TextBlock Text="{Binding DisplayName}" Classes="section" />
-         <TextBlock Text="{Binding Id}" Classes="muted" />
-         <TextBlock Text="{Binding State}" Foreground="#CBEC97" />
-         <TextBlock Text="{Binding Detail}" Classes="muted" TextWrapping="Wrap" />
-         <ItemsControl ItemsSource="{Binding Capabilities}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
-         <ItemsControl ItemsSource="{Binding Root}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="api:BrowseNode"><TextBlock Text="{Binding Title}" Classes="muted" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
-        </StackPanel></Border>
-       </DataTemplate></ListBox.ItemTemplate>
-      </ListBox>
-      <TextBlock Grid.Row="1" Text="Connect to a server to discover your music sources." IsVisible="{Binding NoSources}" Classes="muted" TextWrapping="Wrap" />
-      <Button Grid.Row="2" Content="Browse source" Command="{Binding BrowseProviderCommand}" IsEnabled="{Binding CanBrowseProvider}" Classes="accent" Margin="0,12,0,0" HorizontalAlignment="Left" />
-     </Grid>
     </Grid>
    </Grid>
    <Border x:Name="SideQueue" Grid.Column="2" Width="290" IsVisible="{Binding ShowSideQueue}" Background="#151B1D" CornerRadius="12" Padding="12">
@@ -238,28 +253,31 @@
        IsVisible="{Binding Servers.HasWarning}" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="600" Margin="0,0,0,8" />
       <TextBlock Text="{Binding Servers.ScanState}" Classes="muted" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="600" />
      </StackPanel>
-     <ListBox x:Name="ServerList" Grid.Row="2" ItemsSource="{Binding Servers.Servers}" Background="Transparent" AutomationProperties.Name="Discovered servers">
-      <!-- Rows on the page's own background, touched or not: each is chosen by its Connect button. -->
-      <ListBox.Styles>
-       <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
-       <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="Transparent" /></Style>
-      </ListBox.Styles>
-      <ListBox.ItemTemplate><DataTemplate x:DataType="api:DiscoveredServer">
-       <Border x:Name="ServerRow" Padding="4,12" HorizontalAlignment="Stretch">
-        <Grid ColumnDefinitions="*,Auto">
-         <StackPanel Spacing="6">
-          <TextBlock Text="{Binding Name}" Classes="section" />
-          <TextBlock Text="{Binding Endpoint}" Classes="muted" />
-          <TextBlock Text="{Binding Detail}" Classes="muted" TextWrapping="Wrap" />
+     <!-- As the Updates page: a row per server with a line between (none above the first), its icon, name and
+          address, and its Connect at the right. -->
+     <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden">
+     <ItemsControl x:Name="ServerList" ItemsSource="{Binding Servers.Servers}" AutomationProperties.Name="Discovered servers">
+      <ItemsControl.Styles>
+       <StyleInclude Source="/SettingsStyles.axaml" />
+       <Style Selector="ContentPresenter:nth-child(1) > Border.setting"><Setter Property="BorderThickness" Value="0" /></Style>
+      </ItemsControl.Styles>
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="api:DiscoveredServer">
+       <Border x:Name="ServerRow" Classes="setting">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+         <Path Classes="icon" Data="M 4,4 L 20,4 L 20,10 L 4,10 Z M 4,14 L 20,14 L 20,20 L 4,20 Z M 7.5,7 L 8,7 M 7.5,17 L 8,17" VerticalAlignment="Center" />
+         <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Endpoint}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+          <TextBlock Text="{Binding Detail}" Classes="note" />
          </StackPanel>
-         <Button Grid.Column="1" Content="Connect" Classes="galdrun" VerticalAlignment="Center" MinWidth="120" Margin="12,0,0,0"
+         <Button Grid.Column="2" Content="Connect" Classes="action" Margin="0" VerticalAlignment="Center"
           Command="{Binding $parent[vm:MainView].DataContext.Servers.ConnectServerCommand}" CommandParameter="{Binding}"
           AutomationProperties.Name="Connect server" />
         </Grid>
        </Border>
-      </DataTemplate></ListBox.ItemTemplate>
-     </ListBox>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+     </ScrollViewer>
      <StackPanel Grid.Row="3" Spacing="12" Margin="0,16,0,0">
       <!-- Indeterminate only while scanning: its animation ran even hidden, kept Avalonia's frame timer going and
            cost the UI thread nearly a whole core on a phone (measured). -->
@@ -279,7 +297,7 @@
        <TextBlock Text="Galdrun server address" Classes="muted" />
        <TextBox x:Name="ServerAddress" Text="{Binding Address}" PlaceholderText="10.0.0.6" AutomationProperties.Name="Server address" />
        <TextBlock Text="API bearer token (optional, kept for this session only)" Classes="muted" TextWrapping="Wrap" />
-       <TextBox Text="{Binding Token}" PasswordChar="●" AutomationProperties.Name="API bearer token" />
+       <TextBox Classes="revealPasswordButton" Text="{Binding Token}" PasswordChar="●" AutomationProperties.Name="API bearer token" />
        <Grid ColumnDefinitions="*,12,*" Margin="0,12,0,0">
         <Button x:Name="ManualConnectButton" Classes="galdrun" Content="Connect" HorizontalAlignment="Stretch"
          Command="{Binding ConnectCommand}" AutomationProperties.Name="Connect to the entered server" />
@@ -290,17 +308,18 @@
       </StackPanel>
      </Grid>
     </Grid>
-    <vm:ZoneBar Grid.Row="2" x:Name="BottomZoneBar" IsVisible="{Binding ShowZoneBar}" />
+    <!-- Above the menu: its position slider reaches over the page above, where the menu's rail would cut its knob. -->
+    <vm:ZoneBar Grid.Row="2" x:Name="BottomZoneBar" IsVisible="{Binding ShowZoneBar}" ZIndex="1" />
     <!-- Zone Setup: shown and hidden in MainView.axaml.cs, as Now Playing. It rises over the pages and the zone bar
          together (with the page's background), so nothing beneath it is laid out anew while it moves. -->
-    <Grid x:Name="ZoneSetupPage" Grid.Row="1" Grid.RowSpan="2" Background="#101315" Classes.shifted="{Binding IsMenuOpen}">
-     <vm:ZoneSetupView DataContext="{Binding Playback}" Margin="16,16,16,12" />
+    <Grid x:Name="ZoneSetupPage" ZIndex="2" Grid.Row="1" Grid.RowSpan="2" Background="#101315" Classes.shifted="{Binding IsMenuOpen}">
+     <vm:ZoneSetupView x:Name="ZoneSetupContent" DataContext="{Binding Playback}" />
     </Grid>
     <!-- The menu, beneath the header: the hamburger slides in a rail of the pages' icons and moves the page aside by
          its width (BodyHost and ChooserHost get narrower), the page staying usable; the rail's first
          entry (an arrow) slides the pages' names out beside it over the page, the dimmed rest folding them away (the rail stays open from page to page). Closed, each is
          hidden, not only moved away, so its pages are never seen (or read out) twice. -->
-    <Grid x:Name="MenuDrawer" Grid.Row="1" IsVisible="{Binding !IsSetup}" ColumnDefinitions="Auto,*" Classes.open="{Binding IsMenuOpen}" Classes.expanded="{Binding IsMenuExpanded}">
+    <Grid x:Name="MenuDrawer" Grid.Row="1" ZIndex="3" IsVisible="{Binding !IsSetup}" ColumnDefinitions="Auto,*" Classes.open="{Binding IsMenuOpen}" Classes.expanded="{Binding IsMenuExpanded}">
      <Grid.Styles>
       <Style Selector="Border#MenuScrim">
        <Setter Property="Opacity" Value="0" /><Setter Property="IsHitTestVisible" Value="False" />
@@ -323,15 +342,8 @@
       </Style>
      </Grid.Styles>
      <Border x:Name="MenuScrim" Grid.ColumnSpan="2" Background="#A6000000" Tapped="MenuScrimTapped" />
-     <Border x:Name="MenuRail" Width="56" Background="#1B2123" IsVisible="{Binding IsMenuOpen}" HorizontalAlignment="Left">
+     <Border x:Name="MenuRail" Width="56" Background="#1B2123" IsVisible="{Binding MenuShown}" HorizontalAlignment="Left">
       <StackPanel>
-       <Button x:Name="ExpandMenuButton" Classes="menuarrow" Command="{Binding ExpandMenuCommand}" HorizontalContentAlignment="Center"
-        AutomationProperties.Name="Show the pages' names" ToolTip.Tip="Show the pages' names">
-        <Panel>
-         <Path Classes="menuicon" Data="{x:Static vm:MenuIcons.Expand}" IsVisible="{Binding !IsMenuExpanded}" />
-         <Path Classes="menuicon" Data="{x:Static vm:MenuIcons.Collapse}" IsVisible="{Binding IsMenuExpanded}" />
-        </Panel>
-       </Button>
        <ListBox x:Name="RailPicker" Classes="menu rail" ItemsSource="{Binding MenuPages}" SelectedItem="{Binding SelectedPage, Mode=OneWay}" SelectionChanged="PagePicked"
         Background="Transparent" AutomationProperties.Name="Choose page">
         <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
@@ -349,13 +361,9 @@
       </StackPanel>
      </Border>
      <!-- The names slide out from under the rail, row beside row, and back under it. -->
-     <Border x:Name="MenuNamesHost" Grid.Column="1" Width="224" HorizontalAlignment="Left" ClipToBounds="True" IsVisible="{Binding IsMenuOpen}">
+     <Border x:Name="MenuNamesHost" Grid.Column="1" Width="224" HorizontalAlignment="Left" ClipToBounds="True" IsVisible="{Binding MenuShown}">
       <Border x:Name="MenuPanel" Background="#1B2123">
        <StackPanel>
-        <Button x:Name="CollapseMenuButton" Classes="menuarrow" Command="{Binding ExpandMenuCommand}" HorizontalContentAlignment="Left" Padding="4,0,0,0"
-         AutomationProperties.Name="Hide the pages' names">
-         <TextBlock Text="GALDRUN" FontSize="18" FontWeight="Bold" LetterSpacing="5" VerticalAlignment="Center" />
-        </Button>
         <ListBox x:Name="PagePicker" Classes="menu names" ItemsSource="{Binding MenuPages}" SelectedItem="{Binding SelectedPage, Mode=OneWay}" SelectionChanged="PagePicked"
          Background="Transparent" AutomationProperties.Name="Choose page">
          <!-- Not virtualizing: realized while the drawer was hidden, the virtualizing panel kept only its first row
@@ -367,8 +375,38 @@
       </Border>
      </Border>
     </Grid>
+    <!-- What a header command does, step by step, over the top of the page (half transparent; off in Settings → App):
+         what was said, each tool the AI called (a green dot, red where it failed) and the answer, its last three in
+         view. It goes away by itself a few seconds after the answer, or by its X. -->
+    <Border x:Name="CommandSteps" Grid.Row="1" ZIndex="2" VerticalAlignment="Top" Margin="12,8,12,0" MaxWidth="640" Padding="14,10"
+     Background="#E61B2123" CornerRadius="12" IsVisible="{Binding Assistant.StepsOpen}">
+     <Grid RowDefinitions="Auto,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+       <TextBlock Text="Galdrun" FontWeight="SemiBold" VerticalAlignment="Center" />
+       <Arc Grid.Column="1" Classes="busy" Width="18" Height="18" StrokeThickness="2.5" IsVisible="{Binding Assistant.CommandRunning}" Margin="0,0,8,0" />
+       <Button Grid.Column="2" Command="{Binding Assistant.CloseStepsCommand}" Background="Transparent" CornerRadius="0" Padding="0" Width="36" Height="36"
+        AutomationProperties.Name="Close" ToolTip.Tip="Close">
+        <Path Data="M 6,6 L 18,18 M 18,6 L 6,18" Stroke="#EEF1ED" StrokeThickness="1.7" StrokeLineCap="Round" Width="20" Height="20" Stretch="Uniform" />
+       </Button>
+      </Grid>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
+       <ItemsControl ItemsSource="{Binding Assistant.RecentSteps}">
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AssistantStep">
+         <Grid ColumnDefinitions="16,*" Margin="0,3">
+          <Ellipse Width="7" Height="7" VerticalAlignment="Top" Margin="0,6,0,0" HorizontalAlignment="Left" Fill="#CBEC97" IsVisible="{Binding Ok}" />
+          <Ellipse Width="7" Height="7" VerticalAlignment="Top" Margin="0,6,0,0" HorizontalAlignment="Left" Fill="#F4BA9D" IsVisible="{Binding Failed}" />
+          <TextBlock Grid.Column="1" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" FontSize="13">
+           <Run Text="{Binding Title}" FontWeight="SemiBold" Foreground="{Binding Said, Converter={x:Static vm:AssistantStepBrush.Instance}}" />
+           <Run Text=" " /><Run Text="{Binding Detail}" Foreground="#9BA6A3" FontFamily="Consolas,Menlo,monospace" FontSize="12" />
+          </TextBlock>
+         </Grid>
+        </DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </ScrollViewer>
+     </Grid>
+    </Border>
     <!-- An item's sheet: slides up over the whole page; the dimmed rest closes it. -->
-    <Grid x:Name="ItemSheet" Grid.RowSpan="3" RowDefinitions="*,Auto" Classes.open="{Binding Home.IsSheetOpen}">
+    <Grid x:Name="ItemSheet" ZIndex="4" Grid.RowSpan="3" RowDefinitions="*,Auto" Classes.open="{Binding Home.IsSheetOpen}">
      <Grid.Styles>
       <Style Selector="Grid#ItemSheet"><Setter Property="IsHitTestVisible" Value="False" /></Style>
       <Style Selector="Grid#ItemSheet.open"><Setter Property="IsHitTestVisible" Value="True" /></Style>
@@ -432,7 +470,7 @@
        </StackPanel>
        <StackPanel x:Name="SheetZones" Spacing="8" IsVisible="{Binding Home.IsZonesStep}">
         <TextBlock Text="Play in room" Classes="section" FontSize="16" />
-        <TextBlock Text="No zones yet. Create one under Zones." Classes="muted" IsVisible="{Binding !Playback.ZoneChoices.Count}" />
+        <TextBlock Text="No zones yet." Classes="muted" IsVisible="{Binding !Playback.ZoneChoices.Count}" />
         <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Hidden">
          <ItemsControl ItemsSource="{Binding Playback.ZoneChoices}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -500,7 +538,7 @@
     </Border>
     <!-- The queue's Clear and Save ask here, over everything: a dimmed page (a tap on it cancels) and a panel near
          the top, so the keyboard does not cover Save's name. -->
-    <Grid x:Name="ClearDialog" Grid.RowSpan="3" IsVisible="{Binding Playback.IsConfirmingClear}">
+    <Grid x:Name="ClearDialog" ZIndex="4" Grid.RowSpan="3" IsVisible="{Binding Playback.IsConfirmingClear}">
      <Border Background="#A6000000" Tapped="ClearScrimTapped" />
      <Border Classes="dialog">
       <StackPanel Spacing="12">
@@ -513,7 +551,7 @@
       </StackPanel>
      </Border>
     </Grid>
-    <Grid x:Name="SaveDialog" Grid.RowSpan="3" IsVisible="{Binding Playback.IsSavingQueue}">
+    <Grid x:Name="SaveDialog" ZIndex="4" Grid.RowSpan="3" IsVisible="{Binding Playback.IsSavingQueue}">
      <Border Background="#A6000000" Tapped="SaveScrimTapped" />
      <Border Classes="dialog">
       <StackPanel Spacing="12">
@@ -533,7 +571,7 @@
     </Grid>
     <!-- Connecting: the logo pulsing over everything while the app searches for its server, at a start and after the
          connection drops (ShellViewModel.SearchAsync). The pulse runs only while it shows (VisibilityWatch). -->
-    <Grid x:Name="ConnectingPage" Grid.RowSpan="3" Background="#101315" IsVisible="{Binding IsConnecting}" AutomationProperties.LiveSetting="Polite">
+    <Grid x:Name="ConnectingPage" ZIndex="4" Grid.RowSpan="3" Background="#101315" IsVisible="{Binding IsConnecting}" AutomationProperties.LiveSetting="Polite">
      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="36" Margin="16,0">
       <Viewbox x:Name="ConnectingLogo" Width="240" Stretch="Uniform" AutomationProperties.Name="Galdrun">
        <Viewbox.Styles>

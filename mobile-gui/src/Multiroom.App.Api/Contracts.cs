@@ -26,7 +26,7 @@ public sealed record Artist(string ProviderId, string ProviderItemId, string Nam
 public sealed record RadioStation(string ProviderId, string ProviderItemId, string Name, string? Genre = null,
     Uri? Homepage = null) : MediaItem;
 // A book queued or kept as one item; its parts are the server's.
-public sealed record MediaGroup(string Title, string? Artist = null) : MediaItem;
+public sealed record MediaGroup(string Title, string? Artist = null, TimeSpan? Duration = null) : MediaItem;
 public sealed record Audiobook(string Reference, string Title, string? Author = null) : MediaItem;
 // Playlists are a search's only: playable nodes, opened and queued as nodes.
 public sealed record CatalogItems(IReadOnlyList<Track> Tracks, IReadOnlyList<Album> Albums,
@@ -91,7 +91,8 @@ public sealed record RoomActual(string Client, bool Connected, bool Member, stri
     ulong? BufferedMs = null, JsonElement? Playback = null, ulong? Rejoins = null,
     JsonElement? System = null, ulong? SystemAgeMs = null, JsonElement? AudioDevices = null,
     JsonElement? DriftCorrection = null, string? PowerState = null, JsonElement? VolumeControl = null, string? Address = null,
-    uint? BufferMs = null, JsonElement? Health = null, bool? DeepSleep = null, string? WakeOnLan = null, string? LocalSource = null)
+    uint? BufferMs = null, JsonElement? Health = null, bool? DeepSleep = null, string? WakeOnLan = null, string? LocalSource = null,
+    JsonElement? Inputs = null)
 {
     // In deep sleep with Wake-on-LAN ("sleep"): the core wakes it to play. "sleepButtonOnly" needs its POWER button.
     [JsonIgnore] public bool CanPlay => Connected || PowerState == "sleep";
@@ -118,7 +119,9 @@ public sealed record AddItems(IReadOnlyList<Track>? Tracks = null, RadioStation?
     long? Playlist = null, long? Favorite = null, NodeReference? Node = null, int? Index = null,
     bool Next = false, bool Replace = false);
 public sealed record ApiError(string Error, string Message);
-public sealed record Playlist(long Id, string Name, int Position, DateTimeOffset Created, int Count);
+public sealed record Playlist(long Id, string Name, int Position, DateTimeOffset Created, int Count, long? Folder = null);
+// A folder of playlists (GET playlist-folders); Parent null is the top.
+public sealed record PlaylistFolder(long Id, string Name, long? Parent = null);
 // Skipped: queue items the playlist did not take.
 public sealed record QueueSaved(Playlist Playlist, int Skipped);
 public sealed record PlaylistEntry(long Id, MediaItem Item)
@@ -172,3 +175,13 @@ public sealed record RoomPatch(AudioControl? AudioControl = null,
     DriftCorrection? DriftCorrection = null, string? AudioDeviceId = null, uint? BufferMs = null,
     string? VolumeControl = null, bool? Normalization = null, double? MaxVolumeDb = null, string? User = null,
     JsonElement? Equalizer = null);
+
+// A timed play (GET timed-plays): a playlist started and stopped in some rooms by a weekly schedule. Its blocks are
+// minutes of the server's local day (End 1440 is midnight); Run is set while it plays what it started.
+public sealed record TimedPlayBlock(DayOfWeek Day, int Start, int End, bool Enabled = true, bool Resume = true,
+    bool OverrideVolume = false, double Volume = 0.3);
+public sealed record TimedPlayDefinition(string Name, bool Enabled = true, IReadOnlyList<string>? Rooms = null, long? Playlist = null,
+    double Volume = 0.3, bool AutoFill = false, bool Shuffle = false, RepeatMode Repeat = RepeatMode.Off,
+    int FadeInSeconds = 3, int FadeOutSeconds = 3, IReadOnlyList<TimedPlayBlock>? Blocks = null);
+public sealed record TimedPlayRun(string Zone);
+public sealed record TimedPlay(long Id, TimedPlayDefinition Definition, TimedPlayRun? Run = null);

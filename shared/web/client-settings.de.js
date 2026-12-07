@@ -97,7 +97,6 @@ i18n.add('de-AT', {
   'ssh.sshIsOnAnd': 'SSH ist an und startet. Der erste Start erzeugt die Schl\u00fcssel und dauert bis zu einer Minute.',
   'ssh.turnOffSsh': 'SSH ausschalten',
   'ssh.turnOnSsh': 'SSH einschalten',
-  'ssh.newPasswordOptional': 'Neues Passwort (optional)',
   'ssh.newPassword': 'Neues Passwort',
   'ssh.newPasswordsDo': 'Die neuen Passw\u00f6rter stimmen nicht \u00fcberein.',
   'ssh.choosePasswordTo': 'W\u00e4hlen Sie ein Passwort, um SSH einzuschalten.',
@@ -109,6 +108,8 @@ i18n.add('de-AT', {
   'ssh.currentPassword': 'Aktuelles Passwort',
   'ssh.repeatNewPassword': 'Neues Passwort wiederholen',
   'ssh.atLeast8': 'Mindestens 8 Zeichen. Sobald ein Passwort gesetzt ist, ist es f\u00fcr jede \u00c4nderung hier n\u00f6tig. Vergessen? Installieren Sie die Firmware erneut mit dem USB-Stick.',
+  'ssh.cancel': 'Abbrechen',
+  'ssh.ok': 'OK',
   'ssh.changePassword': 'Passwort \u00e4ndern',
   'ssh.logInTo': '\u00dcber das Netzwerk an diesem Ger\u00e4t anmelden als <code>root</code>. Aus, solange Sie es nicht einschalten.',
   // cpu

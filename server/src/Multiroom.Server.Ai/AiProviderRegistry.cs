@@ -70,7 +70,11 @@ public sealed record AiProviderView(
     AiKeyOrigin Origin,
     bool HasToken,
     bool? HasClient,
-    IReadOnlyList<AiCapability> Capabilities);
+    IReadOnlyList<AiCapability> Capabilities,
+    string? BaseUrl = null,
+    bool BaseUrlFixed = false,
+    IReadOnlyList<string>? ServiceTiers = null,
+    string? ServiceTier = null);
 
 // What a provider has cost since the server started, on status.
 public sealed record AiProviderUsage(
@@ -146,7 +150,8 @@ public sealed partial class AiProviderRegistry(
             var baseUrl = config.FirstOrDefault(c => c.Id == id)?.BaseUrl;
             var login = loginsById.GetValueOrDefault(id);
             var token = login is null ? null : new AiTokenSource(id, credentials, login, _time);
-            var provider = registration.Create(new AiProviderContext(_http, () => credentials.Key(id), baseUrl, token));
+            var provider = registration.Create(new AiProviderContext(_http, () => credentials.Key(id), baseUrl, token,
+                () => settings.Current.BaseUrlOf(id)));
             if (provider.Id != id)
                 throw new InvalidOperationException($"AI provider registered as {id} reports the id {provider.Id}");
             // A provider lists oauth exactly when it has a login.
@@ -258,6 +263,10 @@ public sealed partial class AiProviderRegistry(
             return Result.Fail(AiError.InvalidArgument, "model: the model to ask");
         if (request.MaxTokens < 1)
             return Result.Fail(AiError.InvalidArgument, $"maxTokens: at least 1, was {request.MaxTokens}");
+        // The processing tier chosen for this provider, where the request names none.
+        if (request.ServiceTier is null && settings.Current.ServiceTiers?.GetValueOrDefault(id) is { } tier
+            && entry.Value.Provider.ServiceTiers.Contains(tier))
+            request = request with { ServiceTier = tier };
         if (request.RequiredTool is { } required && request.Tools?.Any(t => t.Name == required) != true)
             return Result.Fail(AiError.InvalidArgument, $"requiredTool: {required} is none of the request's tools");
         // A reasoning level is refused by name where there is no mechanism
@@ -357,6 +366,53 @@ public sealed partial class AiProviderRegistry(
                 p.Albums ?? was.Albums, p.Artists ?? was.Artists, p.Audiobooks ?? was.Audiobooks,
                 p.Request is null ? was.Request : NullIfEmpty(p.Request.Trim()), p.Keep ?? was.Keep);
         }
+        // A local provider's address: an absolute http(s) URL, empty goes back to its default; the config's is read-only.
+        var baseUrls = current.BaseUrls;
+        if (patch.BaseUrls is { } urls)
+        {
+            var next = new Dictionary<string, string>(current.BaseUrls ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            foreach (var (id, url) in urls)
+            {
+                if (!_entries.TryGetValue(id, out var entry))
+                    return Result.Fail(AiError.NotFound, $"baseUrls: no AI provider {id}");
+                if (!entry.Provider.AuthMethods.Contains(AiAuthMethod.None))
+                    return Result.Fail(AiError.InvalidArgument, $"baseUrls: {id} is no local provider");
+                if (config.FirstOrDefault(c => c.Id == id)?.BaseUrl is not null)
+                    return Result.Fail(AiError.InvalidArgument, $"baseUrls: the address of {id} is from the config file; change it there");
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    next.Remove(id);
+                    continue;
+                }
+                if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                    return Result.Fail(AiError.InvalidArgument, $"baseUrls.{id}: an absolute http or https URL, was {url}");
+                // Relative paths (models, chat/completions) resolve below it.
+                next[id] = uri.AbsoluteUri.EndsWith('/') ? uri.AbsoluteUri : uri.AbsoluteUri + "/";
+            }
+            baseUrls = next.Count == 0 ? null : next;
+        }
+        // A provider's processing tier: one it has, empty back to the vendor's default.
+        var tiers = current.ServiceTiers;
+        if (patch.ServiceTiers is { } chosen)
+        {
+            var next = new Dictionary<string, string>(current.ServiceTiers ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+            foreach (var (id, tier) in chosen)
+            {
+                if (!_entries.TryGetValue(id, out var entry))
+                    return Result.Fail(AiError.NotFound, $"serviceTiers: no AI provider {id}");
+                if (string.IsNullOrWhiteSpace(tier))
+                {
+                    next.Remove(id);
+                    continue;
+                }
+                if (!entry.Provider.ServiceTiers.Contains(tier))
+                    return Result.Fail(AiError.InvalidArgument, entry.Provider.ServiceTiers.Count == 0
+                        ? $"serviceTiers: {id} has no processing tiers"
+                        : $"serviceTiers.{id}: one of {string.Join(", ", entry.Provider.ServiceTiers)}, was {tier}");
+                next[id] = tier;
+            }
+            tiers = next.Count == 0 ? null : next;
+        }
         var speech = current.Speech;
         if (patch.Speech is { } voice)
         {
@@ -396,7 +452,15 @@ public sealed partial class AiProviderRegistry(
                 : current.Reasoning,
             patch.WebLookup ?? current.WebLookup,
             proposals,
-            speech));
+            speech,
+            baseUrls,
+            tiers));
+        if (saved.IsSuccess && patch.BaseUrls is { } changed)
+        {
+            // What the old address said, and the models it listed, are forgotten.
+            foreach (var id in changed.Keys)
+                _entries[id].Forget();
+        }
         if (saved.IsSuccess)
             SettingsChanged?.Invoke(this, saved.Value);
         return saved;
@@ -452,7 +516,13 @@ public sealed partial class AiProviderRegistry(
             outcome.Authorised, outcome.Reachable, detail, credentials.Key(provider.Id) is not null, origin,
             credentials.Token(provider.Id) is not null,
             entry.Login?.NeedsClient == true ? credentials.Client(provider.Id) is not null : null,
-            provider.Capabilities);
+            provider.Capabilities,
+            provider.AuthMethods.Contains(AiAuthMethod.None)
+                ? (config.FirstOrDefault(c => c.Id == provider.Id)?.BaseUrl ?? settings.Current.BaseUrlOf(provider.Id))?.ToString()
+                : null,
+            config.FirstOrDefault(c => c.Id == provider.Id)?.BaseUrl is not null,
+            provider.ServiceTiers,
+            settings.Current.ServiceTiers?.GetValueOrDefault(provider.Id));
     }
 
     // The call, bounded by the registration's timeout and counted once. A

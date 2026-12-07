@@ -12,23 +12,21 @@ namespace Multiroom.App;
 
 public partial class QueueView : UserControl
 {
-    private const double DragThreshold = 6, SwipeThreshold = 48;
+    private const double DragThreshold = 6;
     private Control? _pressItem;
-    private Control? _dragItem;
-    // While dragging: the dragged row's index, and the index it lands at when released.
-    private int _dragFrom, _dragTo;
+    // A row's grip drags it (RowReorder, shared with an open playlist).
+    private readonly RowReorder _reorder;
     private IPointer? _pointer;
     private Point _pressPoint;
-    private bool _dragging;
-    // The rows between the dragged one and _dragTo are shifted.
-    private bool _shiftsShown;
-    private int _swipeApplied;
     // The press moved: its release is a swipe or a drag, not a tap.
     private bool _moved;
 
     public QueueView()
     {
         InitializeComponent();
+        _reorder = new RowReorder(QueueList, QueueScroll, () => QueueList.Rows, QueueList.IndexOf);
+        _reorder.Moved += (item, to) =>
+        { if (item.DataContext is QueueRow row && DataContext is PlaybackViewModel model) model.MoveToCommand.Execute(new QueueRowMove(row, to)); };
         QueueList.AddHandler(PointerPressedEvent, Pressed, RoutingStrategies.Tunnel);
         QueueList.AddHandler(PointerMovedEvent, Moved, RoutingStrategies.Tunnel);
         QueueList.AddHandler(PointerReleasedEvent, Released, RoutingStrategies.Tunnel);
@@ -38,8 +36,7 @@ public partial class QueueView : UserControl
         // as selected only for its own item.
         QueueList.RowRebound += row =>
         {
-            row.Classes.Remove("revealed");
-            if (!_dragging) row.ClearValue(RenderTransformProperty);
+            if (!_reorder.IsDragging) row.ClearValue(RenderTransformProperty);
             MarkSelected(row); ShowMark(row);
         };
         QueueList.Tapped += RowTapped;
@@ -78,7 +75,6 @@ public partial class QueueView : UserControl
     private void ShowEditing()
     {
         QueueList.Classes.Set("editing", _model?.IsEditing == true);
-        foreach (var row in QueueList.Children) row.Classes.Remove("revealed");
         ShowMarks();
     }
     private void ShowMarks() { foreach (var row in QueueList.Children) ShowMark(row); }
@@ -105,8 +101,6 @@ public partial class QueueView : UserControl
         source is Visual visual ? visual.GetSelfAndVisualAncestors().OfType<QueueRowView>().FirstOrDefault() : null;
     private static bool OnGrip(object? source) =>
         source is Visual visual && visual.GetSelfAndVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("grip"));
-    private static bool OnDeleteButton(object? source) =>
-        source is Visual visual && visual.GetSelfAndVisualAncestors().OfType<Button>().Any(button => button.Classes.Contains("rowdelete"));
 
     // While a fling may still glide after ScrollToCurrent: the offset it set.
     private Vector? _stopGlide;
@@ -135,105 +129,29 @@ public partial class QueueView : UserControl
 
     private void Pressed(object? sender, PointerPressedEventArgs e)
     {
-        _pressItem = OnDeleteButton(e.Source) ? null : ContainerOf(e.Source);
+        _pressItem = ContainerOf(e.Source);
         _pointer = e.Pointer;
         _pressPoint = e.GetPosition(QueueList);
-        _swipeApplied = 0; _moved = false;
-        _dragItem = OnGrip(e.Source) ? _pressItem : null;
+        _moved = false;
         // Grabbing the grip starts a drag, never a selection, and the list must not scroll along with it.
-        if (_dragItem is not null) { e.Handled = true; e.PreventGestureRecognition(); }
+        if (OnGrip(e.Source) && _pressItem is not null) _reorder.Press(_pressItem, e);
     }
 
     private void Moved(object? sender, PointerEventArgs e)
     {
-        if (_pointer != e.Pointer || _pressItem is null && _dragItem is null) return;
+        if (_pointer != e.Pointer || _pressItem is null) return;
         var delta = e.GetPosition(QueueList) - _pressPoint;
         if (Math.Abs(delta.X) >= DragThreshold || Math.Abs(delta.Y) >= DragThreshold) _moved = true;
-        if (!_dragging)
-        {
-            if (_dragItem is null)
-            {
-                if (_model?.IsEditing == true) return; // No delete to swipe in while editing.
-                // Swiping right reveals the delete button (it slides in from the left);
-                // swiping a revealed row back to the left hides it again.
-                if (Math.Abs(delta.X) > Math.Abs(delta.Y) * 1.5)
-                {
-                    if (delta.X > SwipeThreshold && _swipeApplied <= 0)
-                    { _swipeApplied = 1; Reveal(_pressItem); }
-                    else if (delta.X < -SwipeThreshold && _swipeApplied >= 0)
-                    { _swipeApplied = -1; Hide(_pressItem); }
-                }
-                return;
-            }
-            if (Math.Abs(delta.X) < DragThreshold && Math.Abs(delta.Y) < DragThreshold) return;
-            _dragging = true;
-            e.Pointer.Capture(QueueList);
-            _dragItem.Classes.Add("dragging");
-            QueueList.Classes.Add("reordering");
-            _dragFrom = _dragTo = QueueList.IndexOf(_dragItem);
-        }
-        UpdateDropTarget(e, delta.Y);
+        _reorder.Move(e);
     }
 
     private void Released(object? sender, PointerReleasedEventArgs e)
     {
-        if (_dragging && _dragItem is { } item && item.DataContext is QueueRow row && DataContext is PlaybackViewModel model)
-        {
-            var (from, to) = (_dragFrom, _dragTo);
-            ResetDrag();
-            e.Handled = true; // Reordering must not change the selection.
-            if (from >= 0 && to != from) model.MoveToCommand.Execute(new QueueRowMove(row, to));
-        }
-        else ResetDrag();
+        _reorder.Release(e);
         _pressItem = null;
         _pointer = null;
-        _swipeApplied = 0;
     }
 
-    // The dragged row follows the finger; it lands before the first row whose middle is below the finger
-    // (after the last whose middle is above it), and the rows between slide by its height to make room.
-    private void UpdateDropTarget(PointerEventArgs e, double offset)
-    {
-        if (_dragItem is null || _dragFrom < 0) return;
-        var y = e.GetPosition(QueueList).Y;
-        var rows = QueueList.Rows.ToArray();
-        var to = _dragFrom;
-        foreach (var (row, index) in rows)
-        {
-            var middle = row.Bounds.Top + row.Bounds.Height / 2;
-            if (index < _dragFrom && y < middle) to = Math.Min(to, index);
-            else if (index > _dragFrom && y > middle) to = Math.Max(to, index);
-        }
-        // The dragged row moves on every pointer move: one transform, moved. The others only change when the
-        // landing index does; setting them on every move restarted their slide and made the drag stutter.
-        if (_dragItem.RenderTransform is TranslateTransform follow) follow.Y = offset;
-        else _dragItem.RenderTransform = new TranslateTransform(0, offset);
-        if (to == _dragTo && _shiftsShown) return;
-        _dragTo = to; _shiftsShown = true;
-        var step = QueueList.RowHeight;
-        foreach (var (row, index) in rows)
-        {
-            if (ReferenceEquals(row, _dragItem)) continue;
-            var shift = index > _dragFrom && index <= to ? -step : index < _dragFrom && index >= to ? step : 0;
-            if (shift == 0) row.ClearValue(RenderTransformProperty);
-            else row.RenderTransform = TransformOperations.Parse($"translateY({shift.ToString(System.Globalization.CultureInfo.InvariantCulture)}px)");
-        }
-    }
 
-    private void Reveal(Control? item)
-    {
-        foreach (var row in QueueList.Children) row.Classes.Remove("revealed");
-        if (item is not null) item.Classes.Add("revealed");
-    }
-    private void Hide(Control? item) => item?.Classes.Remove("revealed");
-
-    private void ResetDrag()
-    {
-        // Without the slide, so the rows do not animate back from where they were shown.
-        QueueList.Classes.Remove("reordering");
-        if (_dragging) foreach (var row in QueueList.Children) row.ClearValue(RenderTransformProperty);
-        _dragItem?.Classes.Remove("dragging");
-        _dragItem = null;
-        _dragging = false; _shiftsShown = false;
-    }
+    private void ResetDrag() => _reorder.Reset();
 }

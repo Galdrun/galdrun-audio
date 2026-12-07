@@ -77,6 +77,7 @@ public sealed class QobuzTests : IAsyncDisposable
         var found = (await provider.SearchAsync("miles", SearchKinds.All, 0, 10, Ct)).Value;
         var track = Assert.Single(found.Tracks);
         Assert.Equal(("track:1001", "Track 1001", "Miles", "Kind of Blue"), (track.ProviderItemId, track.Title, track.Artist, track.Album));
+        Assert.Equal(TimeSpan.FromMinutes(5), (await provider.GetTrackDurationAsync(track.ProviderItemId, Ct)).Value);
         Assert.Equal(new AudioFormat("FLAC", 96000, 24, 2), track.Format);
         Assert.Equal(new ArtworkRef("qobuz", FakeQobuz.Cover), track.Artwork);
         var album = Assert.Single(found.Albums);

@@ -1,0 +1,89 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.AssistantView" x:DataType="vm:AssistantViewModel">
+ <!-- The Assistant page (AssistantViewModel), as the web interface's: the chat's title with its chats, new and delete;
+      the talk, the newest at the bottom; then what to ask, the microphone and send. -->
+ <UserControl.Styles>
+  <StyleInclude Source="/SettingsStyles.axaml" />
+  <!-- A line of the talk: Galdrun's answers at the left, what was said at the right in the accent's green. -->
+  <Style Selector="Border.line"><Setter Property="Background" Value="#252D30" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="12,8" />
+   <Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="MaxWidth" Value="560" /></Style>
+  <Style Selector="Border.line.user"><Setter Property="Background" Value="#2C372F" /><Setter Property="HorizontalAlignment" Value="Right" /></Style>
+  <Style Selector="Border.line.user SelectableTextBlock"><Setter Property="Foreground" Value="#CBEC97" /></Style>
+  <Style Selector="Border.line.failed SelectableTextBlock"><Setter Property="Foreground" Value="#F4BA9D" /></Style>
+  <Style Selector="Button.bar"><Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="0" />
+   <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" /><Setter Property="HorizontalContentAlignment" Value="Center" /></Style>
+  <Style Selector="Button.bar:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.bar:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="Button.bar:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
+  <Style Selector="Button.bar Path"><Setter Property="Stroke" Value="#EEF1ED" /><Setter Property="StrokeThickness" Value="1.7" /><Setter Property="StrokeLineCap" Value="Round" />
+   <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" /></Style>
+ </UserControl.Styles>
+ <Grid>
+  <Grid RowDefinitions="Auto,*,Auto,Auto" MaxWidth="760">
+   <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+    <Button Classes="bar" Command="{Binding OpenChatsCommand}" AutomationProperties.Name="Chats" ToolTip.Tip="Chats">
+     <Path Data="M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 14,18" />
+    </Button>
+    <TextBlock x:Name="ChatTitle" Grid.Column="1" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0" />
+    <!-- Only from a chat with something in it: a new one is already new. -->
+    <Button Grid.Column="2" Classes="bar" Command="{Binding NewChatCommand}" IsEnabled="{Binding Lines.Count}" AutomationProperties.Name="New chat" ToolTip.Tip="New chat">
+     <Path Data="M 12,5 L 12,19 M 5,12 L 19,12" />
+    </Button>
+    <Button Grid.Column="3" Classes="bar" Command="{Binding DeleteChatCommand}" IsEnabled="{Binding IsSaved}" AutomationProperties.Name="Delete chat" ToolTip.Tip="Delete chat">
+     <Path Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" Stroke="#F4BA9D" />
+    </Button>
+   </Grid>
+   <ScrollViewer x:Name="TalkScroll" Grid.Row="1" Margin="0,8" VerticalScrollBarVisibility="Hidden">
+    <StackPanel Spacing="8">
+     <TextBlock Text="Say or type what you want: play something, set a volume, ask about the music." Classes="note" IsVisible="{Binding !Lines.Count}" />
+     <ItemsControl x:Name="TalkLines" ItemsSource="{Binding Lines}">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AssistantLine">
+       <Border Classes="line" Classes.user="{Binding FromUser}" Classes.failed="{Binding Failed}">
+        <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+       </Border>
+      </DataTemplate></ItemsControl.ItemTemplate>
+     </ItemsControl>
+    </StackPanel>
+   </ScrollViewer>
+   <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding Busy}" Margin="0,0,0,8">
+    <Arc Classes="busy" Width="20" Height="20" StrokeThickness="2.5" />
+    <TextBlock Text="Galdrun is thinking…" Classes="note" VerticalAlignment="Center" />
+   </StackPanel>
+   <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto">
+    <TextBox x:Name="AskBox" Text="{Binding Input}" PlaceholderText="Tell Galdrun what to do" AutomationProperties.Name="Message" />
+    <Button x:Name="ListenButton" Grid.Column="1" Command="{Binding ListenCommand}" IsVisible="{Binding CanListen}" IsEnabled="{Binding !Busy}"
+     Margin="8,0,0,0" Background="#2C372F" CornerRadius="22" Padding="0" Width="44" Height="44" AutomationProperties.Name="Speak" ToolTip.Tip="Speak">
+     <Path Data="{x:Static vm:MenuIcons.Microphone}" Stroke="#CBEC97" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" />
+    </Button>
+    <Button Grid.Column="2" Classes="bar" Command="{Binding SendCommand}" Margin="4,0,0,0" AutomationProperties.Name="Send" ToolTip.Tip="Send">
+     <Path Data="M 4,12 L 20,12 M 14,6 L 20,12 L 14,18" Stroke="#CBEC97" />
+    </Button>
+   </Grid>
+  </Grid>
+  <!-- The chats the server keeps: a tap opens one. -->
+  <Grid x:Name="ChatsDialog" IsVisible="{Binding ChatsOpen}">
+   <Border Background="#A6000000" Tapped="ChatsScrimTapped" />
+   <Border Classes="dialog" Margin="24,40,24,24">
+    <StackPanel Spacing="12">
+     <TextBlock Text="Chats" Classes="section" FontSize="18" />
+     <TextBlock Text="No chats yet." Classes="note" IsVisible="{Binding !Chats.Count}" />
+     <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Hidden">
+      <ItemsControl ItemsSource="{Binding Chats}">
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AssistantChat">
+        <Button Classes="sectionrow" Padding="4,10" CommandParameter="{Binding}"
+         Command="{Binding $parent[vm:AssistantView].((vm:AssistantViewModel)DataContext).OpenChatCommand, FallbackValue={x:Null}}">
+         <StackPanel Spacing="2">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding When}" Classes="note" />
+         </StackPanel>
+        </Button>
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+     <Button Classes="action" Margin="0" Height="48" Content="Close" HorizontalAlignment="Stretch" Command="{Binding CloseChatsCommand}" />
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

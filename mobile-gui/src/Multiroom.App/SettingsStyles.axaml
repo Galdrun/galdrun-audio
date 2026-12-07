@@ -21,6 +21,16 @@
   <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#101315" />
   <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#101315" />
   <DataTemplate x:Key="Option" x:DataType="vm:SettingOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+  <!-- An AI provider's state: on and set up a green check, on but not set up a cross, off a hollow ring with a dash. -->
+  <DataTemplate x:Key="AiMark" x:DataType="vm:AiProviderItem">
+   <Border Width="28" Height="28" CornerRadius="14" Classes="mark" Classes.on="{Binding MarkReady}" Classes.off="{Binding MarkOff}">
+    <Panel>
+     <Path IsVisible="{Binding MarkReady}" Data="M 8,14.5 L 12,18.5 L 20,9.5" Stroke="#101315" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" Width="28" Height="28" />
+     <Path IsVisible="{Binding MarkMissing}" Data="M 10,10 L 18,18 M 18,10 L 10,18" Stroke="#9BA6A3" StrokeThickness="1.8" StrokeLineCap="Round" Width="28" Height="28" />
+     <Path IsVisible="{Binding MarkOff}" Data="M 9,14 L 19,14" Stroke="#5A6462" StrokeThickness="2" StrokeLineCap="Round" Width="28" Height="28" />
+    </Panel>
+   </Border>
+  </DataTemplate>
   <!-- A measure: its name, its value large, a detail and its graph over the samples since the page opened. -->
   <DataTemplate x:Key="FigureTile" x:DataType="vm:ClientFigure">
    <StackPanel Spacing="3" Margin="0,0,12,18">
@@ -49,7 +59,16 @@
   <Style Selector="TextBlock.colhead"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="11" /><Setter Property="TextAlignment" Value="Right" /></Style>
   <Style Selector="TextBlock.accent"><Setter Property="Foreground" Value="#CBEC97" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <Style Selector="Border.mark"><Setter Property="Background" Value="#252D30" /></Style>
+  <!-- A small label, a pill (round, unlike the square buttons and segments, so it is not taken for one); lit green
+       (on) where it is the one in use. -->
+  <Style Selector="Border.badge"><Setter Property="Background" Value="#1B2123" /><Setter Property="CornerRadius" Value="11" /><Setter Property="Padding" Value="12,0" />
+   <Setter Property="Height" Value="22" /><Setter Property="MinWidth" Value="80" /></Style>
+  <Style Selector="Border.badge TextBlock"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" />
+   <Setter Property="HorizontalAlignment" Value="Center" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="TextAlignment" Value="Center" /></Style>
+  <Style Selector="Border.badge.on"><Setter Property="Background" Value="#CBEC97" /></Style>
+  <Style Selector="Border.badge.on TextBlock"><Setter Property="Foreground" Value="#101315" /></Style>
   <Style Selector="Border.mark.on"><Setter Property="Background" Value="#CBEC97" /></Style>
+  <Style Selector="Border.mark.off"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#3A4446" /><Setter Property="BorderThickness" Value="1.5" /></Style>
   <Style Selector="ComboBox"><Setter Property="HorizontalAlignment" Value="Stretch" /></Style>
   <!-- A short fixed choice as a row of segments (single select): every choice in view, the picked one lit. -->
   <Style Selector="ListBox.segments">
@@ -69,16 +88,44 @@
    <Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style>
   <Style Selector="ListBox.segments ListBoxItem:selected TextBlock"><Setter Property="Foreground" Value="#CBEC97" /></Style>
   <Style Selector="ListBox.segments:disabled"><Setter Property="Opacity" Value="0.5" /></Style>
-  <Style Selector="Button.action">
-   <Setter Property="Background" Value="#252D30" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="14,0" />
-   <Setter Property="Height" Value="40" /><Setter Property="MinHeight" Value="40" /><Setter Property="Margin" Value="0,0,8,8" /><Setter Property="FontSize" Value="14" />
+  <!-- The stacked variant: a choice per line, for long names (output devices). -->
+  <Style Selector="ListBox.segments.stacked">
+   <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Spacing="1" /></ItemsPanelTemplate></Setter>
   </Style>
-  <Style Selector="Button.action:disabled"><Setter Property="Opacity" Value="0.4" /></Style>
-  <Style Selector="Button.action.danger"><Setter Property="Foreground" Value="#F4BA9D" /></Style>
+  <Style Selector="ListBox.segments.stacked ListBoxItem"><Setter Property="Margin" Value="0" /><Setter Property="Padding" Value="12,0" /><Setter Property="HorizontalContentAlignment" Value="Left" /></Style>
+  <!-- Two or more tabs (the equalizer's Basic and Advanced) look as segments. -->
+  <Style Selector="Button.tab"><Setter Property="Background" Value="#1B2123" /><Setter Property="BorderThickness" Value="0" /><Setter Property="Margin" Value="0,0,1,0" /><Setter Property="MinHeight" Value="40" /></Style>
+  <Style Selector="Button.tab.selected"><Setter Property="Background" Value="#2C372F" /></Style>
+  <Style Selector="Button.tab TextBlock"><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <!-- A setting's action, and a dialog's secondary one: outlined, so it is never taken for a picked segment (filled).
+       The accent's muted green border and text, square, the height of a text box; no hover or press change. -->
+  <Style Selector="Button.action">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#CBEC97" />
+   <Setter Property="BorderBrush" Value="#5E7048" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="0" />
+   <Setter Property="Padding" Value="16,0" /><Setter Property="Height" Value="44" /><Setter Property="MinHeight" Value="44" /><Setter Property="Margin" Value="0,0,8,8" />
+   <Setter Property="FontSize" Value="14" /><Setter Property="FontWeight" Value="SemiBold" />
+   <Setter Property="HorizontalContentAlignment" Value="Center" /><Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.action:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#5E7048" /><Setter Property="Foreground" Value="#CBEC97" /></Style>
+  <Style Selector="Button.action:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
+  <Style Selector="Button.action:disabled /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="Foreground" Value="#5A6462" /></Style>
+  <Style Selector="Button.action.danger"><Setter Property="Foreground" Value="#F4BA9D" /><Setter Property="BorderBrush" Value="#F4BA9D" /></Style>
+  <Style Selector="Button.action.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.action.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Foreground" Value="#F4BA9D" /><Setter Property="BorderBrush" Value="#F4BA9D" /></Style>
   <Style Selector="Button.sectionrow">
    <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="4,12" />
    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
+  <!-- No touch feedback: a finger scrolling the list would light the row it started on. -->
+  <Style Selector="Button.sectionrow:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.sectionrow:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#EEF1ED" /></Style>
+  <Style Selector="Button.sectionrow:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
+  <!-- A choice opened in a popup (the Wi-Fi country): a field with its value and a chevron. -->
+  <Style Selector="Button.sectionrow.picker"><Setter Property="Padding" Value="12,0" /><Setter Property="MinHeight" Value="44" /></Style>
+  <Style Selector="Button.sectionrow.picker /template/ ContentPresenter#PART_ContentPresenter, Button.sectionrow.picker:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.sectionrow.picker:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="#1B2123" /></Style>
   <Style Selector="Path.icon">
    <Setter Property="Stroke" Value="#CBEC97" /><Setter Property="StrokeThickness" Value="1.6" /><Setter Property="StrokeLineCap" Value="Round" />
    <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" />
@@ -88,9 +135,13 @@
    <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="20" /><Setter Property="Height" Value="20" />
   </Style>
   <Style Selector="Path.speaker.off"><Setter Property="Stroke" Value="#F4BA9D" /></Style>
+  <Style Selector="Button.mute:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
   <Style Selector="Button.mute">
-   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="0" />
+   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="0" />
    <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" /><Setter Property="HorizontalContentAlignment" Value="Center" />
-   <Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="BorderThickness" Value="1" />
+   <Setter Property="BorderBrush" Value="#5E7048" /><Setter Property="BorderThickness" Value="1" />
   </Style>
+  <Style Selector="Button.mute:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.mute:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#5E7048" /></Style>
+  <Style Selector="Button.mute:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
 </Styles>

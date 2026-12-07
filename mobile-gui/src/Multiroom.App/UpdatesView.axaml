@@ -9,12 +9,16 @@
    <StackPanel MaxWidth="760">
     <TextBlock Text="{Binding Note}" Classes="note warn" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
     <ItemsControl x:Name="UpdateList" ItemsSource="{Binding Rows}">
+     <!-- A line between rows, none above the first. -->
+     <ItemsControl.Styles><Style Selector="ContentPresenter:nth-child(1) > Border.setting"><Setter Property="BorderThickness" Value="0" /></Style></ItemsControl.Styles>
      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:UpdateRow">
       <Border Classes="setting">
        <Grid ColumnDefinitions="Auto,*,Auto">
         <Path Classes="icon" Data="{Binding Icon}" VerticalAlignment="Center" />
         <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
          <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+         <TextBlock Text="{Binding Place}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+          IsVisible="{Binding Place, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
          <TextBlock Text="{Binding Detail}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
          <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="13" TextWrapping="Wrap" />
         </StackPanel>

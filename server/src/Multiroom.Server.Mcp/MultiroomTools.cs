@@ -269,6 +269,8 @@ public sealed class MultiroomTools
         // --- control -------------------------------------------------------------
 
         Add(McpTier.Control, "play", "Plays a zone: the given queue item, else resumes or starts at the current item. " +
+            "To go on with what is paused (\"continue\", \"weiterspielen\"), call it without an item. The paused current " +
+            "item named resumes too; the playing one named starts over. After a seek, do not call play again. " +
             "A book queued to resume starts where it was left, unless fromStart.",
             async ([Description(ZoneParameter)] string zone, [Description("A queue item id, from get_queue.")] long? item = null,
                 [Description("Play the item from its beginning, not from a book's saved place.")] bool fromStart = false,
@@ -429,7 +431,7 @@ public sealed class MultiroomTools
                 {
                     return tracks.Length == 0
                         ? throw Refused("invalidArgument", "tracks is empty")
-                        : Ok(playlists.AddEntries(playlist, tracks, index));
+                        : Ok(await player.AddTracksAsync(playlist, tracks, index, cancellationToken).ConfigureAwait(false));
                 }
                 if (station is not null)
                     return Ok(playlists.AddStation(playlist, station, index));
@@ -437,7 +439,7 @@ public sealed class MultiroomTools
                     cancellationToken).ConfigureAwait(false));
                 return Ok(expanded.Group is { } book
                     ? playlists.AddGroup(playlist, book, index)
-                    : playlists.AddEntries(playlist, expanded.Tracks, index));
+                    : await player.AddTracksAsync(playlist, expanded.Tracks, index, cancellationToken).ConfigureAwait(false));
             });
 
         Add(McpTier.Modify, "add_favorite", "Makes a track, a station, an album or a book (a browse node of audiobook " +

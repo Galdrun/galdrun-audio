@@ -8,6 +8,8 @@ namespace Multiroom.App;
 
 // A Wi-Fi network the client found (scanNetworks): its name, band and signal.
 public sealed record WifiNetwork(string Ssid, string Detail);
+// One access point of a network the scan found.
+public sealed record WifiAp(string Ssid, string Bssid, int Channel, int Rssi);
 // A Bluetooth device the client found (scanBluetooth); a tap connects it as the room's headphones.
 public sealed record BluetoothDevice(string Address, string Name, string Detail);
 
@@ -90,7 +92,7 @@ public sealed partial class ClientDetailViewModel
     private void FirmwareChanged()
     {
         _firmwareApplying = true;
-        try { ApplyNetwork(); ApplyBluetooth(); ApplyCpu(); ApplySsh(); ApplyDac(); ApplyProfile(); ApplyActive(); }
+        try { ApplyNetwork(); ApplyBluetooth(); ApplyCpu(); ApplySsh(); ApplyDac(); ApplyProfile(); ApplyActive(); ApplyLedBrightness(); }
         finally { _firmwareApplying = false; }
         UpdateSummaries();
     }
@@ -129,7 +131,9 @@ public sealed partial class ClientDetailViewModel
         WifiRadios = [new("", "Automatic"), .. (ClientRow.Property(wifi, "radios") is { ValueKind: JsonValueKind.Array } radios
             ? radios.EnumerateArray().Select(r => new SettingOption(ClientRow.Text(r, "id") ?? "", $"{ClientRow.Text(r, "interface")} ({ClientRow.Text(r, "id")})")) : [])];
         WifiRadio = WifiRadios.FirstOrDefault(o => o.Value == (ClientRow.Text(wifi, "radio") ?? "")) ?? WifiRadios[0];
+        SelectedAp = null;
         WifiSsid = ClientRow.Text(wifi, "ssid") ?? "";
+        ShowAps();
         WifiPasswordSet = ClientRow.Flag(wifi, "passwordSet") == true;
         WifiPassword = "";
         WifiCountry = ClientRow.Text(wifi, "country") ?? "";
@@ -151,6 +155,11 @@ public sealed partial class ClientDetailViewModel
             scan = ClientRow.Property(await api.ClientControlAsync(client, "getNetworks", null, ct), "scan");
         }
         if (ClientRow.Text(scan, "error") is { Length: > 0 } error) throw new ArgumentException(error);
+        _aps = ClientRow.Property(scan, "networks") is { ValueKind: JsonValueKind.Array } all
+            ? [.. all.EnumerateArray().Where(x => ClientRow.Text(x, "ssid") is { Length: > 0 } && ClientRow.Text(x, "bssid") is { Length: > 0 })
+                .Select(x => new WifiAp(ClientRow.Text(x, "ssid")!, ClientRow.Text(x, "bssid")!, (int)(ClientRow.Number(x, "channel") ?? 0), (int)(ClientRow.Number(x, "rssi") ?? 0)))]
+            : [];
+        ShowAps();
         var seen = new HashSet<string>();
         WifiNetworks = ClientRow.Property(scan, "networks") is { ValueKind: JsonValueKind.Array } nets
             ? [.. nets.EnumerateArray().Where(x => ClientRow.Text(x, "ssid") is { Length: > 0 } s && seen.Add(s)).Select(x => new WifiNetwork(ClientRow.Text(x, "ssid")!,
@@ -158,6 +167,50 @@ public sealed partial class ClientDetailViewModel
             : [];
     });
     [RelayCommand] private void PickWifi(WifiNetwork network) { WifiSsid = network.Ssid; WifiNetworks = []; }
+
+    // The network's access points, from the last scan: automatic (the strongest) or one by its BSSID, with its
+    // channel and signal. The one saved stays a choice while the scan does not find it.
+    private IReadOnlyList<WifiAp> _aps = [];
+    [ObservableProperty] private IReadOnlyList<SettingOption> _apChoices = [];
+    [ObservableProperty] private SettingOption? _selectedAp;
+    public bool HasApChoices => ApChoices.Count > 1;
+    partial void OnApChoicesChanged(IReadOnlyList<SettingOption> value) => OnPropertyChanged(nameof(HasApChoices));
+    // Another network: its access points, the choice back to automatic (or its saved one).
+    partial void OnWifiSsidChanged(string value) { SelectedAp = null; ShowAps(); }
+    private void ShowAps()
+    {
+        var wifi = ClientRow.Property(ClientRow.Property(FirmwareOf("getNetwork"), "network"), "wifi");
+        var saved = WifiSsid == (ClientRow.Text(wifi, "ssid") ?? "") ? ClientRow.Text(wifi, "bssid") ?? "" : "";
+        var want = SelectedAp?.Value ?? saved;
+        var here = _aps.Where(a => a.Ssid == WifiSsid).OrderByDescending(a => a.Rssi).ToList();
+        ApChoices = [new("", "Automatic (strongest signal)"),
+            .. here.Select(a => new SettingOption(a.Bssid, $"{a.Bssid} · ch {a.Channel} · {a.Rssi} dBm")),
+            .. want.Length > 0 && here.All(a => a.Bssid != want) ? [new SettingOption(want, $"{want} (saved)")] : Array.Empty<SettingOption>()];
+        SelectedAp = ApChoices.FirstOrDefault(o => o.Value == want) ?? ApChoices[0];
+    }
+
+    // The Wi-Fi countries the clients know (the ESP32's esp_wifi_set_country_code list, client/esp32/main/WifiSettings.cpp),
+    // picked in a popup filtered by what is typed; empty is automatic.
+    public static IReadOnlyList<SettingOption> WifiCountries { get; } = [new("", "Automatic"), .. new[]
+    {
+        ("AT", "Austria"), ("AU", "Australia"), ("BE", "Belgium"), ("BG", "Bulgaria"), ("BR", "Brazil"), ("CA", "Canada"), ("CH", "Switzerland"),
+        ("CN", "China"), ("CY", "Cyprus"), ("CZ", "Czechia"), ("DE", "Germany"), ("DK", "Denmark"), ("EE", "Estonia"), ("ES", "Spain"),
+        ("FI", "Finland"), ("FR", "France"), ("GB", "United Kingdom"), ("GR", "Greece"), ("HK", "Hong Kong"), ("HR", "Croatia"), ("HU", "Hungary"),
+        ("IE", "Ireland"), ("IN", "India"), ("IS", "Iceland"), ("IT", "Italy"), ("JP", "Japan"), ("KR", "South Korea"), ("LI", "Liechtenstein"),
+        ("LT", "Lithuania"), ("LU", "Luxembourg"), ("LV", "Latvia"), ("MT", "Malta"), ("MX", "Mexico"), ("NL", "Netherlands"), ("NO", "Norway"),
+        ("NZ", "New Zealand"), ("PL", "Poland"), ("PT", "Portugal"), ("RO", "Romania"), ("SE", "Sweden"), ("SI", "Slovenia"), ("SK", "Slovakia"),
+        ("TW", "Taiwan"), ("US", "United States"),
+    }.Select(c => new SettingOption(c.Item1, $"{c.Item2} ({c.Item1})")).OrderBy(o => o.Label, StringComparer.CurrentCulture)];
+    [ObservableProperty] private bool _countryDialog;
+    [ObservableProperty] private string _countryFilter = "";
+    [ObservableProperty] private IReadOnlyList<SettingOption> _shownCountries = WifiCountries;
+    public string WifiCountryLabel => WifiCountries.FirstOrDefault(o => o.Value == WifiCountry)?.Label ?? WifiCountry;
+    partial void OnWifiCountryChanged(string value) => OnPropertyChanged(nameof(WifiCountryLabel));
+    partial void OnCountryFilterChanged(string value) =>
+        ShownCountries = [.. WifiCountries.Where(o => o.Label.Contains(value.Trim(), StringComparison.CurrentCultureIgnoreCase))];
+    [RelayCommand] private void OpenCountries() { CountryFilter = ""; CountryDialog = true; }
+    [RelayCommand] private void CloseCountries() => CountryDialog = false;
+    [RelayCommand] private void PickCountry(SettingOption country) { WifiCountry = country.Value; CountryDialog = false; }
     // The whole network as the client's page sends it; the client reconnects with it, so it asks once more.
     [RelayCommand] private Task SaveNetworkAsync()
     {
@@ -165,7 +218,7 @@ public sealed partial class ClientDetailViewModel
         ConfirmNetwork = false;
         var n = ClientRow.Property(FirmwareOf("getNetwork"), "network");
         var wifi = ClientRow.Property(n, "wifi");
-        var bssid = WifiSsid == (ClientRow.Text(wifi, "ssid") ?? "") ? ClientRow.Text(wifi, "bssid") ?? "" : "";
+        var bssid = SelectedAp?.Value ?? "";
         object Address(SettingOption? mode, string ip, string mask, string gateway, string dns) => new { ipMode = mode?.Value ?? "dhcp", ip = ip.Trim(), netmask = mask.Trim(), gateway = gateway.Trim(), dns = dns.Trim() };
         var body = new
         {
@@ -249,18 +302,65 @@ public sealed partial class ClientDetailViewModel
         SshPasswordSet = ClientRow.Flag(ssh, "passwordSet") == true;
         SshState = !SshOn ? "SSH is off" : ClientRow.Flag(ssh, "running") == true ? $"On: ssh {ClientRow.Text(ssh, "user") ?? "root"}@{Row?.Address.Split(' ')[0]}" : "On, starting";
     }
-    // On or off, and a password: the current one is needed to change it, a new one to switch on the first time.
-    partial void OnSshOnChanged(bool value) { if (!_firmwareApplying) _ = SetSshAsync(value); }
-    [RelayCommand] private Task SaveSshPassword() => SetSshAsync(SshOn);
-    private Task SetSshAsync(bool enabled)
+    // On or off, and a password: once one is set every change needs it (raumfeld-ssh), and switching on the first
+    // time needs a new one. The passwords are asked in a popup (SshDialog) only then; switching off without a
+    // password goes at once.
+    [ObservableProperty] private bool _sshDialog;
+    [ObservableProperty] private bool _sshAsksNew;
+    [ObservableProperty] private string _sshDialogTitle = "";
+    private bool _sshWanted;
+    partial void OnSshOnChanged(bool value)
     {
-        if (SshPassword != SshRepeat) return execute((_, _) => throw new ArgumentException("The new passwords differ."));
-        if (enabled && !SshPasswordSet && SshPassword.Length == 0) return execute((_, _) => throw new ArgumentException("Choose a password to switch SSH on."));
+        if (_firmwareApplying) return;
+        if (!SshPasswordSet && !value) { _ = SetSshAsync(false); return; }
+        OpenSshDialog(value, !SshPasswordSet, value ? "Switch SSH on" : "Switch SSH off");
+    }
+    [RelayCommand] private void ChangeSshPassword() => OpenSshDialog(SshOn, true, "Change the SSH password");
+    private void OpenSshDialog(bool enabled, bool asksNew, string title)
+    {
+        _sshWanted = enabled;
+        SshAsksNew = asksNew; SshDialogTitle = title;
+        SshCurrent = SshPassword = SshRepeat = "";
+        SshDialog = true;
+    }
+    [RelayCommand] private void CancelSsh()
+    {
+        SshDialog = false;
+        SshCurrent = SshPassword = SshRepeat = "";
+        FirmwareChanged(); // The switch back as the client has it.
+    }
+    [RelayCommand] private Task SaveSsh()
+    {
+        if (SshAsksNew && SshPassword != SshRepeat) return execute((_, _) => throw new ArgumentException("The new passwords differ."));
+        if (SshAsksNew && SshPassword.Length == 0) return execute((_, _) => throw new ArgumentException("Choose a password."));
+        SshDialog = false;
+        return SetSshAsync(_sshWanted);
+    }
+    private async Task SetSshAsync(bool enabled)
+    {
         var body = new Dictionary<string, object> { ["enabled"] = enabled };
         if (SshPasswordSet) body["currentPassword"] = SshCurrent;
         if (SshPassword.Length > 0) body["password"] = SshPassword;
         SshCurrent = SshPassword = SshRepeat = "";
-        return FirmwareAsync("setSsh", body);
+        // Refused (a wrong password): the switch goes back to the client's state.
+        try { await FirmwareAsync("setSsh", body); }
+        finally { FirmwareChanged(); }
+    }
+
+    // The LEDs' brightness (getLeds), only where the client has one; sent a moment after the slider's last move.
+    [ObservableProperty] private bool _hasLedBrightness;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LedBrightnessText))] private double _ledBrightness = 100;
+    public string LedBrightnessText => $"{LedBrightness:0} %";
+    private void ApplyLedBrightness()
+    {
+        var leds = FirmwareOf("getLeds");
+        HasLedBrightness = ClientRow.Flag(leds, "supported") == true && ClientRow.Number(leds, "brightness") is not null;
+        if (HasLedBrightness && !Pending("ledBrightness")) LedBrightness = ClientRow.Number(leds, "brightness") ?? 100;
+    }
+    partial void OnLedBrightnessChanged(double value)
+    {
+        if (_firmwareApplying || !HasLedBrightness) return;
+        SendSoon("ledBrightness", () => FirmwareAsync("setLeds", new { brightness = (int)Math.Round(value) }, "getLeds"));
     }
 
     [ObservableProperty] private bool _clientActive = true;
@@ -296,13 +396,15 @@ public sealed partial class ClientDetailViewModel
         if (ClientRow.Property(dac, "controls") is { ValueKind: JsonValueKind.Array } controls)
             foreach (var c in controls.EnumerateArray())
             {
+                // The hardware level and mute: the room's volume and mute set them.
+                if (ClientRow.Text(c, "name") is "Output Level" or "Output Switch") continue;
                 var count = ClientRow.Property(c, "values") is { ValueKind: JsonValueKind.Array } v ? v.GetArrayLength() : 0;
                 for (var channel = 0; channel < count; channel++)
                     DacControls.Add(new DacControl(c.Clone(), channel, roomVolume && roomControls.Contains(ClientRow.Text(c, "name")), SendDacSoon));
             }
         OnPropertyChanged(nameof(HasDac));
     }
-    public bool HasDac => DacName.Length > 0;
+    public bool HasDac => DacName.Length > 0 && DacControls.Count > 0;
     // The control changed with all its channels, a moment after the last move.
     private void SendDacSoon(DacControl changed)
     {
@@ -313,7 +415,6 @@ public sealed partial class ClientDetailViewModel
             return FirmwareAsync("setDac", _dacCard.Length > 0 ? new { card = _dacCard, controls } : controls);
         });
     }
-    [RelayCommand] private Task ResetDac() => FirmwareAsync("resetDac", _dacCard.Length > 0 ? new { card = _dacCard } : null, "getDac");
 
     [ObservableProperty] private IReadOnlyList<SettingOption> _audioProfiles = [];
     [ObservableProperty] private SettingOption? _audioProfile;

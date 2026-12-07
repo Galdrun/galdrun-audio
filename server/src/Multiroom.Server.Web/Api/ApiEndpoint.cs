@@ -117,6 +117,9 @@ public sealed partial class ApiEndpoint(
             kestrel.Listen(options.Bind, options.Port);
             kestrel.AddServerHeader = false;
             kestrel.Limits.MaxRequestBodySize = ApiJson.MaxBodyBytes;
+            // Longer than a client keeps an idle connection to use again (Android's: 5 minutes). Closed here first
+            // (Kestrel's default is 130 s), a write sent on it failed with "socket closed": a client retries only reads.
+            kestrel.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(10);
         });
         builder.Services.AddRoutingCore();
         AddMcp(builder.Services);

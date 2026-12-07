@@ -141,12 +141,13 @@ public sealed class LayoutTests
             model.Playback.Apply(PlaybackTests.Snapshot());
             model.Clients.Apply(new([], [ClientsTests.Room()]));
             model.Collections.Recommendations = [new(new("fourth", "t:1", "Recommended song"), 1, [new("library", 1, "same artist")])];
-            foreach (var page in new[] { "Playlists", "Favourites", "Recommendations", "Clients", "Diagnostics" })
+            foreach (var page in new[] { "Playlists", "Favourites", "Recommendations", "Clients" })
             {
                 model.SelectedPage = page; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var content = view.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToArray();
                 Assert.Contains(content.OfType<TextBlock>(), t => t.Text == page);
-                if (page is "Playlists" or "Favourites" or "Recommendations")
+                if (page == "Playlists") Assert.Single(content.OfType<PlaylistsView>());
+                if (page is "Favourites" or "Recommendations")
                 {
                     var collection = Assert.Single(content.OfType<CollectionsView>());
                     Assert.True(collection.Bounds.Height > 200);
@@ -160,7 +161,7 @@ public sealed class LayoutTests
             // edge, where its scrollbar is, its rows keeping their own space there.
             var pages = view.FindControl<Grid>("Pages")!;
             var left = width < 700 ? 16 : view.FindControl<ListBox>("Navigation")!.TranslatePoint(new Point(view.FindControl<ListBox>("Navigation")!.Bounds.Width + 4 + 16, 0), window)!.Value.X;
-            foreach (var page in new[] { "Home", "Queue", "Zones", "Sources", "Playlists", "Clients", "Diagnostics" })
+            foreach (var page in new[] { "Home", "Queue", "Playlists", "Clients", "Updates" })
             {
                 model.SelectedPage = page; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 // The queue's sheet fills its clipping host and keeps the page's space inside (16 px at the left); it
@@ -305,13 +306,17 @@ public sealed class LayoutTests
             var model = (ShellViewModel)view.DataContext!; model.Playback.Apply(PlaybackTests.Snapshot());
             model.SelectedPage = "Queue"; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal(compact, model.IsCompact);
-            Assert.True(view.FindControl<Button>("HamburgerButton")!.IsVisible);
+            // A sub-page (the queue) has the back arrow instead of the hamburger.
+            Assert.True(view.FindControl<Button>("BackButton")!.IsVisible); Assert.False(view.FindControl<Button>("HamburgerButton")!.IsVisible);
             Assert.Equal(!compact, view.FindControl<ListBox>("Navigation")!.IsVisible);
             Assert.True(view.FindControl<Grid>("ContentArea")!.Bounds.Height > 200);
             Assert.True(model.Playback.HasZone);
             foreach (var child in view.GetVisualDescendants().OfType<QueueView>().Where(c => c.IsEffectivelyVisible))
                 Assert.True(child.Bounds.Height > 150);
+            // A top page has the hamburger.
+            model.SelectedPage = "Updates"; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var hamburger = view.FindControl<Button>("HamburgerButton")!;
+            Assert.True(hamburger.IsVisible); Assert.False(view.FindControl<Button>("BackButton")!.IsVisible);
             var menu = hamburger.TranslatePoint(new Point(24, 24), window)!.Value;
             window.MouseDown(menu, MouseButton.Left); window.MouseUp(menu, MouseButton.Left); Dispatcher.UIThread.RunJobs();
             // A rail of icons at the left beneath the header; the page moves aside by its width and stays usable.
@@ -324,9 +329,9 @@ public sealed class LayoutTests
             Assert.False(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             Assert.False(view.FindControl<Border>("MenuPanel")!.IsEnabled); // Its names wait under the rail.
             var railPicker = view.FindControl<ListBox>("RailPicker")!;
-            Assert.Equal(6, railPicker.GetRealizedContainers().Count());
-            // Its first entry expands it over the page with the pages' names.
-            view.FindControl<Button>("ExpandMenuButton")!.Command!.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal(9, railPicker.GetRealizedContainers().Count());
+            // Unfolded (a swipe on it), the pages' names come out over the page beside the icons.
+            model.ExpandMenuCommand.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.True(model.IsMenuExpanded);
             // The names slide out beside the rail, row beside row.
             var drawer = view.FindControl<Border>("MenuPanel")!;
@@ -334,10 +339,10 @@ public sealed class LayoutTests
             Assert.Equal(56, view.FindControl<Border>("MenuNamesHost")!.Bounds.X, 0.5); // Beside the rail (both may still be sliding).
             Assert.True(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             var picker = view.FindControl<ListBox>("PagePicker")!;
-            Assert.Equal(["Home", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
+            Assert.Equal(["Home", "Playlists", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
             // Every entry is realized at once (a virtualizing panel once showed only Home until scrolled), its name centred in its row.
-            Assert.Equal(6, picker.GetRealizedContainers().Count());
-            var entry = (ListBoxItem)picker.ContainerFromIndex(1)!;
+            Assert.Equal(9, picker.GetRealizedContainers().Count());
+            var entry = (ListBoxItem)picker.ContainerFromIndex(4)!;
             var name = entry.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Clients");
             var middle = name.TranslatePoint(new Point(0, name.Bounds.Height / 2), entry)!.Value.Y;
             Assert.InRange(middle, entry.Bounds.Height / 2 - 1, entry.Bounds.Height / 2 + 1);
@@ -346,9 +351,15 @@ public sealed class LayoutTests
             // Back leaves the rail open (it stays from page to page); the hamburger closes it.
             Assert.True(model.IsMenuOpen); model.ToggleMenuCommand.Execute(null); Assert.False(model.IsMenuOpen);
             Assert.DoesNotContain("shifted", view.FindControl<Grid>("BodyHost")!.Classes);
+            // A page picked closes the menu (Settings → App, on by default).
             model.IsMenuOpen = true; model.IsMenuExpanded = true; Dispatcher.UIThread.RunJobs();
             picker.SelectedItem = "Clients"; Dispatcher.UIThread.RunJobs();
-            Assert.Equal("Clients", model.SelectedPage); Assert.True(model.IsMenuOpen); Assert.False(model.IsMenuExpanded); // The rail stays, the names fold away.
+            Assert.Equal("Clients", model.SelectedPage); Assert.False(model.IsMenuOpen);
+            // Off: the rail stays, the names fold away.
+            model.CloseMenuOnPick = false;
+            model.IsMenuOpen = true; model.IsMenuExpanded = true; Dispatcher.UIThread.RunJobs();
+            picker.SelectedItem = "Updates"; Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Updates", model.SelectedPage); Assert.True(model.IsMenuOpen); Assert.False(model.IsMenuExpanded);
             Assert.True(view.FindControl<Border>("MenuRail")!.IsVisible);
             // An open album (Browse) leaves the menus unselected.
             model.SelectedPage = "Browse"; Dispatcher.UIThread.RunJobs();

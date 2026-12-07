@@ -38,6 +38,25 @@ public sealed class SettingsPagesTests
         return (api, sent);
     }
 
+    // Requests run one at a time (the shell's lock): Settings reads the AI's defaults and proposals within its own
+    // request. Starting a second one from inside it waited for itself, and the page never finished loading.
+    [Fact]
+    public async Task Settings_read_the_ais_sections_within_their_own_request()
+    {
+        var (api, _) = Fake(); using var __ = api;
+        var shell = new ShellViewModel(preferencesPath: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        var gate = new SemaphoreSlim(1);
+        async Task OneAtATime(Func<MultiroomClient, CancellationToken, Task> request)
+        {
+            await gate.WaitAsync(Ct);
+            try { await request(api, Ct); } finally { gate.Release(); }
+        }
+        var settings = new SettingsViewModel(OneAtATime, shell);
+        await settings.LoadAsync().WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal("OpenAI · gpt", settings.Sections.Single(s => s.Key == SettingsViewModel.AiDefaults).Summary);
+        Assert.Equal("Every 24 h", settings.Sections.Single(s => s.Key == SettingsViewModel.Proposals).Summary);
+    }
+
     [Fact]
     public async Task Settings_read_the_server_and_send_one_setting_at_a_time()
     {
@@ -82,7 +101,7 @@ public sealed class SettingsPagesTests
         Assert.False(providers.Folders[1].Editable); // From the config file.
         Assert.Equal("Sign-in needed: sign in", providers.TidalState); Assert.Equal("Ready", providers.QobuzState);
         Assert.True(providers.MusicBrainz); Assert.True(providers.FanartHasKey);
-        Assert.Equal("openai", providers.DefaultProvider?.Value); Assert.Equal("low", providers.ReasoningAgent?.Value);
+        Assert.Equal("openai", providers.DefaultProvider?.Id); Assert.Equal("low", providers.ReasoningAgent?.Value);
         Assert.Equal(24, providers.Interval.Value); Assert.Equal(40, providers.ToolCalls.Value);
         Assert.False(providers.AiProviderItems[1].Enabled);
         Assert.Contains("1 failed", providers.IndexerNote);

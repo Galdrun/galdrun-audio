@@ -593,12 +593,13 @@ public sealed class ServersTests
             Assert.DoesNotContain(visible.OfType<TextBlock>(), t => t.Text == "Servers");
             // The not-found warning sits above the list, centered.
             var warning = Assert.Single(visible.OfType<TextBlock>(), t => t.Text == "Server studio was not found.");
-            var list = Assert.Single(visible.OfType<ListBox>());
-            // Our style: rows without a panel, Galdrun buttons.
+            var list = view.FindControl<ItemsControl>("ServerList")!;
+            Assert.True(list.IsEffectivelyVisible);
+            // As the Updates page: rows with a line between, no panel; each server's Connect an outlined action.
             Assert.DoesNotContain(list.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("panel"));
-            Assert.All(list.GetVisualDescendants().OfType<Button>(), b => Assert.Contains("galdrun", b.Classes));
+            Assert.All(list.GetVisualDescendants().OfType<Button>(), b => Assert.Contains("action", b.Classes));
             Assert.All(new[] { "ScanButton", "ServersManualButton" }, name => Assert.Contains("galdrun", view.FindControl<Button>(name)!.Classes));
-            Assert.True(warning.Bounds.Center.Y < list.Bounds.Top);
+            Assert.True(warning.Bounds.Center.Y < ((Control)list.Parent!).Bounds.Top);
             // Each found server has its own Connect button carrying the server itself.
             var studio = model.Servers.Servers[0]; var attic = model.Servers.Servers[1];
             var connect = visible.OfType<Button>().Where(b => Equals(b.Content, "Connect")).ToArray();
@@ -607,7 +608,7 @@ public sealed class ServersTests
             Assert.Contains(connect, b => b.Command == model.Servers.ConnectServerCommand && Equals(b.CommandParameter, attic));
             Assert.Contains(visible.OfType<TextBlock>(), t => t.Text == "studio");
             Assert.Contains(visible.OfType<TextBlock>(), t => t.Text == "192.0.2.50:4725");
-            Assert.Contains(visible.OfType<ListBox>(), l => l.Bounds.Height > 100);
+            Assert.True(list.Bounds.Height > 100);
             // The way out without a server is still there.
             Assert.Contains(visible.OfType<Button>(), b => Equals(b.Content, "Manual") &&
                 b.Command == model.NavigateCommand && Equals(b.CommandParameter, "Server"));

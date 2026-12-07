@@ -9,8 +9,23 @@
     <Style Selector="TextBlock.section"><Setter Property="FontSize" Value="20" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style Selector="Button"><Setter Property="MinHeight" Value="44" /><Setter Property="Padding" Value="16,8" /><Setter Property="CornerRadius" Value="8" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
     <Style Selector="Button.accent"><Setter Property="Background" Value="#CBEC97" /><Setter Property="Foreground" Value="#182316" /></Style>
-    <Style Selector="TextBox"><Setter Property="MinHeight" Value="44" /></Style>
+    <Style Selector="TextBox"><Setter Property="MinHeight" Value="44" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
     <Style Selector="ComboBox"><Setter Property="MinHeight" Value="44" /></Style>
+    <!-- A slider moves only by its knob: a finger that lands on its track to scroll the page must not set it (the
+         track would jump to the finger and follow it). The seek bars (class seek) keep tap-to-seek. -->
+    <Style Selector="Slider:not(.seek) /template/ RepeatButton#PART_DecreaseButton, Slider:not(.seek) /template/ RepeatButton#PART_IncreaseButton">
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <!-- The knob looks as before but is grabbed 12 px around it (a 44 px finger target, not 20): a transparent
+         panel reaching past the thumb's own size. -->
+    <Style Selector="Slider /template/ Thumb">
+      <Setter Property="Template"><ControlTemplate>
+        <Panel Margin="-12" Background="Transparent">
+          <Border Margin="12" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+           BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{DynamicResource SliderThumbCornerRadius}" />
+        </Panel>
+      </ControlTemplate></Setter>
+    </Style>
     <!-- The Galdrun button (docs/agents/mobile-gui.md, "Buttons"): flat and square, dark green with the accent text,
          no hover or press change; disabled, the page's dark grey with dim text. -->
     <Style Selector="Button.galdrun">

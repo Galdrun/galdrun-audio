@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.ClientsView" x:DataType="vm:ClientsViewModel">
- <!-- Every client the core hears and every room the server knows, a card each (the web interface's Clients page):
+ <!-- Every client the core hears and every room the server knows, a row each with a line between (as the Updates page):
       its picture, name, device and id, where it stands, its room's volume and mute, attach/detach and forget. -->
  <UserControl.Resources>
   <SolidColorBrush x:Key="SliderTrackValueFill" Color="#CBEC97" />
@@ -15,18 +15,24 @@
   <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
  </UserControl.Resources>
  <UserControl.Styles>
-  <Style Selector="Border.client"><Setter Property="Background" Value="#1B2123" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="12" /></Style>
+  <!-- A row: a line above it (none above the first), no panel, as a settings list's. -->
+  <Style Selector="Border.client"><Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="BorderThickness" Value="0,1,0,0" /><Setter Property="Padding" Value="0,16" /></Style>
+  <Style Selector="ContentPresenter:nth-child(1) > Border.client"><Setter Property="BorderThickness" Value="0" /></Style>
   <Style Selector="Button.open">
    <Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="0" /><Setter Property="CornerRadius" Value="0" />
    <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
   <Style Selector="Button.open:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.open:pressed /template/ ContentPresenter#PART_ContentPresenter">
    <Setter Property="Background" Value="Transparent" /></Style>
+  <!-- Icon buttons as the settings pages' (Button.mute): square, the accent's muted green outline, no press change. -->
   <Style Selector="Button.icon">
-   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Padding" Value="0" />
+   <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="0" /><Setter Property="Padding" Value="0" />
    <Setter Property="Width" Value="44" /><Setter Property="Height" Value="44" /><Setter Property="HorizontalContentAlignment" Value="Center" />
-   <Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="BorderThickness" Value="1" />
+   <Setter Property="BorderBrush" Value="#5E7048" /><Setter Property="BorderThickness" Value="1" />
   </Style>
+  <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.icon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+   <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#5E7048" /></Style>
+  <Style Selector="Button.icon:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
   <Style Selector="Button.attach">
    <Setter Property="Background" Value="#2C372F" /><Setter Property="Foreground" Value="#CBEC97" /><Setter Property="CornerRadius" Value="0" />
    <Setter Property="Height" Value="44" /><Setter Property="MinWidth" Value="96" /><Setter Property="Padding" Value="12,0" /><Setter Property="BorderThickness" Value="0" />
@@ -48,7 +54,7 @@
   <StackPanel Spacing="8" MaxWidth="760">
    <TextBlock Text="No client heard yet." Classes="muted" IsVisible="{Binding IsEmpty}" />
    <ItemsControl x:Name="ClientList" ItemsSource="{Binding Clients}">
-    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientRow">
      <Border Classes="client">
       <StackPanel Spacing="10">
@@ -78,7 +84,7 @@
        <ItemsControl ItemsSource="{Binding Chips}" VerticalAlignment="Center">
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientChip">
-         <Border Background="#101315" CornerRadius="4" Padding="7,3" Margin="0,0,6,6">
+         <Border Background="#1B2123" CornerRadius="4" Padding="7,3" Margin="0,0,6,6">
           <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" FontSize="12" />
          </Border>
         </DataTemplate></ItemsControl.ItemTemplate>
@@ -118,7 +124,7 @@
         <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" Margin="0,-8"
          Value="{Binding Room.Volume, Mode=TwoWay, FallbackValue=0}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} volume'}" />
         <TextBlock Grid.Column="1" Text="{Binding Room.VolumeText, FallbackValue=''}" Classes="muted" FontSize="13" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center" />
-        <Button Grid.Column="2" Classes="icon" Margin="10,0,0,0" Command="{Binding Room.ToggleMuteCommand, FallbackValue={x:Null}}"
+        <Button Grid.Column="2" Classes="icon" BorderThickness="0" Margin="10,0,0,0" Command="{Binding Room.ToggleMuteCommand, FallbackValue={x:Null}}"
          AutomationProperties.Name="{Binding Room.MuteLabel, FallbackValue=''}" ToolTip.Tip="{Binding Room.MuteLabel, FallbackValue=''}">
          <Grid>
           <Path Classes="speaker" IsVisible="{Binding !Room.Muted, FallbackValue=True}" Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 12,6.5 Q 16,10 12,13.5 M 15,3 Q 22,10 15,17" />

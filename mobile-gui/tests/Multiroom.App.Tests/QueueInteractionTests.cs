@@ -224,44 +224,4 @@ public sealed class QueueInteractionTests
         finally { window.Close(); }
     }
 
-    [AvaloniaFact]
-    public void Swiping_right_slides_in_the_left_delete_button_and_delete_removes_the_item()
-    {
-        var (model, paths, _) = Model();
-        var view = new QueueView { DataContext = model };
-        var window = new Window { Width = 500, Height = 400, Content = view };
-        try
-        {
-            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            var rows = Rows(view);
-            var delete = rows[0].GetVisualDescendants().OfType<Button>().First(button => button.Classes.Contains("rowdelete"));
-            var grip = rows[0].GetVisualDescendants().OfType<Border>().First(border => border.Classes.Contains("grip"));
-            Assert.False(delete.IsVisible); Assert.False(grip.IsVisible); // The grip shows only in Edit.
-            var press = rows[0].TranslatePoint(new Point(60, rows[0].Bounds.Height / 2), window)!.Value;
-            window.MouseDown(press, MouseButton.Left);
-            window.MouseMove(press + new Vector(90, 0)); Dispatcher.UIThread.RunJobs();
-            Assert.True(delete.IsVisible);
-            Assert.Contains("revealed", rows[0].Classes);
-            Assert.DoesNotContain("revealed", rows[1].Classes);
-            window.MouseUp(press + new Vector(90, 0), MouseButton.Left); Dispatcher.UIThread.RunJobs();
-            window.MouseDown(press, MouseButton.Left); // Swipe back left: the delete button slides out again.
-            window.MouseMove(press + new Vector(-90, 0)); Dispatcher.UIThread.RunJobs();
-            Assert.False(delete.IsVisible);
-            Assert.DoesNotContain("revealed", rows[0].Classes);
-            window.MouseUp(press + new Vector(-90, 0), MouseButton.Left); Dispatcher.UIThread.RunJobs();
-            window.MouseDown(press, MouseButton.Left); // Reveal again to delete the item.
-            window.MouseMove(press + new Vector(90, 0)); Dispatcher.UIThread.RunJobs();
-            window.MouseUp(press + new Vector(90, 0), MouseButton.Left); Dispatcher.UIThread.RunJobs();
-            Assert.True(delete.IsVisible);
-            var tap = delete.TranslatePoint(new Point(delete.Bounds.Width / 2, delete.Bounds.Height / 2), window)!.Value;
-            // The row content slides off the button over 0.18 s; tap once it has.
-            var content = rows[0].GetVisualDescendants().OfType<Grid>().First(grid => grid.Classes.Contains("rowcontent"));
-            var until = DateTime.UtcNow.AddSeconds(2);
-            while (content.Margin.Left < 52 && DateTime.UtcNow < until) { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Dispatcher.UIThread.RunJobs(); }
-            Assert.Equal(52, content.Margin.Left);
-            window.MouseDown(tap, MouseButton.Left); window.MouseUp(tap, MouseButton.Left); Dispatcher.UIThread.RunJobs();
-            Assert.Equal(["DELETE /api/v1/zones/living/queue/items/1"], paths);
-        }
-        finally { window.Close(); }
-    }
 }

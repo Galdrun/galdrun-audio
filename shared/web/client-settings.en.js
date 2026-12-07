@@ -97,7 +97,6 @@ i18n.add('en-US', {
   'ssh.sshIsOnAnd': 'SSH is on and starting. The first start creates its keys and takes up to a minute.',
   'ssh.turnOffSsh': 'Turn off SSH',
   'ssh.turnOnSsh': 'Turn on SSH',
-  'ssh.newPasswordOptional': 'New password (optional)',
   'ssh.newPassword': 'New password',
   'ssh.newPasswordsDo': 'The new passwords do not match.',
   'ssh.choosePasswordTo': 'Choose a password to turn SSH on.',
@@ -111,6 +110,8 @@ i18n.add('en-US', {
   'ssh.repeatNewPassword': 'Repeat new password',
   'ssh.atLeast8': 'At least 8 characters. Once a password is set, every change here needs it. Forgot it? Install the firmware again with the USB stick.',
   'ssh.changePassword': 'Change password',
+  'ssh.cancel': 'Cancel',
+  'ssh.ok': 'OK',
   // cpu
   'cpu.default': '(default)',
   'cpu.firmwarePolicy': 'Firmware policy ({governor})',

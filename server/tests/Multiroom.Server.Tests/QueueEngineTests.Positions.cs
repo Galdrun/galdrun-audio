@@ -116,6 +116,28 @@ public sealed partial class QueueEngineTests
         await recorder.StopAsync(Ct);
     }
 
+    // The paused book named again (an agent's "play the book" after a pause) goes on where it was paused. It
+    // restarted at its saved place, or at its beginning once that was used. Playing, named again it starts over.
+    [Fact]
+    public async Task The_current_book_named_again_goes_on_where_it_is()
+    {
+        await PositionsAsync();
+        var (_, book) = await BookQueueAsync();
+        Ok(await _engine.PlayAsync(Zone, book, Ct));
+        Ok(await _engine.NextAsync(Zone, Ct));
+        Ok(await _engine.NextAsync(Zone, Ct));
+        await HeardAsync();
+        _time.Advance(TimeSpan.FromSeconds(50));
+        Ok(await _engine.PauseAsync(Zone, Ct));
+        var staged = _core.All.Count(r => r.Command == "source.stage");
+
+        // Paused: named again, it resumes; nothing is staged anew.
+        Ok(await _engine.PlayAsync(Zone, book, Ct));
+        Assert.Equal(staged, _core.All.Count(r => r.Command == "source.stage"));
+        Assert.Equal("zone.play", _core.All.Last(r => r.Command.StartsWith("zone.", StringComparison.Ordinal)).Command);
+        Assert.Equal("The Book — Chapter 3", Staged()[^1].Title);
+    }
+
     [Fact]
     public async Task A_book_played_to_its_end_is_finished_and_starts_again_from_its_beginning()
     {

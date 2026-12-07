@@ -175,11 +175,22 @@
   <div class="card-intro"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h5"/></svg></div><div><h2 id="card-ssh" tabindex="-1" data-i18n="ssh.remoteLoginSsh"></h2><p data-i18n-html="ssh.logInTo"></p></div></div>
   <div class="card-content fields">
     <p class="hint full-width" id="sshState" role="status"></p>
-    <div id="sshCurrentField" class="fields full-width hidden"><label for="sshCurrent" data-i18n="ssh.currentPassword"></label><input id="sshCurrent" type="password" autocomplete="current-password" maxlength="128"></div>
-    <label for="sshPassword" id="sshPasswordLabel" data-i18n="ssh.newPassword"></label><input id="sshPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128">
-    <label for="sshRepeat" data-i18n="ssh.repeatNewPassword"></label><input id="sshRepeat" type="password" autocomplete="new-password" maxlength="128">
-    <p class="hint" data-i18n="ssh.atLeast8"></p>
+    <p class="hint full-width" data-i18n="ssh.atLeast8"></p>
     <div class="row full-width" style="justify-content:flex-end"><button type="button" id="sshPasswordSave" class="hidden" data-i18n="ssh.changePassword"></button><button type="button" id="sshToggle" data-i18n="ssh.turnOnSsh"></button></div>
+    <!-- The passwords, asked only when needed (as the app does): the current one for any change once one is set, a new
+         one to turn SSH on the first time or to change it. -->
+    <dialog id="sshDialog" class="settings-dialog" aria-labelledby="sshDialogTitle">
+      <form method="dialog" class="fields">
+        <h3 id="sshDialogTitle" class="full-width"></h3>
+        <div id="sshCurrentField" class="fields full-width hidden"><label for="sshCurrent" data-i18n="ssh.currentPassword"></label><input id="sshCurrent" type="password" autocomplete="current-password" maxlength="128"></div>
+        <div id="sshNewFields" class="fields full-width hidden">
+          <label for="sshPassword" data-i18n="ssh.newPassword"></label><input id="sshPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128">
+          <label for="sshRepeat" data-i18n="ssh.repeatNewPassword"></label><input id="sshRepeat" type="password" autocomplete="new-password" maxlength="128">
+        </div>
+        <p id="sshDialogError" class="message bad full-width hidden" role="alert"></p>
+        <div class="row full-width" style="justify-content:flex-end"><button type="button" id="sshDialogCancel" data-i18n="ssh.cancel"></button><button type="submit" id="sshDialogOk" class="primary" data-i18n="ssh.ok"></button></div>
+      </form>
+    </dialog>
   </div>
 </section>
 

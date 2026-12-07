@@ -10,6 +10,7 @@ internal static class ZoneSwipe
     // swipeUp: what a swipe up does (Now Playing's zone selector opens Zone Setup), if anything.
     public static void Attach(Control control, Action<string> changeZone, Action? swipeUp = null)
     {
+        control.Classes.Add("ownswipe"); // The menu's swipes leave it alone (MainView).
         Point? press = null;
         IPointer? pointer = null;
         control.AddHandler(InputElement.PointerPressedEvent, (_, e) =>

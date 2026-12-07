@@ -13,6 +13,8 @@ public sealed partial class FolderItem(ProvidersViewModel owner, JsonElement f) 
 {
     public static IReadOnlyList<SettingOption> Holds { get; } = [new("", "Tags decide"), new("music", "Music"), new("audiobook", "Audiobooks")];
     public string Id { get; } = ClientRow.Text(f, "id") ?? "";
+    // As the server answered it: a row is replaced only when this changed.
+    internal string Raw { get; } = f.GetRawText();
     public string Path { get; } = ClientRow.Text(f, "path") ?? "";
     public string Kind { get; } = ClientRow.Text(f, "type") switch { "smb" => "SMB", "network" => "Network", _ => "Local" };
     public string State { get; } = ClientRow.Text(f, "state") ?? "";
@@ -30,12 +32,14 @@ public sealed partial class FolderItem(ProvidersViewModel owner, JsonElement f) 
     [ObservableProperty] private bool _enabled = ClientRow.Flag(f, "enabled") == true;
     [ObservableProperty] private SettingOption? _holdsSelected = Holds.FirstOrDefault(h => h.Value == (ClientRow.Text(f, "mediaType") ?? ""));
     [ObservableProperty] private bool _confirmRemove;
+    // Scan now waits (spinner) until the indexer is done with it; kept by the page, as a row is replaced when it changes.
+    [ObservableProperty] private bool _scanning = owner.IsScanning(ClientRow.Text(f, "id") ?? "");
     public string RemoveLabel => ConfirmRemove ? "Sure?" : "Remove";
     internal void Loaded() => _loading = false;
     partial void OnEnabledChanged(bool value) { if (!_loading) owner.ChangeFolder(this, new { enabled = value }); }
     partial void OnHoldsSelectedChanged(SettingOption? value) { if (!_loading && value is not null) owner.ChangeFolder(this, new { mediaType = value.Value }); }
     partial void OnConfirmRemoveChanged(bool value) => OnPropertyChanged(nameof(RemoveLabel));
-    [RelayCommand] private void Scan() => owner.ScanFolder(this);
+    [RelayCommand] private void Scan() { if (!Scanning) owner.ScanFolder(this); }
     [RelayCommand] private void Remove()
     {
         if (!ConfirmRemove) { ConfirmRemove = true; return; }
@@ -44,42 +48,83 @@ public sealed partial class FolderItem(ProvidersViewModel owner, JsonElement f) 
     }
 }
 
+// A way to log in to an AI provider, lit when it is the one in use.
+public sealed record AiLogin(string Label, bool Active);
+
 // An AI provider (GET ai/providers): on or off, whether it is set up, its key. A login by OAuth is the web interface's.
 public sealed partial class AiProviderItem(ProvidersViewModel owner, JsonElement p) : ObservableObject
 {
     public string Id { get; } = ClientRow.Text(p, "id") ?? "";
     public string Name { get; } = ClientRow.Text(p, "displayName") ?? ClientRow.Text(p, "id") ?? "";
     public bool Configured { get; } = ClientRow.Flag(p, "configured") == true;
+    // Set up: as the server says, and a local provider only once it has an address (the server takes its default as set).
+    public bool SetUp => Configured && (!NeedsNoLogin || ClientRow.Text(p, "baseUrl") is { Length: > 0 });
+    // The mark: on and set up a green check, off a grey dash, on but not set up a cross.
+    public bool MarkReady => Enabled && SetUp;
+    public bool MarkMissing => Enabled && !SetUp;
+    public bool MarkOff => !Enabled;
+    // The local provider's note only while it is on.
+    public bool ShowLocalNote => NeedsNoLogin && Enabled;
     public bool HasKey { get; } = ClientRow.Flag(p, "hasKey") == true;
+    public bool HasToken { get; } = ClientRow.Flag(p, "hasToken") == true;
+    // Its processing tiers (the vendor's service_tier), none where it has none; the one chosen, null its default.
+    public IReadOnlyList<string> ServiceTiers { get; } = ClientRow.Property(p, "serviceTiers") is { ValueKind: JsonValueKind.Array } t
+        ? [.. t.EnumerateArray().Select(x => x.GetString()).OfType<string>()] : [];
+    public string? ServiceTier { get; } = ClientRow.Text(p, "serviceTier");
+    public string KeyHint => HasKey ? "API key is already set" : "API key";
+    // A local provider's address (Ollama): empty is its default on the server's own machine; the config file's is fixed.
+    public bool BaseUrlFixed { get; } = ClientRow.Flag(p, "baseUrlFixed") == true;
+    public bool CanSetBaseUrl => NeedsNoLogin && !BaseUrlFixed && Enabled;
+    [ObservableProperty] private string _baseUrl = ClientRow.Text(p, "baseUrl") ?? "";
+    [RelayCommand] private void SaveBaseUrl() => owner.SetProviderBaseUrl(this, BaseUrl.Trim());
+    // An interactive login opens the vendor's page in the browser; only while the provider is on.
+    public bool CanLogIn => TakesOAuth && Enabled;
+    public string LogInLabel => HasToken ? "Log in again" : "Log in";
+    [RelayCommand] private Task LogIn() => owner.LogInAsync(this);
     public bool KeyFixed { get; } = ClientRow.Text(p, "origin") == "config";
     public bool TakesKey { get; } = ClientRow.Property(p, "authMethods") is { ValueKind: JsonValueKind.Array } m && m.EnumerateArray().Any(x => x.GetString() == "apiKey");
-    public bool CanSetKey => TakesKey && !KeyFixed;
-    public bool CanRemoveKey => HasKey && !KeyFixed;
+    // The key's field and Remove only while the provider is on.
+    public bool CanSetKey => TakesKey && !KeyFixed && Enabled;
+    public bool CanRemoveKey => HasKey && !KeyFixed && Enabled;
+    private static readonly string[] Methods = ["none", "apiKey", "oauth"];
+    // What the provider takes (API key, interactive login, none), the one in use lit.
+    public IReadOnlyList<AiLogin> Logins { get; } = ClientRow.Property(p, "authMethods") is { ValueKind: JsonValueKind.Array } m
+        ? [.. m.EnumerateArray().Select(x => x.GetString()).OfType<string>().OrderBy(x => Array.IndexOf(Methods, x)).Select(x => x switch
+        {
+            "apiKey" => new AiLogin("API", ClientRow.Flag(p, "hasKey") == true),
+            "oauth" => new AiLogin("Interactive", ClientRow.Flag(p, "hasToken") == true),
+            "none" => new AiLogin("Local", ClientRow.Text(p, "baseUrl") is { Length: > 0 }),
+            var other => new AiLogin(other, false),
+        })]
+        : [];
+    public bool TakesOAuth { get; } = ClientRow.Property(p, "authMethods") is { ValueKind: JsonValueKind.Array } a && a.EnumerateArray().Any(x => x.GetString() == "oauth");
+    public bool NeedsNoLogin { get; } = ClientRow.Property(p, "authMethods") is { ValueKind: JsonValueKind.Array } n && n.EnumerateArray().Any(x => x.GetString() == "none");
     public string Detail { get; } = string.Join(" · ", new[]
     {
-        ClientRow.Flag(p, "configured") == true ? "Set up" : "Not set up",
-        ClientRow.Flag(p, "hasToken") == true ? "logged in" : null,
-        ClientRow.Flag(p, "hasKey") == true ? "key set" : null,
-        ClientRow.Text(p, "origin") == "config" ? "from the config file" : null,
+        ClientRow.Flag(p, "configured") == true && (ClientRow.Property(p, "authMethods") is not { ValueKind: JsonValueKind.Array } am
+            || am.EnumerateArray().All(x => x.GetString() != "none") || ClientRow.Text(p, "baseUrl") is { Length: > 0 }) ? "Set up" : "Not set up",
+        ClientRow.Text(p, "origin") == "config" ? "key from the config file" : null,
         ClientRow.Property(p, "capabilities") is { ValueKind: JsonValueKind.Array } c && c.GetArrayLength() > 0 ? string.Join(", ", c.EnumerateArray().Select(x => x.GetString())) : null,
-        ClientRow.Property(p, "authMethods") is { ValueKind: JsonValueKind.Array } a && a.EnumerateArray().Any(x => x.GetString() == "oauth") ? "OAuth login in the web interface" : null,
     }.Where(x => x is not null));
-    public string Problem { get; } = ClientRow.Flag(p, "configured") == true ? "" : ClientRow.Text(p, "detail") ?? "";
     private bool _loading = true;
-    [ObservableProperty] private bool _enabled = ClientRow.Flag(p, "enabled") != false;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanSetKey), nameof(CanRemoveKey), nameof(CanSetBaseUrl), nameof(CanLogIn),
+        nameof(MarkReady), nameof(MarkMissing), nameof(MarkOff), nameof(ShowLocalNote))] private bool _enabled = ClientRow.Flag(p, "enabled") != false;
     [ObservableProperty] private string _key = "";
     internal void Loaded() => _loading = false;
     partial void OnEnabledChanged(bool value) { if (!_loading) owner.SwitchProvider(this, value); }
     [RelayCommand] private void SetKey() { if (Key.Length > 0) owner.SetProviderKey(this, Key); Key = ""; }
     [RelayCommand] private void RemoveKey() => owner.SetProviderKey(this, null);
+    // Test: the vendor asked for its models anew (it must be reachable and take the login); the outcome below it.
+    [ObservableProperty] private string _testResult = "";
+    [ObservableProperty] private bool _testFailed;
+    [RelayCommand] private Task Test() => owner.TestProviderAsync(this);
 }
 
 // The Providers page: where the music comes from and the AI that proposes it, as the web interface's Music library,
 // Online services and AI providers pages, in the style of a client's page.
 public sealed partial class ProvidersViewModel : SectionedViewModel
 {
-    public const string Library = "Music library", Tidal = "TIDAL", Qobuz = "Qobuz", Artwork = "Artwork", AiDefaults = "AI defaults",
-        Proposals = "Proposals", AiProviders = "AI providers";
+    public const string Library = "Music library", Tidal = "TIDAL", Qobuz = "Qobuz", Artwork = "Artwork", AiProviders = "AI providers";
     public override string Title => "Providers";
     // The browser for a sign-in page (the view opens it).
     public event Action<Uri>? OpenUrl;
@@ -93,8 +138,6 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
             new(Tidal, "TIDAL", "M 7,18 a 4,4 0 0,1 0,-8 a 6,6 0 0,1 11,1 a 3.5,3.5 0 0,1 0,7 Z"),
             new(Qobuz, "Qobuz", "M 7,18 a 4,4 0 0,1 0,-8 a 6,6 0 0,1 11,1 a 3.5,3.5 0 0,1 0,7 Z"),
             new(Artwork, "Artwork", "M 3,5 L 21,5 L 21,19 L 3,19 Z M 3,16 L 9,11 L 14,15 L 17,12 L 21,16 M 15,9 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0"),
-            new(AiDefaults, "AI defaults", "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"),
-            new(Proposals, "Proposals", "M 4,6 L 20,6 M 4,12 L 14,12 M 4,18 L 11,18 M 18,13 L 18,21 M 14,17 L 22,17"),
             new(AiProviders, "AI providers", "M 8,15 a 4,4 0 1,1 0.01,0 M 11,12 L 21,12 L 21,15 M 17,12 L 17,15"),
         ];
         _tidalPoll = new UiTimer(() => _ = PollTidalAsync());
@@ -118,6 +161,8 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     {
         if (key == Tidal && TidalCode.Length > 0) _tidalPoll.Start(TimeSpan.FromSeconds(1.5));
     }
+    // A short note over the page (the shell's).
+    public Action<string>? Notify { get; set; }
 
     private Task Send(HttpMethod method, string path, object? body, Func<MultiroomClient, CancellationToken, Task>? then = null) =>
         Execute(async (api, ct) => { await api.SendJsonAsync(method, path, body, ct); if (then is not null) await then(api, ct); });
@@ -140,28 +185,62 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     // --- Music library ------------------------------------------------------------------------------------------
     public ObservableCollection<FolderItem> Folders { get; } = [];
     [ObservableProperty] private string _indexerNote = "";
+    // In place, row by row, a row replaced only where it changed: clearing the list emptied the page for a moment and
+    // scrolled it back to the top.
     private void ApplyFolders(JsonElement? list)
     {
-        Folders.Clear();
-        if (list is { ValueKind: JsonValueKind.Array } folders)
-            foreach (var f in folders.EnumerateArray()) { var item = new FolderItem(this, f.Clone()); item.Loaded(); Folders.Add(item); }
+        var read = list is { ValueKind: JsonValueKind.Array } folders ? folders.EnumerateArray().Select(f => f.Clone()).ToList() : [];
+        for (var i = 0; i < read.Count; i++)
+        {
+            if (i < Folders.Count && Folders[i].Raw == read[i].GetRawText()) { Folders[i].Scanning = IsScanning(Folders[i].Id); continue; }
+            var item = new FolderItem(this, read[i]); item.Loaded();
+            if (i < Folders.Count) Folders[i] = item; else Folders.Add(item);
+        }
+        while (Folders.Count > read.Count) Folders.RemoveAt(Folders.Count - 1);
     }
     private void ApplyIndexer(JsonElement? status)
     {
         var ix = ClientRow.Property(ClientRow.Property(status, "library"), "indexer");
+        IndexerState = ClientRow.Number(ix, "queueDepth") is > 0 and var waiting ? $"Indexing: {waiting:0} folders waiting" : "";
         IndexerNote = ix is null ? "" : (ClientRow.Number(ix, "queueDepth") is > 0 and var q ? $"Indexing: {q:0} folders waiting" : "Idle")
             + $" · {ClientRow.Number(ix, "scanned"):0} scanned, {ClientRow.Number(ix, "indexed"):0} indexed, {ClientRow.Number(ix, "failed"):0} failed since the server started";
     }
     private Task ReloadFolders(MultiroomClient api, CancellationToken ct) => ReloadFoldersAsync(api, ct);
     private async Task ReloadFoldersAsync(MultiroomClient api, CancellationToken ct) { ApplyFolders((await api.JsonAsync("library/folders", ct)).Clone()); UpdateSummaries(); }
     internal void ChangeFolder(FolderItem folder, object body) => _ = Send(HttpMethod.Patch, $"library/folders/{Uri.EscapeDataString(folder.Id)}", body, ReloadFolders);
-    internal void ScanFolder(FolderItem folder) => _ = Send(HttpMethod.Post, $"library/folders/{Uri.EscapeDataString(folder.Id)}/scan", null, ReloadFolders);
+    private readonly HashSet<string> _scanning = [];
+    internal bool IsScanning(string id) => _scanning.Contains(id);
+    internal async void ScanFolder(FolderItem folder)
+    {
+        _scanning.Add(folder.Id); folder.Scanning = true;
+        try
+        {
+            await Send(HttpMethod.Post, $"library/folders/{Uri.EscapeDataString(folder.Id)}/scan", null,
+                async (api, ct) => { await ReloadFoldersAsync(api, ct); await WatchIndexerAsync(api, ct); });
+        }
+        finally
+        {
+            _scanning.Remove(folder.Id);
+            foreach (var f in Folders.Where(f => f.Id == folder.Id)) f.Scanning = false;
+        }
+    }
     internal void RemoveFolder(FolderItem folder) => _ = Send(HttpMethod.Delete, $"library/folders/{Uri.EscapeDataString(folder.Id)}", null, ReloadFolders);
+    // Read again: the folders and the indexer, then, while it indexes, both every 3 s while the page shows (the
+    // button waits meanwhile, its state beside it).
+    [ObservableProperty] private string _indexerState = "";
     [RelayCommand] private Task ReloadLibraryAsync() => Execute(async (api, ct) =>
     {
         await ReloadFoldersAsync(api, ct);
-        try { ApplyIndexer((await api.JsonAsync("status", ct)).Clone()); } catch (ApiException) { }
+        await WatchIndexerAsync(api, ct);
     });
+    private async Task WatchIndexerAsync(MultiroomClient api, CancellationToken ct)
+    {
+        for (var first = true; first || (IndexerState.Length > 0 && Section == Library); first = false)
+        {
+            if (!first) { await Task.Delay(3000, ct); await ReloadFoldersAsync(api, ct); }
+            try { ApplyIndexer((await api.JsonAsync("status", ct)).Clone()); } catch (ApiException) { IndexerState = ""; }
+        }
+    }
 
     // Adding a folder: local, a network path, or an SMB share with its login; SMB lists the shares and directories.
     public static IReadOnlyList<SettingOption> FolderTypes { get; } = [new("local", "Local"), new("network", "Network"), new("smb", "SMB")];
@@ -302,8 +381,8 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     public static IReadOnlyList<SettingOption> ReasoningLevels { get; } = [new("default", "Default"), new("off", "Off"), new("low", "Low"), new("medium", "Medium"), new("high", "High")];
     public static IReadOnlyList<SettingOption> WebLookups { get; } = [new("off", "Off"), new("whenAvailable", "When available")];
     public ObservableCollection<AiProviderItem> AiProviderItems { get; } = [];
-    [ObservableProperty] private IReadOnlyList<SettingOption> _providerChoices = [];
-    [ObservableProperty] private SettingOption? _defaultProvider;
+    [ObservableProperty] private IReadOnlyList<AiProviderItem> _providerChoices = [];
+    [ObservableProperty] private AiProviderItem? _defaultProvider;
     [ObservableProperty] private string _defaultModel = "";
     [ObservableProperty] private SettingOption? _reasoningAgent;
     [ObservableProperty] private SettingOption? _reasoningSuggestions;
@@ -313,6 +392,8 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     public StepValue TokenBudget { get; }
     public StepValue Concurrent { get; }
     [ObservableProperty] private bool _proposalsOn;
+    // An AI provider on and set up: without one, Proposals shows only how to get one.
+    [ObservableProperty] private bool _hasAi;
     [ObservableProperty] private string _proposalRequest = "";
     public StepValue Interval { get; }
     public StepValue Debounce { get; }
@@ -331,8 +412,9 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         AiProviderItems.Clear();
         if (providers is { ValueKind: JsonValueKind.Array } list)
             foreach (var provider in list.EnumerateArray()) { var item = new AiProviderItem(this, provider.Clone()); item.Loaded(); AiProviderItems.Add(item); }
-        ProviderChoices = [.. AiProviderItems.Select(p => new SettingOption(p.Id, p.Name))];
-        DefaultProvider = ProviderChoices.FirstOrDefault(o => o.Value == ClientRow.Text(settings, "defaultProvider"));
+        ProviderChoices = [.. AiProviderItems];
+        HasAi = AiProviderItems.Any(p => p.Enabled && p.SetUp);
+        DefaultProvider = ProviderChoices.FirstOrDefault(o => o.Id == ClientRow.Text(settings, "defaultProvider"));
         DefaultModel = ClientRow.Text(settings, "defaultModel") ?? "";
         var reasoning = ClientRow.Property(settings, "reasoning");
         ReasoningAgent = ReasoningLevels.FirstOrDefault(o => o.Value == (ClientRow.Text(reasoning, "agent") ?? "default"));
@@ -358,14 +440,98 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         _loading = false;
     }
     private Task ReloadAi(MultiroomClient api, CancellationToken ct) => ReloadAiAsync(api, ct);
+    // The AI's defaults and proposals are on the Settings page (SettingsViewModel), shown from here: read when it
+    // opens, and whether a proposals run is going when Proposals opens.
+    public string AiDefaultsSummary => DefaultProvider is { } p ? $"{p.Name}" + (DefaultModel.Length > 0 ? $" · {DefaultModel}" : "") : "";
+    public string ProposalsSummary => ProposalsOn ? $"Every {Interval.Text}" : "Background runs off";
+    public Task LoadAiAsync() => Execute(LoadAiAsync);
+    // Inside a request already running (Settings' read): requests run one at a time, so it must not start another.
+    public async Task LoadAiAsync(MultiroomClient api, CancellationToken ct) { try { await ReloadAiAsync(api, ct); } catch (ApiException) { } }
+    public async Task OpenProposalsAsync()
+    {
+        await LoadAiAsync();
+        if (HasAi) await CheckProposalsAsync();
+    }
     private async Task ReloadAiAsync(MultiroomClient api, CancellationToken ct)
     {
         ApplyAi((await api.JsonAsync("ai/settings", ct)).Clone(), (await api.JsonAsync("ai/providers", ct)).Clone());
         UpdateSummaries();
     }
     private void PatchAi(object body) => _ = Send(HttpMethod.Patch, "ai/settings", body, ReloadAi);
-    partial void OnDefaultProviderChanged(SettingOption? value) { if (!_loading && value is not null) PatchAi(new { defaultProvider = value.Value }); }
-    [RelayCommand] private void SaveDefaultModel() => PatchAi(new { defaultModel = DefaultModel.Trim() });
+    partial void OnDefaultProviderChanged(AiProviderItem? value)
+    {
+        ShowTiers();
+        if (!_loading && value is not null) PatchAi(new { defaultProvider = value.Id });
+    }
+    // The default provider's processing tier, where it has tiers.
+    [ObservableProperty] private IReadOnlyList<SettingOption> _tierChoices = [];
+    [ObservableProperty] private SettingOption? _selectedTier;
+    public bool HasTiers => TierChoices.Count > 0;
+    partial void OnTierChoicesChanged(IReadOnlyList<SettingOption> value) => OnPropertyChanged(nameof(HasTiers));
+    private void ShowTiers()
+    {
+        var was = _loading;
+        _loading = true;
+        try
+        {
+            // The provider's own tiers only (OpenAI's "default" is its standard processing, so named): with none
+            // chosen it decides, which is auto where it has auto.
+            TierChoices = DefaultProvider is { ServiceTiers.Count: > 0 } p
+                ? [.. p.ServiceTiers.Select(t => new SettingOption(t, t switch { "default" => "Standard", "on_demand" => "On demand", _ => char.ToUpperInvariant(t[0]) + t[1..] }))] : [];
+            SelectedTier = TierChoices.FirstOrDefault(o => o.Value == (DefaultProvider?.ServiceTier ?? "auto"));
+        }
+        finally { _loading = was; }
+    }
+    partial void OnSelectedTierChanged(SettingOption? value)
+    {
+        if (!_loading && value is not null && DefaultProvider is { } p)
+            PatchAi(new { serviceTiers = new Dictionary<string, string> { [p.Id] = value.Value } });
+    }
+    // The default model, picked in a popup from the default provider's models (read when it opens), filtered by what
+    // is typed; what is typed can be used as it is; empty is the provider's own.
+    [ObservableProperty] private bool _modelDialog;
+    [ObservableProperty] private string _modelFilter = "";
+    [ObservableProperty] private string _modelNote = "";
+    private IReadOnlyList<SettingOption> _models = [];
+    [ObservableProperty] private IReadOnlyList<SettingOption> _shownModels = [];
+    public string DefaultModelLabel => DefaultModel.Length > 0 ? DefaultModel : "The provider's own";
+    partial void OnDefaultModelChanged(string value) => OnPropertyChanged(nameof(DefaultModelLabel));
+    partial void OnModelFilterChanged(string value) => FilterModels();
+    private void FilterModels()
+    {
+        var typed = ModelFilter.Trim();
+        var matching = _models.Where(m => typed.Length == 0 || m.Label.Contains(typed, StringComparison.CurrentCultureIgnoreCase)
+            || m.Value.Contains(typed, StringComparison.OrdinalIgnoreCase)).ToList();
+        ShownModels = [new("", "The provider's own"),
+            .. typed.Length > 0 && !_models.Any(m => m.Value == typed) ? [new SettingOption(typed, $"Use “{typed}”")] : Array.Empty<SettingOption>(), .. matching];
+    }
+    [RelayCommand] private Task OpenModelsAsync()
+    {
+        ModelFilter = ""; _models = []; ModelNote = DefaultProvider is null ? "Pick a default provider first." : "Reading the models…";
+        FilterModels(); ModelDialog = true;
+        if (DefaultProvider is not { } provider) return Task.CompletedTask;
+        return Execute(async (api, ct) =>
+        {
+            try
+            {
+                var list = await api.JsonAsync($"ai/providers/{Uri.EscapeDataString(provider.Id)}/models", ct);
+                _models = list.ValueKind == JsonValueKind.Array
+                    ? [.. list.EnumerateArray().Select(m => (Id: ClientRow.Text(m, "id"), Name: ClientRow.Text(m, "displayName")))
+                        .Where(m => m.Id is not null).Select(m => new SettingOption(m.Id!, m.Name is { Length: > 0 } n && n != m.Id ? $"{n} ({m.Id})" : m.Id!))]
+                    : [];
+                ModelNote = _models.Count == 0 ? $"{provider.Name} listed no models." : "";
+            }
+            catch (ApiException e) { ModelNote = e.Message; }
+            FilterModels();
+        });
+    }
+    [RelayCommand] private void CloseModels() => ModelDialog = false;
+    [RelayCommand] private void PickModel(SettingOption model)
+    {
+        ModelDialog = false;
+        DefaultModel = model.Value;
+        PatchAi(new { defaultModel = model.Value });
+    }
     partial void OnReasoningAgentChanged(SettingOption? value) { if (!_loading && value is not null) PatchAi(new { reasoning = new { agent = value.Value } }); }
     partial void OnReasoningSuggestionsChanged(SettingOption? value) { if (!_loading && value is not null) PatchAi(new { reasoning = new { suggestions = value.Value } }); }
     partial void OnWebLookupChanged(SettingOption? value) { if (!_loading && value is not null) PatchAi(new { webLookup = value.Value }); }
@@ -387,7 +553,25 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         if (_hasKeep) body["keep"] = (int)Keep.Value;
         return Send(HttpMethod.Patch, "ai/settings", new { proposals = body }, ReloadAi);
     });
-    [RelayCommand] private Task RefreshProposalsAsync() => Send(HttpMethod.Post, "ai/proposals/refresh", null);
+    // A run asked for: a note, then Run now waits (spinner, "Proposals calculating…") until the run has finished, as
+    // the proposals.running and .changed events tell (CheckProposalsAsync).
+    [ObservableProperty] private bool _proposalsRunning;
+    [RelayCommand] private async Task RefreshProposalsAsync()
+    {
+        ProposalsRunning = true;
+        Notify?.Invoke("AI proposals are being calculated");
+        var asked = false;
+        await Execute(async (api, ct) =>
+        {
+            var run = await api.SendJsonAsync(HttpMethod.Post, "ai/proposals/refresh", null, ct);
+            asked = true;
+            ProposalsRunning = IsRunning(run);
+        });
+        if (!asked) ProposalsRunning = false;
+    }
+    // Whether the household's newest run is still going; read when Proposals opens and on the proposals events.
+    public Task CheckProposalsAsync() => Execute(async (api, ct) => ProposalsRunning = IsRunning(ClientRow.Property(await api.JsonAsync("ai/proposals", ct), "run")));
+    private static bool IsRunning(JsonElement? run) => run is { ValueKind: JsonValueKind.Object } r && ClientRow.Property(r, "finished") is not { ValueKind: not JsonValueKind.Null };
     internal void SwitchProvider(AiProviderItem provider, bool on)
     {
         var off = new HashSet<string>(ClientRow.Property(_aiSettings, "disabledProviders") is { ValueKind: JsonValueKind.Array } d
@@ -395,6 +579,38 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         if (on) off.Remove(provider.Id); else off.Add(provider.Id);
         PatchAi(new { disabledProviders = off.ToArray() });
     }
+    internal Task TestProviderAsync(AiProviderItem provider)
+    {
+        provider.TestResult = ""; provider.TestFailed = false;
+        return Execute(async (api, ct) =>
+        {
+            try
+            {
+                var models = await api.JsonAsync($"ai/providers/{Uri.EscapeDataString(provider.Id)}/models?refresh=true", ct);
+                provider.TestResult = $"Works: {(models.ValueKind == JsonValueKind.Array ? models.GetArrayLength() : 0)} models";
+            }
+            catch (ApiException e) { provider.TestResult = e.Message; provider.TestFailed = true; }
+        });
+    }
+    internal void SetProviderBaseUrl(AiProviderItem provider, string url) =>
+        PatchAi(new { baseUrls = new Dictionary<string, string> { [provider.Id] = url } });
+    // The vendor's page returns to the server's own callback at the address this app reaches it (it takes no token
+    // and completes the login); meanwhile the list is read every 2 s until the provider's login changed or the login
+    // expired, while AI providers shows. The vendor must accept that return address, as for the web interface's.
+    internal Task LogInAsync(AiProviderItem provider) => Execute(async (api, ct) =>
+    {
+        var redirect = new Uri(api.BaseUri, "/api/v1/ai/login/callback").AbsoluteUri;
+        var start = await api.SendJsonAsync(HttpMethod.Post, $"ai/providers/{Uri.EscapeDataString(provider.Id)}/login", new { redirectUri = redirect }, ct);
+        if (ClientRow.Text(start, "authorizeUrl") is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var authorize)) return;
+        OpenUrl?.Invoke(authorize);
+        var until = DateTimeOffset.TryParse(ClientRow.Text(start, "expiresAt"), out var e) ? e : DateTimeOffset.Now.AddMinutes(10);
+        while (DateTimeOffset.Now < until && Section == AiProviders)
+        {
+            await Task.Delay(2000, ct);
+            await ReloadAiAsync(api, ct);
+            if (AiProviderItems.FirstOrDefault(p => p.Id == provider.Id) is { } now && (now.HasToken != provider.HasToken || now.HasKey != provider.HasKey)) break;
+        }
+    });
     internal void SetProviderKey(AiProviderItem provider, string? key) => _ = key is null
         ? Send(HttpMethod.Delete, $"ai/providers/{Uri.EscapeDataString(provider.Id)}/key", null, ReloadAi)
         : Send(HttpMethod.Put, $"ai/providers/{Uri.EscapeDataString(provider.Id)}/key", new { key }, ReloadAi);
@@ -408,9 +624,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
                 Tidal => TidalState,
                 Qobuz => QobuzState,
                 Artwork => string.Join(" · ", new[] { MusicBrainz ? "MusicBrainz" : null, FanartTv ? "fanart.tv" : null }.Where(x => x is not null)) is { Length: > 0 } on ? on : "Off",
-                AiDefaults => DefaultProvider is { } p ? $"{p.Label}" + (DefaultModel.Length > 0 ? $" · {DefaultModel}" : "") : "",
-                Proposals => ProposalsOn ? $"Every {Interval.Text}" : "Background runs off",
-                _ => $"{AiProviderItems.Count(p => p.Configured)} of {AiProviderItems.Count} set up",
+                _ => $"{AiProviderItems.Count(p => p.SetUp)} of {AiProviderItems.Count} set up",
             };
     }
 }

@@ -352,6 +352,58 @@ public sealed class AiProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_processing_tier_chosen_for_a_provider_goes_with_its_requests()
+    {
+        await using var fake = await FakeOpenAi.StartAsync();
+        AiProviderConfig[] config = [new(GroqProvider.ProviderId, FakeOpenAi.Key, fake.BaseUri)];
+        using var registry = new AiProviderRegistry(
+            [new AiProviderRegistration(GroqProvider.ProviderId, c => new GroqProvider(c), TimeSpan.FromSeconds(5)),
+             new AiProviderRegistration(OllamaProvider.ProviderId, c => new OllamaProvider(c), TimeSpan.FromSeconds(5))],
+            config, new AiCredentialStore(Path.Combine(_dir.Path, "credentials.json"), config),
+            new AiSettingsStore(Path.Combine(_dir.Path, "settings.json")), NullLogger<AiProviderRegistry>.Instance);
+        await registry.StartAsync(Ct);
+        Assert.Equal(["auto", "on_demand", "flex"], (await registry.ViewsAsync(Ct))[0].ServiceTiers);
+
+        Assert.True(registry.PatchSettings(new AiSettingsPatch(ServiceTiers: new Dictionary<string, string> { ["groq"] = "flex" })).IsSuccess);
+        Assert.Equal("flex", (await registry.ViewsAsync(Ct))[0].ServiceTier);
+        Assert.True((await registry.CompleteAsync(GroqProvider.ProviderId, new AiRequest("model-a", [new AiMessage(AiRole.User, "hi")]), Ct)).IsSuccess);
+        Assert.Equal("flex", fake.Requests.Last()["service_tier"]!.GetValue<string>());
+
+        Assert.Equal(AiError.InvalidArgument, registry.PatchSettings(new AiSettingsPatch(ServiceTiers: new Dictionary<string, string> { ["groq"] = "priority" })).Failure.Code);
+        Assert.Equal(AiError.InvalidArgument, registry.PatchSettings(new AiSettingsPatch(ServiceTiers: new Dictionary<string, string> { ["ollama"] = "flex" })).Failure.Code);
+        Assert.True(registry.PatchSettings(new AiSettingsPatch(ServiceTiers: new Dictionary<string, string> { ["groq"] = "" })).IsSuccess);
+        Assert.Null((await registry.ViewsAsync(Ct))[0].ServiceTier);
+    }
+
+    [Fact]
+    public async Task A_local_providers_address_is_set_through_the_settings_and_used_at_once()
+    {
+        await using var fake = await FakeOpenAi.StartAsync();
+        fake.RequireKey = false;
+        using var registry = new AiProviderRegistry(
+            [new AiProviderRegistration(OllamaProvider.ProviderId, c => new OllamaProvider(c), TimeSpan.FromSeconds(5)),
+             new AiProviderRegistration(GroqProvider.ProviderId, c => new GroqProvider(c), TimeSpan.FromSeconds(5))],
+            [], new AiCredentialStore(Path.Combine(_dir.Path, "credentials.json"), []),
+            new AiSettingsStore(Path.Combine(_dir.Path, "settings.json")), NullLogger<AiProviderRegistry>.Instance);
+        await registry.StartAsync(Ct);
+        Assert.Null((await registry.ViewsAsync(Ct))[0].BaseUrl);
+
+        // Without the trailing slash, as typed; the models are read from the new address.
+        var address = fake.BaseUri.AbsoluteUri.TrimEnd('/');
+        Assert.True(registry.PatchSettings(new AiSettingsPatch(BaseUrls: new Dictionary<string, string> { ["ollama"] = address })).IsSuccess);
+        var view = (await registry.ViewsAsync(Ct))[0];
+        Assert.Equal((fake.BaseUri.AbsoluteUri, false), (view.BaseUrl, view.BaseUrlFixed));
+        Assert.Equal(2, (await registry.ListModelsAsync(OllamaProvider.ProviderId, refresh: false, Ct)).Value.Count);
+
+        Assert.Equal(AiError.InvalidArgument, registry.PatchSettings(new AiSettingsPatch(BaseUrls: new Dictionary<string, string> { ["groq"] = address })).Failure.Code);
+        Assert.Equal(AiError.InvalidArgument, registry.PatchSettings(new AiSettingsPatch(BaseUrls: new Dictionary<string, string> { ["ollama"] = "ftp://x" })).Failure.Code);
+        Assert.Equal(AiError.NotFound, registry.PatchSettings(new AiSettingsPatch(BaseUrls: new Dictionary<string, string> { ["nobody"] = address })).Failure.Code);
+        // Empty: back to the default.
+        Assert.True(registry.PatchSettings(new AiSettingsPatch(BaseUrls: new Dictionary<string, string> { ["ollama"] = "" })).IsSuccess);
+        Assert.Null((await registry.ViewsAsync(Ct))[0].BaseUrl);
+    }
+
+    [Fact]
     public async Task The_registry_refuses_an_id_twice_another_id_and_config_for_no_provider()
     {
         async Task<string> Refusal(AiProviderRegistration[] registrations, AiProviderConfig[] config)

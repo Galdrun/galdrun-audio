@@ -16,6 +16,15 @@ public sealed partial class MultiroomClient
     public Task<Playlist> PatchPlaylistAsync(long id, string? name, int? position, CancellationToken ct) =>
         SendTypedAsync<Playlist>(HttpMethod.Patch, $"playlists/{id}", new { name, position }, ct);
     public Task<JsonElement?> DeletePlaylistAsync(long id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"playlists/{id}", null, ct);
+    // Into a folder; 0 moves it to the top.
+    public Task<JsonElement?> MovePlaylistToFolderAsync(long id, long folder, CancellationToken ct) =>
+        SendAsync(HttpMethod.Patch, $"playlists/{id}", new { folder }, ct);
+    public Task<IReadOnlyList<PlaylistFolder>> PlaylistFoldersAsync(CancellationToken ct) => GetAsync<IReadOnlyList<PlaylistFolder>>("playlist-folders", ct);
+    public Task<JsonElement?> CreatePlaylistFolderAsync(string name, long? parent, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "playlist-folders", new { name, parent }, ct);
+    public Task<JsonElement?> RenamePlaylistFolderAsync(long id, string name, CancellationToken ct) =>
+        SendAsync(HttpMethod.Patch, $"playlist-folders/{id}", new { name }, ct);
+    public Task<JsonElement?> DeletePlaylistFolderAsync(long id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"playlist-folders/{id}", null, ct);
     public Task<IReadOnlyList<PlaylistEntry>> EntriesAsync(long id, CancellationToken ct) => GetAsync<IReadOnlyList<PlaylistEntry>>($"playlists/{id}/entries", ct);
     public Task<JsonElement?> AddEntriesAsync(long id, IReadOnlyList<Track> tracks, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, $"playlists/{id}/entries", new { tracks }, ct);
@@ -52,6 +61,9 @@ public sealed partial class MultiroomClient
         SendAsync(HttpMethod.Delete, $"likes/{id}", null, ct);
     public Task<RecommendationAnswer> RecommendAsync(Track? track, long? playlist, CancellationToken ct) =>
         SendTypedAsync<RecommendationAnswer>(HttpMethod.Post, "recommendations", new { track, playlist, limit = 20 }, ct);
+    // A room's button or encoder: the gestures given, each {action, step, value, scope}; the others keep theirs.
+    public Task<JsonElement?> PatchRoomInputAsync(string client, string input, object gestures, CancellationToken ct) =>
+        SendAsync(HttpMethod.Patch, $"rooms/{Escape(client)}/inputs/{Escape(input)}", gestures, ct);
     public Task<JsonElement?> PatchRoomAsync(string client, RoomPatch patch, CancellationToken ct) =>
         SendAsync(HttpMethod.Patch, $"rooms/{Escape(client)}", patch, ct);
     public Task<JsonElement?> RejoinRoomAsync(string client, CancellationToken ct) =>
@@ -94,14 +106,25 @@ public sealed partial class MultiroomClient
     // The house's equalizer profiles (built in and own): name, builtIn, preampDb, bands.
     public Task<JsonElement> EqualizerProfilesAsync(CancellationToken ct) => GetAsync<JsonElement>("equalizer/profiles", ct);
     // A profile copied into the room and switched on.
-    public Task<JsonElement?> ApplyEqualizerProfileAsync(string client, string profile, CancellationToken ct) =>
-        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/equalizer/profile", new { profile }, ct);
     public Task<JsonElement?> SaveEqualizerProfileAsync(string name, double preampDb, object bands, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"equalizer/profiles/{Escape(name)}", new { preampDb, bands }, ct);
     // The household's listeners (GET users): their names.
     public async Task<IReadOnlyList<string>> UserNamesAsync(CancellationToken ct) =>
         (await GetAsync<JsonElement>("users", ct).ConfigureAwait(false)).EnumerateArray()
             .Select(u => u.TryGetProperty("name", out var name) ? name.GetString() : null).OfType<string>().ToArray();
+    // Timed plays: a PUT replaces the whole definition; a delete stops what it started.
+    public Task<IReadOnlyList<TimedPlay>> TimedPlaysAsync(CancellationToken ct) => GetAsync<IReadOnlyList<TimedPlay>>("timed-plays", ct);
+    public Task<TimedPlay> AddTimedPlayAsync(TimedPlayDefinition definition, CancellationToken ct) =>
+        SendTypedAsync<TimedPlay>(HttpMethod.Post, "timed-plays", definition, ct);
+    public Task<TimedPlay> SaveTimedPlayAsync(long id, TimedPlayDefinition definition, CancellationToken ct) =>
+        SendTypedAsync<TimedPlay>(HttpMethod.Put, $"timed-plays/{id}", definition, ct);
+    public Task<JsonElement?> DeleteTimedPlayAsync(long id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"timed-plays/{id}", null, ct);
+    // The listeners with when each was added (GET users), adding one, and removing one: their likes, favourites,
+    // plays and book positions go to the household (keep) or are deleted with them.
+    public Task<JsonElement> UsersAsync(CancellationToken ct) => GetAsync<JsonElement>("users", ct);
+    public Task<JsonElement?> AddUserAsync(string name, CancellationToken ct) => SendAsync(HttpMethod.Post, "users", new { name }, ct);
+    public Task<JsonElement?> RemoveUserAsync(string name, bool keep, CancellationToken ct) =>
+        SendAsync(HttpMethod.Delete, $"users/{Escape(name)}?data={(keep ? "household" : "delete")}", null, ct);
     // Every client the core hears, and pointing one at this core or at none (always through the core).
     public Task<DiscoveredClients> DiscoveredClientsAsync(CancellationToken ct) => GetAsync<DiscoveredClients>("clients/discovered", ct);
     public Task<JsonElement?> AttachClientAsync(string client, CancellationToken ct) =>
