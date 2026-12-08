@@ -320,31 +320,32 @@ public sealed partial class HomeViewModel : ObservableObject
         await RefreshAsync();
     }
 
-    // Plays the sheet's item now in a zone: its queue is replaced.
+    // "Play in room": what plays there stops, its queue is replaced by the sheet's item, which plays; whatever
+    // the Play now setting says.
     [RelayCommand]
-    private Task PlayInAsync(string? target)
+    private Task PlayInAsync(string? target) => PlayInAsync(target, keep: false);
+    // "Play now", in the zone selected now: as the setting says (KeepQueueOnPlayNow).
+    [RelayCommand]
+    private Task PlayNowAsync() => zone() is { } target ? PlayInAsync(target, KeepQueueOnPlayNow())
+        : execute((_, _) => throw new ArgumentException("Choose or create a zone before playing music."));
+    private Task PlayInAsync(string? target, bool keep)
     {
         var item = SheetItem;
         CloseSheet();
         return execute(async (api, ct) =>
         {
             if (item is null || target is null) return;
-            await StartAsync(api, target, item, ct);
+            await StartAsync(api, target, item, keep, ct);
             PlayedIn?.Invoke(target);
             QueueChanged?.Invoke();
         });
     }
-    // Play in a room, in the zone selected now.
-    [RelayCommand]
-    private Task PlayNowAsync() => zone() is { } target ? PlayInAsync(target)
-        : execute((_, _) => throw new ArgumentException("Choose or create a zone before playing music."));
 
     // "Play now" (PlayNow): replacing the zone's queue, or put in after what plays when the setting keeps the queue.
     public Func<bool> KeepQueueOnPlayNow { get; set; } = () => false;
-    private async Task StartAsync(MultiroomClient api, string target, HomeItem item, CancellationToken ct)
+    private static async Task StartAsync(MultiroomClient api, string target, HomeItem item, bool keep, CancellationToken ct)
     {
         var batches = item.Batches;
-        var keep = KeepQueueOnPlayNow();
         // Several parts: the rest go in first (each right after what plays, so last first), then the first part
         // before them plays; or the first replaces the queue and plays, and the rest follow at the end.
         if (keep) foreach (var rest in batches.Skip(1).Reverse()) await api.QueueAsync(target, rest with { Next = true }, ct);
@@ -377,7 +378,7 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         if (item is null) return;
         if (zone() is not { } target) throw new ArgumentException("Choose or create a zone before playing music.");
-        await StartAsync(api, target, item, ct);
+        await StartAsync(api, target, item, KeepQueueOnPlayNow(), ct);
         QueueChanged?.Invoke();
     });
 

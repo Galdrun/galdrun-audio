@@ -24,10 +24,20 @@
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
          <TextBlock Text="Play now keeps the queue" FontWeight="SemiBold" />
-         <TextBlock Text="Off: Play now and Play in room replace the zone's queue. On: the music goes in after the playing track and starts at once." Classes="note" />
+         <TextBlock Text="Off: Play now replaces the zone's queue. On: the music goes in after the playing track and starts at once. Play in room always replaces the queue there." Classes="note" />
         </StackPanel>
         <ToggleSwitch x:Name="PlayNowKeepsQueueSwitch" Grid.Column="1" IsChecked="{Binding Shell.PlayNowKeepsQueue}" OnContent="" OffContent="" Margin="12,0,0,0"
          AutomationProperties.Name="Play now keeps the queue" />
+       </Grid>
+      </Border>
+      <Border Classes="setting">
+       <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4">
+         <TextBlock Text="Clearing the queue stops the music" FontWeight="SemiBold" />
+         <TextBlock Text="Off: the queue's Clear keeps the playing track. On: it removes that track too, and the zone stops." Classes="note" />
+        </StackPanel>
+        <ToggleSwitch x:Name="ClearStopsPlayingSwitch" Grid.Column="1" IsChecked="{Binding Shell.ClearStopsPlaying}" OnContent="" OffContent="" Margin="12,0,0,0"
+         AutomationProperties.Name="Clearing the queue stops the music" />
        </Grid>
       </Border>
       <Border Classes="setting">

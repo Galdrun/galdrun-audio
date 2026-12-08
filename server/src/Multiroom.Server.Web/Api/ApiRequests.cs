@@ -41,6 +41,10 @@ public sealed record QueuePatch(RepeatMode? Repeat = null, bool? Shuffle = null)
 
 public sealed record ItemMove(int Index);
 
+// The whole queue in one step, keepCurrent keeping the current item playing;
+// or only these items.
+public sealed record QueueClearRequest(bool KeepCurrent = false, IReadOnlyList<long>? Items = null);
+
 // No item: resume a paused zone, or play the current item, or the first. An
 // item is played from its start, or a book from where it was queued to
 // resume (phase 33) unless `FromStart`.

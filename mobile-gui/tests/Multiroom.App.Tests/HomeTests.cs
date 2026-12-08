@@ -383,7 +383,8 @@ public sealed class HomeTests
                 _ => FakeHttp.Json(route.StartsWith("GET", StringComparison.Ordinal) ? "[]" : "{}")
             };
         }));
-        var home = new HomeViewModel(action => action(api, TestContext.Current.CancellationToken), () => "living");
+        // Play in room replaces the queue there even when Play now keeps it.
+        var home = new HomeViewModel(action => action(api, TestContext.Current.CancellationToken), () => "living") { KeepQueueOnPlayNow = () => true };
         string? playedIn = null; home.PlayedIn += zone => playedIn = zone;
         await home.OpenSheetCommand.ExecuteAsync(HomeItem.From(Song));
         Assert.True(home.IsSheetOpen); Assert.True(home.IsActionsStep);
@@ -393,8 +394,10 @@ public sealed class HomeTests
         Assert.Contains("POST /api/v1/likes", requests); Assert.True(home.IsLiked);
         // Play in a room: the chosen zone's queue is replaced and played, and the app follows it.
         home.ChooseZoneCommand.Execute(null); Assert.True(home.IsZonesStep);
-        requests.Clear(); await home.PlayInCommand.ExecuteAsync("kitchen");
+        requests.Clear(); bodies.Clear(); await home.PlayInCommand.ExecuteAsync("kitchen");
         Assert.Equal(["POST /api/v1/zones/kitchen/queue/items", "POST /api/v1/zones/kitchen/play"], requests);
+        using (var body = JsonDocument.Parse(bodies[0]))
+        { Assert.True(body.RootElement.GetProperty("replace").GetBoolean()); Assert.False(body.RootElement.TryGetProperty("next", out var next) && next.GetBoolean()); }
         Assert.Equal("kitchen", playedIn); Assert.False(home.IsSheetOpen);
         // Add to playlist lists the playlists, then adds the track.
         await home.OpenSheetCommand.ExecuteAsync(HomeItem.From(Song));

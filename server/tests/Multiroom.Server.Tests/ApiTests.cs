@@ -418,6 +418,39 @@ public sealed partial class ApiTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_queue_is_cleared_or_some_items_removed_in_one_request()
+    {
+        await StartAsync();
+        Track[] tracks = [.. "ABC".Select(c => c.ToString()).Select(t => _fake.AddTrack(_dir.Write($"{t}.flac", t), t))];
+        var added = await Ok(HttpMethod.Post, "zones/living/queue/items",
+            $$"""{"tracks":[{{Json(tracks[0])}},{{Json(tracks[1])}},{{Json(tracks[2])}}]}""");
+        var ids = added["items"]!.AsArray().Select(i => i!["id"]!.GetValue<long>()).ToArray();
+        await Ok(HttpMethod.Put, "zones/living/clients", """{"clients":["roomA"]}""");
+        await Ok(HttpMethod.Post, "zones/living/play", $$"""{"item":{{ids[1]}}}""");
+
+        // Only some, the playing one among them: playback moves on to what is left after it. Unknown ids are passed.
+        var more = await Ok(HttpMethod.Post, "zones/living/queue/items", $$"""{"tracks":[{{Json(tracks[0])}},{{Json(tracks[2])}}]}""");
+        var all = more["items"]!.AsArray().Select(i => i!["id"]!.GetValue<long>()).ToArray(); // A B C A C
+        var some = await Ok(HttpMethod.Post, "zones/living/queue/clear", $$"""{"items":[{{all[0]}},{{all[1]}},{{all[3]}},999]}""");
+        Assert.Equal(["C", "C"], Titles(some));
+        Assert.Equal(all[2], some["current"]!.GetValue<long>());
+        Assert.NotEqual("stopped", some["transport"]!.GetValue<string>());
+        await Refused(HttpMethod.Post, "zones/living/queue/clear", """{"items":[]}""", HttpStatusCode.BadRequest, "invalidArgument");
+        await Refused(HttpMethod.Post, "zones/living/queue/clear", $$"""{"items":[{{all[2]}}],"keepCurrent":true}""",
+            HttpStatusCode.BadRequest, "invalidArgument");
+
+        var kept = await Ok(HttpMethod.Post, "zones/living/queue/clear", """{"keepCurrent":true}""");
+        Assert.Equal(["C"], Titles(kept));
+        Assert.Equal(all[2], kept["current"]!.GetValue<long>());
+        Assert.NotEqual("stopped", kept["transport"]!.GetValue<string>());
+
+        var cleared = await Ok(HttpMethod.Post, "zones/living/queue/clear", "{}");
+        Assert.Empty(Titles(cleared));
+        Assert.Equal("stopped", cleared["transport"]!.GetValue<string>());
+        await Refused(HttpMethod.Post, "zones/nowhere/queue/clear", "{}", HttpStatusCode.NotFound, "notFound");
+    }
+
+    [Fact]
     public async Task A_queue_is_saved_as_a_playlist_and_a_name_in_use_is_overwritten_only_when_asked()
     {
         await StartAsync();

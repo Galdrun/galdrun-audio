@@ -537,30 +537,33 @@ public sealed partial class PlaybackViewModel : ObservableObject
         if (all) foreach (var row in Items) _marked.Add(row.Item.Id);
         MarksUpdated();
     }
-    // One request per row: the server removes queue items one at a time.
+    // All marked rows in one request.
     [RelayCommand] private Task DeleteMarkedAsync() => _execute(async (api, ct) =>
     {
-        if (SelectedZone is not { } zone) return;
-        foreach (var id in _marked.ToArray())
-        {
-            await api.RemoveQueueAsync(zone, id, ct);
-            _marked.Remove(id); MarksUpdated();
-        }
+        if (SelectedZone is not { } zone || _marked.Count == 0) return;
+        await api.RemoveQueueItemsAsync(zone, _marked.ToArray(), ct);
+        _marked.Clear(); MarksUpdated();
     });
 
-    // Clear: every row but the playing one, after a question (MainView's ClearDialog).
+    // Clear: every row but the playing one, or with the setting (ClearStopsPlaying) every row and the zone stops,
+    // after a question (MainView's ClearDialog). One request: the server clears the queue at once.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanClear))] private bool _clearStopsPlaying;
     [ObservableProperty] private bool _isConfirmingClear;
-    public int ClearableCount => Items.Count(row => !row.IsCurrent);
+    public int ClearableCount => ClearStopsPlaying ? Items.Count : Items.Count(row => !row.IsCurrent);
     public bool CanClear => ClearableCount > 0;
     public string ClearQuestion => (ClearableCount == 1 ? "1 track" : $"{ClearableCount} tracks") + " will be removed from the queue."
-        + (Items.Any(row => row.IsCurrent) ? " The playing track stays." : "");
-    [RelayCommand] private void AskClear() { OnPropertyChanged(nameof(ClearQuestion)); IsConfirmingClear = CanClear; }
+        + (!Items.Any(row => row.IsCurrent) ? "" : ClearStopsPlaying ? " The music stops." : " The playing track stays.");
+    [RelayCommand] private void AskClear()
+    {
+        OnPropertyChanged(nameof(CanClear)); OnPropertyChanged(nameof(ClearQuestion));
+        IsConfirmingClear = CanClear;
+    }
     [RelayCommand] private void CancelClear() => IsConfirmingClear = false;
     [RelayCommand] private Task ClearAsync() => _execute(async (api, ct) =>
     {
         IsConfirmingClear = false;
         if (SelectedZone is not { } zone) return;
-        foreach (var row in Items.Where(row => !row.IsCurrent).ToArray()) await api.RemoveQueueAsync(zone, row.Item.Id, ct);
+        await api.ClearQueueAsync(zone, keepCurrent: !ClearStopsPlaying, ct);
     });
 
     // Save: the queue as a playlist at the top level, named in MainView's SaveDialog. A name in use is said there

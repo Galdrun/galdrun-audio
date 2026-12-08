@@ -407,3 +407,8 @@ of frames and timer ticks decides the cost. Hence:
   through `src/Multiroom.App/PlayNow.cs`. Reason: the Settings switch
   `PlayNowKeepsQueue` decides whether it replaces the zone's queue or adds after
   the playing track and plays that; separate code paths would disagree.
+  "Play in room" ignores the switch and always replaces (stop, new queue, play).
+- The queue's Clear and Edit's "Delete (N)" are one
+  `POST /api/v1/zones/{zone}/queue/clear` (`keepCurrent`, or `items`), never
+  one DELETE per row. The Settings switch `ClearStopsPlaying` decides whether
+  Clear removes the playing track too.

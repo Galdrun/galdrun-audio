@@ -35,7 +35,18 @@ public sealed class QueueEditTests
         model.AskClearCommand.Execute(null);
         await model.ClearCommand.ExecuteAsync(null);
         Assert.False(model.IsConfirmingClear);
-        Assert.Equal(["DELETE /api/v1/zones/living/queue/items/1", "DELETE /api/v1/zones/living/queue/items/3"], sent);
+        Assert.Equal(["POST /api/v1/zones/living/queue/clear {\"keepCurrent\":true}"], sent);
+    }
+
+    [Fact]
+    public async Task Clear_with_the_setting_removes_the_playing_track_too()
+    {
+        var (model, sent, api) = Model(); using var _ = api;
+        model.ClearStopsPlaying = true;
+        model.AskClearCommand.Execute(null);
+        Assert.Equal("3 tracks will be removed from the queue. The music stops.", model.ClearQuestion);
+        await model.ClearCommand.ExecuteAsync(null);
+        Assert.Equal(["POST /api/v1/zones/living/queue/clear {\"keepCurrent\":false}"], sent);
     }
 
     [Fact]
@@ -72,7 +83,7 @@ public sealed class QueueEditTests
         model.MarkAllCommand.Execute(null); Assert.False(model.HasMarked);
         model.ToggleMark(model.Items[0]); model.ToggleMark(model.Items[2]);
         await model.DeleteMarkedCommand.ExecuteAsync(null);
-        Assert.Equal(["DELETE /api/v1/zones/living/queue/items/1", "DELETE /api/v1/zones/living/queue/items/3"], sent);
+        Assert.Equal(["POST /api/v1/zones/living/queue/clear {\"items\":[1,3]}"], sent);
         Assert.False(model.HasMarked);
         // Leaving Edit forgets the marks.
         model.ToggleMark(model.Items[1]); model.ToggleEditCommand.Execute(null);

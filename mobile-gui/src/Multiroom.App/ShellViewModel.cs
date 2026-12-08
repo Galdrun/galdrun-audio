@@ -204,6 +204,13 @@ public partial class ShellViewModel : ObservableObject
     // What "Play now" does (PlayNow): off replaces the zone's queue, on puts the music after what plays and plays it.
     [ObservableProperty] private bool _playNowKeepsQueue;
     partial void OnPlayNowKeepsQueueChanged(bool value) { if (value != (_stored?.PlayNowKeepsQueue ?? false)) _ = SavePreferencesAsync(); }
+    // What the queue's Clear does: off keeps the playing track, on removes it too and stops the zone.
+    [ObservableProperty] private bool _clearStopsPlaying;
+    partial void OnClearStopsPlayingChanged(bool value)
+    {
+        Playback.ClearStopsPlaying = value;
+        if (value != (_stored?.ClearStopsPlaying ?? false)) _ = SavePreferencesAsync();
+    }
     // Talking to Galdrun's AI: the header's microphone, shown only when switched on (Settings → App).
     [ObservableProperty] private bool _showAssistant;
     partial void OnShowAssistantChanged(bool value) { if (value != (_stored?.ShowAssistant ?? false)) _ = SavePreferencesAsync(); }
@@ -663,6 +670,7 @@ public partial class ShellViewModel : ObservableObject
                 Playback.PreferredZone = preferences.ActiveZone;
                 ShowPerformance = preferences.ShowPerformance;
                 PlayNowKeepsQueue = preferences.PlayNowKeepsQueue;
+                ClearStopsPlaying = preferences.ClearStopsPlaying;
                 ShowAssistant = preferences.ShowAssistant;
                 ShowCommandSteps = preferences.ShowCommandSteps;
                 CloseMenuOnPick = preferences.CloseMenuOnPick;
@@ -681,9 +689,9 @@ public partial class ShellViewModel : ObservableObject
     {
         // Not connected, a setting changes alone: the server remembered stays.
         var settings = _connectedAddress is { } address
-            ? new Preferences(address, Playback.SelectedZone ?? Playback.PreferredZone, _connectedServerId, ShowPerformance, PlayNowKeepsQueue, RecentSearches, ShowAssistant, ShowCommandSteps, CloseMenuOnPick)
+            ? new Preferences(address, Playback.SelectedZone ?? Playback.PreferredZone, _connectedServerId, ShowPerformance, PlayNowKeepsQueue, RecentSearches, ShowAssistant, ShowCommandSteps, CloseMenuOnPick, ClearStopsPlaying)
             : (_stored ?? new Preferences(Address)) with { ShowPerformance = ShowPerformance, PlayNowKeepsQueue = PlayNowKeepsQueue, RecentSearches = RecentSearches,
-                ShowAssistant = ShowAssistant, ShowCommandSteps = ShowCommandSteps, CloseMenuOnPick = CloseMenuOnPick };
+                ShowAssistant = ShowAssistant, ShowCommandSteps = ShowCommandSteps, CloseMenuOnPick = CloseMenuOnPick, ClearStopsPlaying = ClearStopsPlaying };
         await _settings.WaitAsync();
         try { await settings.SaveAsync(_preferencesPath, CancellationToken.None); _stored = settings; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

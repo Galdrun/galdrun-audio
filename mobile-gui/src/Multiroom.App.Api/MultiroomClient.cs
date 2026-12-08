@@ -181,6 +181,10 @@ public sealed partial class MultiroomClient : IDisposable
         SendTypedAsync<QueueSaved>(HttpMethod.Post, $"zones/{Escape(zone)}/queue/save", new { name, overwrite }, ct);
     public Task<JsonElement?> RemoveQueueAsync(string zone, long item, CancellationToken ct) =>
         SendAsync(HttpMethod.Delete, $"zones/{Escape(zone)}/queue/items/{item}", null, ct);
+    public Task<JsonElement?> ClearQueueAsync(string zone, bool keepCurrent, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"zones/{Escape(zone)}/queue/clear", new { keepCurrent }, ct);
+    public Task<JsonElement?> RemoveQueueItemsAsync(string zone, IReadOnlyCollection<long> items, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, $"zones/{Escape(zone)}/queue/clear", new { items }, ct);
     public Task<JsonElement?> SetClientsAsync(string zone, IReadOnlyList<string> clients, CancellationToken ct) =>
         SendAsync(HttpMethod.Put, $"zones/{Escape(zone)}/clients", new { clients }, ct);
     public Task<JsonElement?> SetRoomVolumeAsync(string client, double volume, CancellationToken ct) =>

@@ -54,7 +54,15 @@ internal sealed class FakeNas : IDisposable
 
     public void Stop()
     {
-        _server?.Stop();
+        try
+        {
+            _server?.Stop();
+        }
+        catch (NullReferenceException)
+        {
+            // SMBLibrary's ReleaseAllConnections races a connection closing on its own; what is left goes the second time.
+            _server?.Stop();
+        }
         _server = null;
     }
 

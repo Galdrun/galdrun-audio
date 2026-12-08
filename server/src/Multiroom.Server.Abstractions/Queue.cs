@@ -189,6 +189,16 @@ public interface IQueueEngine
     Task<Result<QueueState, QueueError>> RemoveAsync(string zone, QueueItemId item,
         CancellationToken cancellationToken);
 
+    // Every item in one step. keepCurrent keeps the current item (and what
+    // the core has opened already), playing on; otherwise the zone stops.
+    Task<Result<QueueState, QueueError>> ClearAsync(string zone, bool keepCurrent,
+        CancellationToken cancellationToken);
+
+    // These items in one step; ids no longer queued are passed over. A
+    // playing one among them moves playback on, as RemoveAsync does.
+    Task<Result<QueueState, QueueError>> RemoveAsync(string zone, IReadOnlyCollection<QueueItemId> items,
+        CancellationToken cancellationToken);
+
     Task<Result<QueueState, QueueError>> MoveAsync(string zone, QueueItemId item, int index,
         CancellationToken cancellationToken);
 

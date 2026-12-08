@@ -53,7 +53,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         ];
         SleepFade = new("Sleep fade", 0, 600, 5, "s", v => SendSoon("sleepFade", () => Patch("settings/playback", new { sleepFadeSeconds = (int)v.Value })),
             "When a sleep timer runs out, the zone fades out over this time and then stops (0: at once).");
-        shell.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ShellViewModel.PlayNowKeepsQueue) or nameof(ShellViewModel.ShowPerformance) or nameof(ShellViewModel.ShowAssistant)) UpdateSummaries(); };
+        shell.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ShellViewModel.PlayNowKeepsQueue) or nameof(ShellViewModel.ShowPerformance) or nameof(ShellViewModel.ShowAssistant) or nameof(ShellViewModel.ClearStopsPlaying)) UpdateSummaries(); };
         UpdateSummaries();
     }
 
@@ -294,7 +294,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         foreach (var section in Sections)
             section.Summary = section.Key switch
             {
-                App => (Shell.PlayNowKeepsQueue ? "Play now keeps the queue" : "Play now replaces the queue") + (Shell.ShowPerformance ? " · performance shown" : "") + (Shell.ShowAssistant ? " · talk to Galdrun" : ""),
+                App => (Shell.PlayNowKeepsQueue ? "Play now keeps the queue" : "Play now replaces the queue") + (Shell.ClearStopsPlaying ? " · Clear stops the music" : "") + (Shell.ShowPerformance ? " · performance shown" : "") + (Shell.ShowAssistant ? " · talk to Galdrun" : ""),
                 Core => Cores.FirstOrDefault(c => c.Connected) is { } c ? $"{c.Id} · {c.Address}" : CoreNote,
                 Playback => HasPlayback ? string.Join(" · ", new[] { GroupBooks ? "Books grouped" : "Books as tracks", $"sleep fade {SleepFade.Text}" }) : "",
                 CoreAudio => Timings.FirstOrDefault(t => t.Key == "startDelayMs") is { } d ? $"Start delay {d.Text}" + (Timings.FirstOrDefault(t => t.Key == "memoryLimitMb") is { } m ? $" · memory {m.Text}" : "") : AudioNote,

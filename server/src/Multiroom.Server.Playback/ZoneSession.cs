@@ -230,6 +230,44 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
         return null;
     }
 
+    // Everything, stopped; or with keepCurrent all but the current item and
+    // what the core has opened, which play on.
+    public async Task<Failure<QueueError>?> ClearAsync(bool keepCurrent)
+    {
+        if (!keepCurrent || _current is not { } current)
+            return await ReplaceAsync([]).ConfigureAwait(false);
+        var kept = _opened.Select(s => s.Item).Append(current).ToHashSet();
+        _items.RemoveAll(i => !kept.Contains(i.Id));
+        _history.RemoveAll(i => !kept.Contains(i));
+        _cycleStart = Math.Min(_cycleStart, _history.Count);
+        await RestageAsync().ConfigureAwait(false);
+        return null;
+    }
+
+    // Several at once: those the core has not opened in one step, then each
+    // opened one as RemoveAsync does, which moves playback on past it.
+    public async Task<Failure<QueueError>?> RemoveAsync(IReadOnlyCollection<QueueItemId> items)
+    {
+        var gone = items.ToHashSet();
+        var playing = _opened.Select(s => s.Item).Where(gone.Contains).Distinct().ToArray();
+        gone.ExceptWith(playing);
+        if (_current is { } current && gone.Contains(current))
+        {
+            var after = _items.Skip(IndexOf(current) + 1).FirstOrDefault(i => !gone.Contains(i.Id))?.Id;
+            SetCurrent(after);
+        }
+        _items.RemoveAll(i => gone.Contains(i.Id));
+        _history.RemoveAll(gone.Contains);
+        _cycleStart = Math.Min(_cycleStart, _history.Count);
+        foreach (var item in playing)
+        {
+            if (IndexOf(item) >= 0 && await RemoveAsync(item).ConfigureAwait(false) is { } failure)
+                return failure;
+        }
+        await RestageAsync().ConfigureAwait(false);
+        return null;
+    }
+
     public async Task<Failure<QueueError>?> MoveAsync(QueueItemId item, int index)
     {
         var from = IndexOf(item);

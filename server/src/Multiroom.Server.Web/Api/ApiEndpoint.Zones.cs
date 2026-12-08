@@ -57,6 +57,16 @@ public sealed partial class ApiEndpoint
         app.MapGet("/api/v1/zones/{zone}/queue", (string zone) => Answer(queues.GetQueue(zone)));
         app.MapMethods("/api/v1/zones/{zone}/queue", [HttpMethods.Patch], PatchQueueAsync);
         app.MapPost("/api/v1/zones/{zone}/queue/items", AddItemsAsync);
+        app.MapPost("/api/v1/zones/{zone}/queue/clear", (string zone, HttpContext c) =>
+            WithBody<QueueClearRequest>(c, r => r switch
+            {
+                { Items: null } => queues.ClearAsync(zone, r.KeepCurrent, c.RequestAborted),
+                { Items.Count: 0 } => Task.FromResult<Result<QueueState, QueueError>>(
+                    Result.Fail(QueueError.InvalidArgument, "items is empty")),
+                { KeepCurrent: true } => Task.FromResult<Result<QueueState, QueueError>>(
+                    Result.Fail(QueueError.InvalidArgument, "keepCurrent clears the whole queue, not with items")),
+                _ => queues.RemoveAsync(zone, [.. r.Items.Select(i => new QueueItemId(i))], c.RequestAborted),
+            }));
         // Its sleep timer: minutes from now (1 to 720), 0 or DELETE off.
         app.MapGet("/api/v1/zones/{zone}/sleep-timer", (string zone) => Answer(house.SleepTimer(zone)));
         app.MapPut("/api/v1/zones/{zone}/sleep-timer", (string zone, HttpContext c) =>

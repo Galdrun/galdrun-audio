@@ -175,6 +175,14 @@ public sealed partial class QueueEngine : IQueueEngine, ICoreEventSubscriber
         CancellationToken cancellationToken) =>
         Existing(zone, s => s.RemoveAsync(item), cancellationToken);
 
+    public Task<Result<QueueState, QueueError>> ClearAsync(string zone, bool keepCurrent,
+        CancellationToken cancellationToken) =>
+        Existing(zone, s => s.ClearAsync(keepCurrent), cancellationToken);
+
+    public Task<Result<QueueState, QueueError>> RemoveAsync(string zone, IReadOnlyCollection<QueueItemId> items,
+        CancellationToken cancellationToken) =>
+        Existing(zone, s => s.RemoveAsync(items), cancellationToken);
+
     public Task<Result<QueueState, QueueError>> MoveAsync(string zone, QueueItemId item, int index,
         CancellationToken cancellationToken) =>
         Existing(zone, s => s.MoveAsync(item, index), cancellationToken);
@@ -274,13 +282,16 @@ public sealed partial class QueueEngine : IQueueEngine, ICoreEventSubscriber
         // Every room of a playing zone went to deep sleep: nothing plays it, and nothing wakes it while it plays
         // (only a play sends the magic packet). So it pauses: every controller shows Play, and the next play
         // wakes the rooms. Not while a play's wake retries run (RetryWakes): a room still going to sleep then is
-        // woken again. A room that only dropped off, not asleep, leaves the zone playing as before.
+        // woken again. A room that only dropped off, not asleep, leaves the zone playing as before. Checked again
+        // under the session's gate: a play that held it while this waited has started retries of its own.
         var sleeper = coreEvent switch { RoomPowerState e => e.Client, RoomDisconnected e => e.Client, _ => null };
         if (sleeper is not null && Link.Desired.ZoneOf(sleeper) is { } sleepZone &&
             !_wakeRetries.ContainsKey(sleepZone) && AllAsleep(sleepZone) &&
             _sessions.TryGetValue(sleepZone, out var sleeping))
         {
-            await sleeping.RunAsync(sleeping.AsleepAsync, cancellationToken).ConfigureAwait(false);
+            await sleeping.RunAsync(() => !_wakeRetries.ContainsKey(sleepZone) && AllAsleep(sleepZone)
+                ? sleeping.AsleepAsync()
+                : Task.FromResult<Failure<QueueError>?>(null), cancellationToken).ConfigureAwait(false);
             return;
         }
 
