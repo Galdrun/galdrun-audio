@@ -138,10 +138,25 @@ ClientOutput -> processor -> OutputClock/OutputPacketizer -> bounded queue -> IP
   sent). A room moved before it was started keeps the old line, and reports
   it full, until the first moved packet arrives; counting that report held
   the first packet back, and the zone hung (prev pressed rapidly).
+- `audio.startDelayMs` is 300..30000 and `audio.pauseDelayMs` at most it
+  (`ServerConfig.cpp` validate, which `audio.configure` runs too, so the app,
+  GUI and file share one check). Reason: a START_AT spends ~200 ms reaching
+  and being scheduled on a Connector 3; at 100 ms every start arrived in the
+  past, the room refused each repeat and stayed silent while the zone read
+  "playing" with health "ok". The client now heals a start that arrives late
+  (up to 2 s): `TimelineSource::scheduleStart` starts at the first free device
+  frame plus 20 ms, at that frame's position on the zone's line, skipping the
+  late part (logged as a warning); it logs the reason for a start it refuses.
 - A PAUSE_AT is placed `audio.pauseDelayMs` (default 100) ahead, not the
   start's `startDelayMs`: a pause only has to reach every room, and a room
   it reaches late pauses at its next callback (client `scheduleEnd`) instead
-  of refusing it; the resume's barrier realigns the rooms. Both are live
+  of refusing it. A device that renders a buffer ahead (Connector 3's ALSA
+  buffer is ~105 ms) is always such a room: it plays past the pause point.
+  It reports the pause point as its playhead while paused
+  (`StreamPlayback::bufferStatus`) and starts the resume from the oldest
+  audio it holds, on the line (`StreamPlayback::start`, up to 1 s). Reason:
+  reporting its real playhead made the core join it as a latecomer one start
+  delay later, skipping that much audio at every resume. Both are live
   `audio.configure` keys.
 - `FfmpegDecoder` opens MP4 (and only MP4) with `AVFMT_FLAG_IGNIDX`. Without
   it, FFmpeg's MP4 demuxer reads every `moof` of a seekable fragmented file

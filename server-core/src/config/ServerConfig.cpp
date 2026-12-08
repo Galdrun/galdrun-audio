@@ -615,23 +615,33 @@ Status<ConfigError> validate(const ServerConfig& config)
                         ", expected 100..60000");
     }
 
-    // The client refuses a start more than 60 s away (its own kMaxStartLeadNs)
-    // and one that has already passed, so the useful range is well inside
-    // both ends of that.
-    if (config.audio.startDelayMs < 20 || config.audio.startDelayMs > 30000)
+    // The client refuses a start more than 60 s away (its own kMaxStartLeadNs).
+    // A START_AT spends ~200 ms reaching and being scheduled on a Connector 3
+    // over the LAN (measured: 1000 ms left ~810 ms). A start that arrives late
+    // is joined late (client TimelineSource heals it, skipping the late part),
+    // but every start below that would begin late; 300 ms keeps a margin.
+    if (config.audio.startDelayMs < 300 || config.audio.startDelayMs > 30000)
     {
         return fail(ConfigError::OutOfRange, "audio.startDelayMs is " +
                                                  std::to_string(config.audio.startDelayMs) +
-                                                 ", expected 20..30000");
+                                                 ", expected 300..30000");
     }
 
     // A pause no room hears in time pauses each late, and one seconds ahead
-    // is not a pause any more but a slow one.
+    // is not a pause any more but a slow one. Never later than a start: a
+    // pause placed after the resume that follows it would cut that resume.
     if (config.audio.pauseDelayMs < 10 || config.audio.pauseDelayMs > 5000)
     {
         return fail(ConfigError::OutOfRange, "audio.pauseDelayMs is " +
                                                  std::to_string(config.audio.pauseDelayMs) +
                                                  ", expected 10..5000");
+    }
+    if (config.audio.pauseDelayMs > config.audio.startDelayMs)
+    {
+        return fail(ConfigError::OutOfRange,
+                    "audio.pauseDelayMs is " + std::to_string(config.audio.pauseDelayMs) +
+                        ", more than audio.startDelayMs " +
+                        std::to_string(config.audio.startDelayMs));
     }
 
     // Phase 26. A cut with no lead is one no room hears in time, and a lead

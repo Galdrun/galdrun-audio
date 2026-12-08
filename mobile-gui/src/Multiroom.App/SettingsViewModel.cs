@@ -178,8 +178,10 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     // Default: the core's own (server-core/include/config/ServerConfig.h, AudioConfig); keep them in step.
     private static readonly Dictionary<string, (string Label, double Min, double Max, double Step, string Hint, double Default)> TimingRanges = new()
     {
-        ["startDelayMs"] = ("Start delay", 20, 3000, 10, "How far ahead a start or stop is placed, so every room acts on the same sample.", 1000),
-        ["pauseDelayMs"] = ("Pause delay", 10, 2000, 10, "How far ahead a pause is placed: how long until it is heard.", 100),
+        // The core's limits (server-core ServerConfig.cpp validate): a start under 300 ms reaches a room late; a pause
+        // is never later than a start; the minimum start buffer is at most the target.
+        ["startDelayMs"] = ("Start delay", 300, 3000, 10, "How far ahead a start or stop is placed, so every room acts on the same sample.", 1000),
+        ["pauseDelayMs"] = ("Pause delay", 10, 2000, 10, "How far ahead a pause is placed: how long until it is heard (at most the start delay).", 100),
         ["minimumStartBufferMs"] = ("Minimum start buffer", 20, 5000, 10, "What every room must hold before a start (up to the target buffer).", 1000),
         ["clientReadyTimeoutMs"] = ("Client ready timeout", 100, 60000, 100, "How long the first start waits for a room whose device is still opening.", 5000),
         ["seekFlushLeadMs"] = ("Seek flush lead", 10, 5000, 10, "How far past what is audible a seek cuts.", 100),
@@ -203,6 +205,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
                     max = Math.Min(ClientRow.Number(limit, "maxMb") ?? max, 4096);
                     hint += $" {ClientRow.Number(limit, "usedMb"):0} MB in use.";
                 }
+                if (key == "minimumStartBufferMs" && ClientRow.Number(audio, "targetBufferMs") is { } target) max = target;
                 Timings.Add(new StepValue(label, min, max, step, key.EndsWith("Mb", StringComparison.Ordinal) ? "MB" : "ms", SendTiming, hint) { Key = key });
             }
         }
@@ -233,9 +236,19 @@ public sealed partial class SettingsViewModel : SectionedViewModel
             UpdateSummaries();
         });
     }
-    // The core checks the range and says which value it refused.
+    // The core checks every value (and how they fit together) and says which it refused; the sliders then show what
+    // the core runs, not the refused value.
     private void SendTiming(StepValue timing) =>
-        SendSoon(timing.Key, () => Patch("core/audio", new Dictionary<string, object> { [timing.Key] = (long)timing.Value }));
+        SendSoon(timing.Key, () => Execute(async (api, ct) =>
+        {
+            try { await api.SendJsonAsync(HttpMethod.Patch, "core/audio", new Dictionary<string, object> { [timing.Key] = (long)timing.Value }, ct); }
+            finally
+            {
+                Settled(timing.Key);
+                ApplyAudio((await api.JsonAsync("core/audio", CancellationToken.None)).Clone());
+                UpdateSummaries();
+            }
+        }));
 
     // --- Resampler ----------------------------------------------------------------------------------------------
     [ObservableProperty] private IReadOnlyList<SettingOption> _resamplers = [];

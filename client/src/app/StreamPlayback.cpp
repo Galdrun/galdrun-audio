@@ -41,6 +41,11 @@ const uint64_t kTrackGainSettleNs = 100000000ULL;
 // it more often than this.
 const uint64_t kHardwareVolumeReadNs = 1000000000ULL;
 
+// How far past a pause point a room may have played (its device's buffer, at
+// most) and still resume on the line from the audio it holds; a start further
+// before the audio held is refused as before.
+const uint64_t kMaxPauseOvershootNs = 1000000000ULL;
+
 // The ring buffer's capacity in frames, the way TimelineSource::prepare()
 // asks for it: rounded up, so a capacity in milliseconds never becomes zero.
 uint64_t capacityFrames(const AudioFormat& format, uint32_t bufferMs)
@@ -464,16 +469,33 @@ bool StreamPlayback::start(const matp::StartAt& request, uint64_t localStartNs,
     // and only the packets this room received can say -- which is why it is a
     // lookup and not a division by a rate.
     uint64_t startStreamFrame = 0;
-    if (!timelineToStream(request.timelineNs, startStreamFrame))
+    const uint64_t headStreamFrame = stream_.bufferHeadStreamFrame();
+    if (!timelineToStream(request.timelineNs, startStreamFrame) || startStreamFrame < headStreamFrame)
     {
-        error = "timeline " + std::to_string(request.timelineNs) +
-                " ns is older than the audio this room still holds";
-        return false;
+        // A resume at a pause this room reached late: its device takes audio a
+        // buffer ahead, so it played on past the pause point to its next
+        // callback, and the start names audio it has already played. It starts
+        // at the oldest audio it holds, at the instant the zone's line gets
+        // there: in step, silent for what it played before the pause, and
+        // nothing skipped (bufferStatus() reports the pause point for this).
+        const uint64_t overshootNs = buffered.playheadTimelineNs > request.timelineNs
+                                         ? buffered.playheadTimelineNs - request.timelineNs
+                                         : 0;
+        if (overshootNs == 0 || overshootNs > kMaxPauseOvershootNs)
+        {
+            error = "timeline " + std::to_string(request.timelineNs) +
+                    " ns is older than the audio this room still holds";
+            return false;
+        }
+        startStreamFrame = headStreamFrame;
+        localStartNs += overshootNs;
+        MULTIROOM_INFO("resume %llu ms before the audio held (played past the pause): "
+                       "starting at the oldest held, on the zone's line",
+                       static_cast<unsigned long long>(overshootNs / 1000000ULL));
     }
 
     const AudioClockSnapshot snapshot = engine_.clockSnapshot();
-    if (!source_.scheduleStart(snapshot, localStartNs, startStreamFrame,
-                               stream_.bufferHeadStreamFrame(), error))
+    if (!source_.scheduleStart(snapshot, localStartNs, startStreamFrame, headStreamFrame, error))
         return false;
 
     hasStartTimeline_ = true;
@@ -489,6 +511,10 @@ bool StreamPlayback::start(const matp::StartAt& request, uint64_t localStartNs,
     }
 
     publishTimeline(false);
+    if (const uint64_t late = source_.lateStartFrames(); late > 0 && snapshot.nominalSampleRate > 0)
+        MULTIROOM_WARN("start arrived %llu ms late: joining the zone's line there, the late part skipped "
+                       "(a longer audio.startDelayMs avoids this)",
+                       static_cast<unsigned long long>(late * 1000ULL / snapshot.nominalSampleRate));
     MULTIROOM_INFO("playback armed: timeline %llu ns (stream frame %llu) at device frame %llu, "
              "%llu ms buffered",
              static_cast<unsigned long long>(request.timelineNs),
@@ -1118,6 +1144,13 @@ bool StreamPlayback::bufferStatus(matp::BufferStatus& out) const
     if (!stream_.isAttached())
         return false;
     out = stream_.status();
+    // Paused past the pause point (start() explains why): the pause point is
+    // reported, so the server resumes this room there with the others instead
+    // of joining it a start delay later as a latecomer.
+    if (endTimelineNs_ != 0 && out.hasContent && out.playheadTimelineNs > endTimelineNs_ &&
+        out.playheadTimelineNs - endTimelineNs_ <= kMaxPauseOvershootNs &&
+        source_.state() == TimelineState::Paused)
+        out.playheadTimelineNs = endTimelineNs_;
     return true;
 }
 

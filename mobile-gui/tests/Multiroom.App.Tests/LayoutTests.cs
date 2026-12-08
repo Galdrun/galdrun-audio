@@ -329,7 +329,7 @@ public sealed class LayoutTests
             Assert.False(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             Assert.False(view.FindControl<Border>("MenuPanel")!.IsEnabled); // Its names wait under the rail.
             var railPicker = view.FindControl<ListBox>("RailPicker")!;
-            Assert.Equal(9, railPicker.GetRealizedContainers().Count());
+            Assert.Equal(model.MenuPages.Count, railPicker.GetRealizedContainers().Count());
             // Unfolded (a swipe on it), the pages' names come out over the page beside the icons.
             model.ExpandMenuCommand.Execute(null); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.True(model.IsMenuExpanded);
@@ -339,10 +339,10 @@ public sealed class LayoutTests
             Assert.Equal(56, view.FindControl<Border>("MenuNamesHost")!.Bounds.X, 0.5); // Beside the rail (both may still be sliding).
             Assert.True(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             var picker = view.FindControl<ListBox>("PagePicker")!;
-            Assert.Equal(["Home", "Playlists", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
+            Assert.Equal(["Home", "Browse", "Playlists", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
             // Every entry is realized at once (a virtualizing panel once showed only Home until scrolled), its name centred in its row.
-            Assert.Equal(9, picker.GetRealizedContainers().Count());
-            var entry = (ListBoxItem)picker.ContainerFromIndex(4)!;
+            Assert.Equal(10, picker.GetRealizedContainers().Count());
+            var entry = (ListBoxItem)picker.ContainerFromIndex(5)!;
             var name = entry.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Clients");
             var middle = name.TranslatePoint(new Point(0, name.Bounds.Height / 2), entry)!.Value.Y;
             Assert.InRange(middle, entry.Bounds.Height / 2 - 1, entry.Bounds.Height / 2 + 1);
@@ -361,9 +361,11 @@ public sealed class LayoutTests
             picker.SelectedItem = "Updates"; Dispatcher.UIThread.RunJobs();
             Assert.Equal("Updates", model.SelectedPage); Assert.True(model.IsMenuOpen); Assert.False(model.IsMenuExpanded);
             Assert.True(view.FindControl<Border>("MenuRail")!.IsVisible);
-            // An open album (Browse) leaves the menus unselected.
+            // A page not in the menu (Search) leaves the menus unselected; Browse is the menu's own.
+            model.SelectedPage = "Search"; Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Search", model.SelectedPage); Assert.Null(picker.SelectedItem);
             model.SelectedPage = "Browse"; Dispatcher.UIThread.RunJobs();
-            Assert.Equal("Browse", model.SelectedPage); Assert.Null(picker.SelectedItem);
+            Assert.Equal("Browse", picker.SelectedItem);
             // No Now Playing icon in the top bar.
             Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.IsEffectivelyVisible
                 && Avalonia.Automation.AutomationProperties.GetName(b) == "Now Playing");

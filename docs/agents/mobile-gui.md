@@ -43,7 +43,23 @@ web interface.
 - Android's volume keys (`MainActivity.DispatchKeyEvent` → `App.VolumeKey` →
   `ShellViewModel.StepZoneVolume`) set the selected zone's volume while the
   app is in front; with no zone the phone sets its own.
-- The menu (`ShellViewModel.MenuPages`) lists Home, Playlists, Timed plays, Assistant,
+- Browse in the menu (`BrowserViewModel` `Sources`/`Source`, `BrowseSource`) starts at the providers that
+  browse (capability `browse`, not disabled) as Settings' rows; one opened shows its root lists (`ProviderView.Root`,
+  no request) as rows, the same page for every provider; a list opens as Browse's pages. Back climbs
+  the same way (`BrowserViewModel.Up`); picking Browse in the menu returns to the providers. A list page has its title once
+  (the pages above it and its count beneath, play beside it when it plays whole), no content
+  heading and no action bar: a tap opens a node or gives a track's or station's sheet, a long press
+  the sheet (play beside the title too, for any list that plays whole); covers are Home's (title on a
+  shade over the artwork), other rows as an artist page's. No sort, filter or letter panel, no Load
+  more: the next part loads by itself as a list's end comes near (`BrowserView.LoadMoreNearEnd`). A
+  list has one scroll bar, Browse's own (`BrowserView` `FastScroll`; the list's is hidden), drawn as
+  every other (Fluent's resting bar, as the queue's: 2 px `#858585`, 9 px from the edge, as long as
+  the part shown) and dragged in a 44 px strip. On a long sorted list (the server's `letters`, `total` over 60,
+  `BrowserViewModel.JumpTo`) it stands where the loaded rows are in the whole list; only while it is
+  dragged, a bubble names the letter under the finger and the list moves to it, or
+  loads from that letter when its rows are not loaded (scrolling up then stops at that letter). Albums and
+  artists opened from Home or Search go back to where they came from.
+- The menu (`ShellViewModel.MenuPages`) lists Home, Browse, Playlists, Timed plays, Assistant,
   Clients, Providers, Updates, Settings and Servers; the other pages stay reachable from the header, zone bar
   and Home. The hamburger opens `MainView`'s `MenuRail` (icons from
   `MenuIcons.cs`), open from page to page until the hamburger closes it (back

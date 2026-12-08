@@ -234,6 +234,8 @@ public partial class MainView : UserControl
     private void PagePicked(object? sender, SelectionChangedEventArgs e)
     {
         if (e.AddedItems is not [string page]) return;
+        // Browse from the menu starts at its providers.
+        if (page == "Browse") _model.Browser.ShowSources();
         _model.SelectedPage = page;
         // Settings → App: a page picked closes the menu.
         if (_model.CloseMenuOnPick) _model.IsMenuOpen = false;

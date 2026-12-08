@@ -1176,8 +1176,11 @@ void Session::handleStartAt(const Message& message)
         PlaybackReport playing;
         if (stream_.playbackReport && stream_.playbackReport(playing) && playing.hasTimelineNsAudible)
         {
-            MULTIROOM_INFO("startAt for timeline %llu ns repeated while playing; reporting the position",
-                           static_cast<unsigned long long>(request.timelineNs));
+            // The refusal named too: a paused room also has an audible
+            // position, and without the reason a start it keeps refusing
+            // looked like a harmless repeat.
+            MULTIROOM_INFO("startAt for timeline %llu ns not taken (%s); reporting the position",
+                           static_cast<unsigned long long>(request.timelineNs), error.c_str());
             playbackReportNextNs_ = 0;
             return;
         }

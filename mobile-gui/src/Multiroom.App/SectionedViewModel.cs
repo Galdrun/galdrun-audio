@@ -35,6 +35,8 @@ public abstract partial class SectionedViewModel(Func<Func<MultiroomClient, Canc
     private readonly Dictionary<string, long> _heldUntil = [];
     // Waiting to go, and a moment after it went: snapshots read before the server took the value carry the old one.
     protected bool Pending(string key) => _sends.ContainsKey(key) || _heldUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until;
+    // Sent and answered: what the server reads back may show at once (a refused value goes back to the server's).
+    protected void Settled(string key) => _heldUntil.Remove(key);
     protected void SendSoon(string key, Func<Task> send)
     {
         if (SendDelay <= TimeSpan.Zero) { _ = send(); return; }

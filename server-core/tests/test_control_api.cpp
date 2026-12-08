@@ -1454,9 +1454,13 @@ MULTIROOM_TEST(control_api_reads_and_changes_the_live_audio_settings)
     CHECK_EQ(saved.startDelayMs, uint32_t(500));
     CHECK_EQ(rig.zones->timing().startDelayNs, uint64_t(500) * 1000000ULL);
 
-    // The config's rules: below 20 ms is refused, and so is anything a
-    // startup-only key would need; nothing changes and nothing is saved.
+    // The config's rules: below 300 ms is refused (a start that short reaches
+    // a Connector 3 late, ~200 ms on the way), and so is
+    // anything a startup-only key would need; nothing changes and nothing is
+    // saved.
     CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"startDelayMs":5}})")),
+             std::string("invalidArgument"));
+    CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"startDelayMs":100}})")),
              std::string("invalidArgument"));
     CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"targetBufferMs":900}})")),
              std::string("invalidArgument"));
@@ -1471,6 +1475,13 @@ MULTIROOM_TEST(control_api_reads_and_changes_the_live_audio_settings)
     CHECK_EQ(rig.zones->timing().pauseDelayNs, uint64_t(40) * 1000000ULL);
     CHECK_EQ(rig.zones->timing().startDelayNs, uint64_t(500) * 1000000ULL);
     CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"pauseDelayMs":9}})")),
+             std::string("invalidArgument"));
+    // Never past the start delay, in one request or after another.
+    CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"pauseDelayMs":600}})")),
+             std::string("invalidArgument"));
+    CHECK(isOk(caller.request(R"({"command":"audio.configure","params":{"startDelayMs":2000,"pauseDelayMs":1500}})")));
+    CHECK_EQ(saved.pauseDelayMs, uint32_t(1500));
+    CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"startDelayMs":1000}})")),
              std::string("invalidArgument"));
 }
 

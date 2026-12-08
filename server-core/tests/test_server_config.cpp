@@ -488,6 +488,10 @@ MULTIROOM_TEST(server_config_carries_section_twenty_s_start_timings)
               ConfigError::OutOfRange);
     CHECK_ERR(server_config::deserialize(R"({"audio":{"startDelayMs":0}})"),
               ConfigError::OutOfRange);
+    // A start shorter than its way to a room arrives in the past.
+    CHECK_ERR(server_config::deserialize(R"({"audio":{"startDelayMs":299}})"),
+              ConfigError::OutOfRange);
+    CHECK_OK(server_config::deserialize(R"({"audio":{"startDelayMs":300}})"));
 
     // The client refuses a start more than sixty seconds away.
     CHECK_ERR(server_config::deserialize(R"({"audio":{"startDelayMs":30001}})"),
@@ -507,6 +511,9 @@ MULTIROOM_TEST(server_config_carries_the_pause_delay)
     CHECK_ERR(server_config::deserialize(R"({"audio":{"pauseDelayMs":9}})"),
               ConfigError::OutOfRange);
     CHECK_ERR(server_config::deserialize(R"({"audio":{"pauseDelayMs":5001}})"),
+              ConfigError::OutOfRange);
+    // Never later than a start.
+    CHECK_ERR(server_config::deserialize(R"({"audio":{"startDelayMs":800,"pauseDelayMs":900}})"),
               ConfigError::OutOfRange);
 }
 

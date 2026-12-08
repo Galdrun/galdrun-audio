@@ -2,6 +2,7 @@
 
 #include "util/Logger.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace multiroom {
@@ -12,6 +13,14 @@ namespace {
 // of them. Refusing is better than arming a device frame position an hour out
 // and holding the room silent until then.
 const uint64_t kMaxStartLeadNs = 60ULL * 1000000000ULL;
+
+// A start that arrives late -- its instant passed, or inside audio already
+// handed to the device -- starts at the first free device frame plus this
+// margin (a callback's worth), at the timeline position of that frame. Later
+// than kMaxLateStartNs it is still refused: that is no late message but a
+// clock or a schedule gone wrong.
+const uint64_t kLateStartMarginNs = 20ULL * 1000000ULL;
+const uint64_t kMaxLateStartNs = 2ULL * 1000000000ULL;
 
 const uint64_t kNanosecondsPerSecond = 1000000000ULL;
 
@@ -461,36 +470,45 @@ bool TimelineSource::scheduleStart(const AudioClockSnapshot& snapshot, uint64_t 
         error = "the audio device reports no clock position";
         return false;
     }
-    if (localStartNs <= snapshot.monotonicTimeNs)
+    if (localStartNs + kMaxLateStartNs <= snapshot.monotonicTimeNs)
     {
         error = "the start is " +
                 std::to_string((snapshot.monotonicTimeNs - localStartNs) / 1000000ULL) +
                 " ms in the past";
         return false;
     }
-
-    const uint64_t leadNs = localStartNs - snapshot.monotonicTimeNs;
-    if (leadNs > kMaxStartLeadNs)
+    if (localStartNs > snapshot.monotonicTimeNs &&
+        localStartNs - snapshot.monotonicTimeNs > kMaxStartLeadNs)
     {
-        error = "the start is " + std::to_string(leadNs / kNanosecondsPerSecond) + " s away";
+        error = "the start is " +
+                std::to_string((localStartNs - snapshot.monotonicTimeNs) / kNanosecondsPerSecond) +
+                " s away";
         return false;
     }
 
     // The device's nominal rate, not the measured one: over a lead of a few
     // seconds the difference is a frame or two, and the client corrects
-    // nothing about its own rate anyway -- the server does that.
-    const uint64_t leadFrames =
-        leadNs * static_cast<uint64_t>(snapshot.nominalSampleRate) / kNanosecondsPerSecond;
-    const uint64_t startDeviceFrame = snapshot.deviceFramePosition + leadFrames;
+    // nothing about its own rate anyway -- the server does that. The stream
+    // is in the device's format, so a device frame is a stream frame.
+    const uint64_t rate = snapshot.nominalSampleRate;
+    const int64_t leadNs = static_cast<int64_t>(localStartNs) - static_cast<int64_t>(snapshot.monotonicTimeNs);
+    const int64_t wanted = static_cast<int64_t>(snapshot.deviceFramePosition) +
+                           leadNs * static_cast<int64_t>(rate) / static_cast<int64_t>(kNanosecondsPerSecond);
 
+    // A late start heals instead of being refused (it used to be, the server
+    // repeated it with the same instant, and the room stayed silent while the
+    // zone played): it starts at the first device frame still free, at the
+    // timeline position that frame has on the zone's line, so the room plays
+    // in step with the others and only misses the late part -- as a late
+    // joiner does (section 44).
     const uint64_t cursor = submittedFrames();
-    if (startDeviceFrame <= cursor)
+    uint64_t startDeviceFrame = wanted > static_cast<int64_t>(cursor) ? static_cast<uint64_t>(wanted) : 0;
+    lateStartFrames_ = 0;
+    if (startDeviceFrame == 0)
     {
-        // The frames that cover the start have already been handed to the
-        // device as silence. Starting now would start late by exactly that
-        // much, so it is refused instead.
-        error = "the start falls inside audio already handed to the device";
-        return false;
+        startDeviceFrame = std::max(cursor, snapshot.deviceFramePosition) + rate * kLateStartMarginNs / kNanosecondsPerSecond;
+        lateStartFrames_ = static_cast<uint64_t>(static_cast<int64_t>(startDeviceFrame) - wanted);
+        streamFrame += lateStartFrames_;
     }
 
     if (streamFrame < bufferHeadStreamFrame)

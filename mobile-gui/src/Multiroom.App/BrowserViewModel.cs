@@ -42,12 +42,55 @@ public sealed partial class BrowserViewModel : ObservableObject
     [ObservableProperty] private BrowseLetter? _selectedLetter;
     [ObservableProperty] private bool _filterable;
     [ObservableProperty] private bool _isGrid;
-    [ObservableProperty] private bool _hasMore;
-    [ObservableProperty] private string _summary = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowMore))] private bool _hasMore;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageNote))] private string _summary = "";
     [ObservableProperty] private string _notice = "";
     [ObservableProperty] private ArtworkCache? _artwork;
     [ObservableProperty] private MediaRow? _header;
-    [ObservableProperty] private string _breadcrumb = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PageNote))] private string _breadcrumb = "";
+    // Below a list page's title: the pages above it, then how much it holds.
+    public string PageNote => string.Join(" · ", new[] { string.Join(" / ", _history.Reverse().Select(p => p.Title)), Summary }.Where(s => s.Length > 0));
+    public bool ShowMore => HasMore && IsBrowsing;
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsBrowsing)) base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(ShowMore)));
+        if (e.PropertyName is nameof(IsBrowsing) or nameof(Letters) or nameof(Total))
+            base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CanFastScroll)));
+    }
+
+    // The fast scroller of a long sorted list (BrowserView): the server's letters over the whole list (Total), of
+    // which the rows from _start on are loaded. Dragged, it names the letter under the finger and shows its rows,
+    // loading the list from that letter when they are not loaded yet.
+    private int _start;
+    [ObservableProperty] private int? _total;
+    public bool CanFastScroll => IsBrowsing && Letters.Count > 1 && Total > 60;
+    public BrowseLetter? LetterAt(double fraction) => Total is { } total && Letters.Count > 0
+        ? Letters.LastOrDefault(l => l.Offset <= fraction * total) ?? Letters[0] : null;
+    // Where the loaded part's position (0 to 1 of what is loaded) is in the whole list.
+    public double FractionOf(double loaded) => Total is > 0 and { } total ? Math.Clamp((_start + loaded * Items.Count) / total, 0, 1) : 0;
+    // The band holding the letter's first row when it is loaded; else null, and the list loads from the letter.
+    public int? JumpTo(BrowseLetter letter)
+    {
+        var index = letter.Offset - _start;
+        if (index >= 0 && index < Items.Count && Bands.Select((band, i) => (band, i)).FirstOrDefault(b => b.band.Cards.Contains(Items[index])) is { band: not null } found)
+            return found.i;
+        _letter = letter.Letter; _offset = 0; _ = LoadAsync(false);
+        return null;
+    }
+    // A list page that plays as a whole (a playlist, a mix): play beside its title gives its play choices, or plays it.
+    public bool CanPlayPage => Header?.Playable == true;
+    [RelayCommand] private Task PlayPage()
+    {
+        if (Header is not { } header || RequestActions(header)) return Task.CompletedTask;
+        SelectedItem = header; return QueueCommand.ExecuteAsync("now");
+    }
+    // A tap on a row: a list, album or artist opens; a track or station gives its play choices.
+    public void Tap(MediaRow row)
+    {
+        if (row.Node is not null) OpenRowCommand.Execute(row);
+        else RequestActions(row);
+    }
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _isCompact;
     [ObservableProperty] private bool _optionsExpanded = true;
@@ -85,7 +128,36 @@ public sealed partial class BrowserViewModel : ObservableObject
     // otherwise first show a list page's title, and the shell its header (ShellViewModel.ShowContentHeader).
     [ObservableProperty] private bool _isOpening;
     partial void OnIsOpeningChanged(bool value) => OnPropertyChanged(nameof(IsBrowsing));
-    public bool IsBrowsing => !IsDetail && !IsOpening && !IsSectionList;
+    public bool IsBrowsing => _provider is not null && !IsDetail && !IsOpening && !IsSectionList;
+
+    // Browse from the menu: the providers that browse, as Settings' rows; one opened shows its root lists as rows (the
+    // same page for every provider), each opened below it as Browse's pages. Back climbs the same way.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSources))] private IReadOnlyList<BrowseSource> _sources = [];
+    public bool HasSources => Sources.Count > 0;
+    [ObservableProperty] private BrowseSource? _source;
+    partial void OnSourceChanged(BrowseSource? value) => NotifyPlace();
+    public bool IsSources => _provider is null && Source is null;
+    public bool IsSourceRoot => _provider is null && Source is not null;
+    private void NotifyPlace()
+    {
+        foreach (var name in new[] { nameof(IsSources), nameof(IsSourceRoot), nameof(IsBrowsing) }) OnPropertyChanged(name);
+    }
+    [RelayCommand] private Task OpenSource(BrowseSource? source)
+    {
+        if (source is null) return Task.CompletedTask;
+        Reset(); Source = source; Title = source.Title;
+        return source.Lists.Count > 0 ? Task.CompletedTask : OpenProviderAsync(source.Provider);
+    }
+    [RelayCommand] private Task OpenSourceList(BrowseNode? node) => node is null ? Task.CompletedTask
+        : OpenFresh(node.ProviderId, node.NodeId, node.Title);
+    public void ShowSources() { Reset(); Source = null; }
+    // One step up out of a provider: from its first list to its root, from there to the providers.
+    public bool Up()
+    {
+        if (Source is not { } source) return false;
+        if (_provider is not null && source.Lists.Count > 0) { Reset(); Title = source.Title; return true; }
+        ShowSources(); return true;
+    }
     public int Columns => _columns;
     public string AlbumSummary
     {
@@ -127,7 +199,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     partial void OnIsLoadingChanged(bool value) { OnPropertyChanged(nameof(CanOpen)); OnPropertyChanged(nameof(CanQueue)); OnPropertyChanged(nameof(ShowEmpty)); }
     partial void OnHeaderChanged(MediaRow? value)
     {
-        foreach (var name in new[] { nameof(HasHeader), nameof(ShowHeader), nameof(ShowCompactHeader), nameof(Album), nameof(IsAlbum), nameof(IsDetail), nameof(IsBrowsing), nameof(ShowOptions) })
+        foreach (var name in new[] { nameof(HasHeader), nameof(CanPlayPage), nameof(ShowHeader), nameof(ShowCompactHeader), nameof(Album), nameof(IsAlbum), nameof(IsDetail), nameof(IsBrowsing), nameof(ShowOptions) })
             OnPropertyChanged(name);
     }
     partial void OnIsCompactChanged(bool value)
@@ -158,14 +230,15 @@ public sealed partial class BrowserViewModel : ObservableObject
     public Task OpenProviderAsync(ProviderView provider)
     {
         _history.Clear(); _provider = provider.Id; _node = null; Title = provider.DisplayName ?? provider.Id;
-        ResetOptions(); UpdateBreadcrumb(); ClearPage();
+        ResetOptions(); UpdateBreadcrumb(); ClearPage(); NotifyPlace();
         return LoadAsync(false);
     }
     // Opens a node from elsewhere (Home) as a fresh page, without history.
-    public Task OpenNodeAsync(NodeReference node, string title)
+    public Task OpenNodeAsync(NodeReference node, string title) { Source = null; return OpenFresh(node.Provider, node.Id, title); }
+    private Task OpenFresh(string provider, string node, string title)
     {
-        _history.Clear(); _provider = node.Provider; _node = node.Id; Title = title;
-        ResetOptions(); UpdateBreadcrumb(); ClearPage(); IsOpening = true;
+        _history.Clear(); _provider = provider; _node = node; Title = title;
+        ResetOptions(); UpdateBreadcrumb(); ClearPage(); IsOpening = true; NotifyPlace();
         return LoadAsync(false);
     }
     private void CancelRequest() => _request?.Cancel();
@@ -173,13 +246,13 @@ public sealed partial class BrowserViewModel : ObservableObject
     public void Reset()
     {
         Cancel(); _provider = null; _node = null; _history.Clear(); _offset = 0; ClearPage();
-        Title = "Your music"; Notice = ""; ResetOptions(); UpdateBreadcrumb();
+        Title = "Your music"; Notice = ""; ResetOptions(); UpdateBreadcrumb(); NotifyPlace();
     }
     // Another page opens empty, never showing the last one (an album, say) while it loads; a refresh keeps it.
     private void ClearPage()
     {
         Items.Clear(); Bands.Clear(); Header = null; SelectedItem = null; HasMore = false; AlbumTracks = []; ArtistSections = []; SectionList = null; AlbumMarks = null;
-        Summary = ""; OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty));
+        Summary = ""; Total = null; OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty));
     }
     private void UpdateBreadcrumb()
     {
@@ -236,10 +309,10 @@ public sealed partial class BrowserViewModel : ObservableObject
                 Sorts = page.Sorts ?? []; Sort = page.Sort; Letters = page.Letters ?? []; Filterable = page.Filterable;
                 IsGrid = page.Layout == BrowseLayout.Grid;
                 var count = page.Nodes.Count + page.Items.Tracks.Count + page.Items.Stations.Count;
-                if (!append) _offset = _letter is null ? 0 : Letters.FirstOrDefault(l => l.Letter == _letter)?.Offset ?? 0;
+                if (!append) _start = _offset = _letter is null ? 0 : Letters.FirstOrDefault(l => l.Letter == _letter)?.Offset ?? 0;
                 _offset += count;
                 HasMore = page.Sections is not { Count: > 0 } && count > 0 && (page.Total is { } total ? _offset < total : count >= 60);
-                Summary = page.Total is { } known ? $"{known} items" : "";
+                Summary = page.Total is { } known ? $"{known} items" : ""; Total = page.Total;
                 Notice = page.Node?.Unplayable ?? "";
                 Header = page.Node is { } node ? MediaRow.From(node) with { Cache = Artwork } : null;
             }
@@ -296,8 +369,8 @@ public sealed partial class BrowserViewModel : ObservableObject
         if (Header?.Node is { Kind: BrowseKind.Artist } node && HomeItem.Of(new Artist(node.ProviderId, node.NodeId, node.Title) { ArtworkId = node.ArtworkId }) is { } item)
             SheetRequested?.Invoke(item);
     }
-    // A long press on a row: an album's, artist's or book's play choices (a track's or station's too); false for
-    // anything else, which has none.
+    // A long press on a row: an album's, artist's, book's or a playable list's play choices (a track's or station's
+    // too); false for anything else, which has none.
     public bool RequestActions(MediaRow row)
     {
         var item = row.Node switch
@@ -308,6 +381,9 @@ public sealed partial class BrowserViewModel : ObservableObject
             { Kind: BrowseKind.Artist } n => HomeItem.Of(new Artist(n.ProviderId, n.NodeId, n.Title) { ArtworkId = n.ArtworkId }),
             null when row.Track is { } t => HomeItem.Of(t),
             null when row.Station is { } s => HomeItem.Of(s),
+            // Any other list that plays whole (a playlist, a mix): queued as its node.
+            { Playable: true } n => new HomeItem(n.Title, n.Subtitle ?? "", n.ArtworkId, new(Node: new(n.ProviderId, n.NodeId)), new MediaGroup(n.Title))
+                { KindName = n.Kind == BrowseKind.Playlist ? "Playlist" : "" },
             _ => null,
         };
         if (item is null) return false;
@@ -341,16 +417,45 @@ public sealed record MediaRow(string Title, string Subtitle, BrowseNode? Node = 
 {
     public bool IsList => !Grid;
     public bool IsContent => !IsHeading;
+    public bool IsCover => Grid && !IsHeading;
+    public bool IsRow => !Grid && !IsHeading;
+    // What a cover is, as on Home's covers.
+    public string? Kind => Node?.Kind switch
+    {
+        BrowseKind.Album => "Album", BrowseKind.Artist => "Artist", BrowseKind.Playlist => "Playlist", null when Track is not null => "Track",
+        null when Station is not null => "Radio", _ => null,
+    };
     public string? Artwork => Node?.ArtworkId ?? Track?.ArtworkId ?? Station?.ArtworkId;
     public bool Playable => Track is not null || Station is not null || Node?.Playable == true;
-    public static MediaRow From(BrowseNode n) => new(n.Title, string.Join(" · ", new[] { n.ProviderId, n.Subtitle, n.Unplayable }.Where(s => !string.IsNullOrEmpty(s))), Node: n);
+    public static MediaRow From(BrowseNode n) => new(n.Title, string.Join(" · ", new[] { n.Subtitle, n.Unplayable }.Where(s => !string.IsNullOrEmpty(s))), Node: n);
     public static IReadOnlyList<MediaRow> From(CatalogItems items) => [
-        ..items.Tracks.Select(t => new MediaRow(t.Title, $"{t.Artist} · {t.ProviderId}", Track: t)),
-        ..items.Stations.Select(s => new MediaRow(s.Name, $"{s.Genre} · {s.ProviderId}", Station: s)),
+        ..items.Tracks.Select(t => new MediaRow(t.Title, t.Artist ?? "", Track: t)),
+        ..items.Stations.Select(s => new MediaRow(s.Name, s.Genre ?? "", Station: s)),
         // An album or artist is its provider's node, queued whole as the server GUI queues it.
         ..items.Albums.Select(a => From(new BrowseNode(a.ProviderId, a.ProviderItemId, a.Title, a.ArtworkId, BrowseKind.Album, a.Artist, Playable: true))),
         ..items.Artists.Select(a => From(new BrowseNode(a.ProviderId, a.ProviderItemId, a.Name, a.ArtworkId, BrowseKind.Artist, Playable: true))),
         ..(items.Playlists ?? []).Select(From)];
+}
+
+// A provider on Browse's first page: its name, what it holds (or why it cannot be browsed now) and its icon; Lists are
+// its root's lists, its own page.
+public sealed record BrowseSource(ProviderView Provider, string Title, string Summary, string Icon)
+{
+    public IReadOnlyList<BrowseNode> Lists => Provider.Root ?? [];
+    public const string Folder = "M 3,7 L 9,7 L 11,9 L 21,9 L 21,19 L 3,19 Z";
+    public const string Radio = "M 4,9 L 20,9 L 20,20 L 4,20 Z M 7,9 L 16,4 M 9,14.5 m -2,0 a 2,2 0 1,0 4,0 a 2,2 0 1,0 -4,0 M 14,13 L 17,13 M 14,16 L 17,16";
+    public const string Cloud = "M 7,18 a 4,4 0 0,1 0,-8 a 6,6 0 0,1 11,1 a 3.5,3.5 0 0,1 0,7 Z";
+    // The providers that browse and are not switched off, in the server's order.
+    public static IReadOnlyList<BrowseSource> Of(IEnumerable<ProviderView> providers) => [.. providers
+        .Where(p => p.Capabilities?.Contains("browse") == true && p.State != ProviderState.Disabled)
+        .Select(p => new BrowseSource(p, p.DisplayName is { Length: > 0 } name ? name : p.Id,
+            p.State switch
+            {
+                ProviderState.AuthRequired => "Sign in under Providers first",
+                ProviderState.Unavailable => "Not available now",
+                _ => string.Join(", ", (p.Root ?? []).Select(n => n.Title)),
+            },
+            p.Id == "local" ? Folder : p.Capabilities!.Contains("liveStream") ? Radio : Cloud))];
 }
 
 public sealed record MediaBand(IReadOnlyList<MediaRow> Cards, int Columns);

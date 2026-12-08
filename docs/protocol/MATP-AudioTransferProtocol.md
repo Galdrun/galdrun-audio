@@ -1348,6 +1348,17 @@ with it has to end on the sound card's own frame axis, because that is the only
 axis on which a start is sample-accurate rather than as accurate as a wakeup
 (section 48).
 
+A `START_AT` can arrive late: its instant has passed, or it falls inside audio
+the client has already handed to its device. The client does not refuse it. It
+starts at the first device frame it can still fill (plus a small margin, the
+reference client uses 20 ms), at the timeline position that frame has on the
+zone's line, and skips the frames in between. The room then plays in step with
+the others, only later, as a late joiner does (section 44). Refusing instead
+left the room silent: the server repeats an unconfirmed `START_AT` with the same
+instant, which arrives later still. A start more than a couple of seconds late
+(the reference client uses 2 s) is no late message but a clock or schedule gone
+wrong, and is still refused.
+
 ---
 
 # 22. Gapless playback
@@ -2225,6 +2236,14 @@ room.
 
 A pause keeps what is buffered. Resume is a new scheduled `START_AT`, which is
 also what makes a pause the first step of a format transition (section 24).
+
+A room that got the pause after its frame had been handed to its device (a
+device that takes audio a buffer ahead) plays on past the pause point, to its
+next callback, and no longer holds the audio from there. While paused it
+reports the pause point as its `BUFFER_STATUS` playhead, so the server resumes
+it with the other rooms. Given that resume, it starts at the oldest audio it
+holds, at the instant the line reaches it: in step, silent for what it already
+played, nothing skipped. The reference client allows up to 1 s of this.
 
 ---
 

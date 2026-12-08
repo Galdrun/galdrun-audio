@@ -216,6 +216,9 @@ public:
     bool isScheduled() const { return scheduled_; }
     uint64_t startDeviceFrame() const { return startDeviceFrame_; }
     uint64_t startStreamFrame() const { return startStreamFrame_; }
+    // How late the armed start was taken (frames skipped to land on the line),
+    // 0 for one that came in time.
+    uint64_t lateStartFrames() const { return lateStartFrames_; }
 
     // The armed pause or stop, meaningful while hasScheduledEnd() is true.
     bool hasScheduledEnd() const { return hasEnd_; }
@@ -368,6 +371,7 @@ private:
     bool scheduled_ = false;
     uint64_t startDeviceFrame_ = 0;
     uint64_t startStreamFrame_ = 0;
+    uint64_t lateStartFrames_ = 0;
     bool hasEnd_ = false;
     uint64_t endStreamFrame_ = 0;
     uint64_t endDeviceFrame_ = 0;

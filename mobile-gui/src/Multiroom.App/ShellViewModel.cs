@@ -31,7 +31,7 @@ public partial class ShellViewModel : ObservableObject
     private readonly List<string> _history = [];
     public IReadOnlyList<string> Pages { get; } = ["Home", "Search", "Browse", "Playlists", "Timed plays", "Favourites", "Recommendations", "Queue", "Clients", "Client", "Providers", "Updates", "Assistant", "Now Playing", "Volume", "Zone Setup", "Settings", "Servers", "Server"];
     // The menu's pages, for now only these; the others are reached from the header, the zone bar and Home.
-    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Playlists", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"];
+    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Browse", "Playlists", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"];
     // The menu: the hamburger opens a rail of icons beside the page, open until the hamburger closes it; its
     // first entry expands it with the pages' names, folded again once a page is picked.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(MenuShown))] private bool _isMenuOpen;
@@ -45,7 +45,7 @@ public partial class ShellViewModel : ObservableObject
     // On a page's sub-page (a section of Settings, Providers or a client, a client's page, an open playlist or
     // folder) the hamburger is a back arrow: one step back, as the phone's back.
     public bool ShowBack => IsClient || IsQueue || IsSearch || IsNowPlaying || IsZoneSetup
-        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsTimedPlays && TimedPlays.IsOpen;
+        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsBrowser && !Browser.IsSources;
     // A page picked in the menu closes it (Settings → App), on by default.
     [ObservableProperty] private bool _closeMenuOnPick = true;
     partial void OnCloseMenuOnPickChanged(bool value) { if (value != (_stored?.CloseMenuOnPick ?? true)) _ = SavePreferencesAsync(); }
@@ -133,7 +133,11 @@ public partial class ShellViewModel : ObservableObject
             if (page == "Recommendations") _ = Collections.MoreLikeCommand.ExecuteAsync("pending");
         };
         Browser.QueueChanged += () => _session?.Refresh();
-        Browser.PropertyChanged += (_, args) => { if (args.PropertyName is nameof(Browser.IsDetail) or nameof(Browser.IsBrowsing)) OnPropertyChanged(nameof(ShowContentHeader)); };
+        Browser.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(Browser.IsDetail) or nameof(Browser.IsBrowsing)) OnPropertyChanged(nameof(ShowContentHeader));
+            if (args.PropertyName == nameof(Browser.IsSources)) OnPropertyChanged(nameof(ShowBack));
+        };
         Browser.SheetRequested += item => Home.OpenSheetCommand.Execute(item);
         Browser.MarksChanged += () => _ = Home.RefreshAsync();
         // Update zone closes Zone Setup.
@@ -169,7 +173,7 @@ public partial class ShellViewModel : ObservableObject
     public bool IsQueue => SelectedPage == "Queue";
     public bool IsNowPlaying => SelectedPage == "Now Playing";
     // An album page starts with its cover, the volume page with its rooms: no brand, connection, heading or refresh above it.
-    public bool ShowContentHeader => !IsHome && !IsClients && !IsClient && !IsUpdates && !IsAssistant && !IsPlaylists && !IsTimedPlays && Sectioned is null && !IsNowPlaying && !IsVolume && !IsZoneSetup && !IsQueue && !IsSearch && !(IsBrowser && !Browser.IsBrowsing);
+    public bool ShowContentHeader => !IsHome && !IsClients && !IsClient && !IsUpdates && !IsAssistant && !IsPlaylists && !IsTimedPlays && Sectioned is null && !IsNowPlaying && !IsVolume && !IsZoneSetup && !IsQueue && !IsSearch && !IsBrowser;
     // Not on Now Playing: its transport buttons and the waking pill show what it waits for.
     public bool ShowTopProgress => IsBusy && _busyShown && !IsNowPlaying;
     public bool IsVolume => SelectedPage == "Volume";
@@ -353,7 +357,7 @@ public partial class ShellViewModel : ObservableObject
         _libraryPasses = status.Passes;
     }
     // Home and Browse show the library; other pages read it when opened.
-    private void RefreshLibraryPage() { if (IsHome || (IsBrowser && !Browser.IsLoading)) _ = RefreshAsync(); }
+    private void RefreshLibraryPage() { if (IsHome || (IsBrowser && !Browser.IsLoading && !Browser.IsSources && !Browser.IsSourceRoot)) _ = RefreshAsync(); }
     private IDisposable? _hideError;
     partial void OnErrorChanged(string value)
     {
@@ -375,6 +379,7 @@ public partial class ShellViewModel : ObservableObject
     }
     partial void OnProvidersChanged(IReadOnlyList<ProviderView> value)
     {
+        Browser.Sources = BrowseSource.Of(value);
         Search.Scopes = [SearchViewModel.AllSources, .. value.Where(p => p.Capabilities?.Contains("search") == true)
             .Select(p => new SearchScope(p.Id, Search.SourceName(p.Id)))];
     }
@@ -453,6 +458,7 @@ public partial class ShellViewModel : ObservableObject
         if (IsVolume) { CloseVolume(); return true; }
         if (IsBrowser && Browser.CanBack) { Browser.BackCommand.Execute(null); return true; }
         if (IsBrowser && _beforeBrowse is { } opener) { BackTo(opener); return true; }
+        if (IsBrowser && Browser.Up()) return true;
         if (IsHome && Home.IsShelfOpen) { Home.CloseShelfCommand.Execute(null); return true; }
         if (_history.Count > 0) { BackTo(_history[^1]); return true; }
         return false;
@@ -592,7 +598,7 @@ public partial class ShellViewModel : ObservableObject
     [RelayCommand] private Task RefreshAsync()
     {
         if (IsHome) return Home.RefreshAsync();
-        if (IsBrowser) return Browser.RefreshAsync();
+        if (IsBrowser && !Browser.IsSources && !Browser.IsSourceRoot) return Browser.RefreshAsync();
         if (IsSearch) return Search.RefreshAsync();
         if (IsCollections) return Collections.RefreshAsync();
         if (IsPlaylists) return Playlists.LoadAsync();

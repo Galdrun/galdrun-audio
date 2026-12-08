@@ -140,6 +140,97 @@ public sealed class BrowserTests
     }
 
     [Fact]
+    public async Task Browse_lists_the_providers_opens_one_at_its_root_lists_and_climbs_back_up()
+    {
+        var lists = new BrowseNode[] { new("tidal", "collection", "My collection", Kind: BrowseKind.Root), new("tidal", "mixes", "Mixes", Kind: BrowseKind.Root) };
+        var requests = new List<string>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
+        {
+            requests.Add(r.RequestUri!.PathAndQuery);
+            return Task.FromResult(Reply(new BrowsePage([new("tidal", "album:1", "Days", Kind: BrowseKind.Album)], Empty)));
+        }));
+        var vm = Browser(api);
+        vm.Sources = BrowseSource.Of([
+            new("tidal", ProviderState.Ready, "", "Tidal", ["search", "browse"], lists),
+            new("tunein", ProviderState.Ready, "", "TuneIn", ["browse", "liveStream"]),
+            new("qobuz", ProviderState.AuthRequired, "", "Qobuz", ["browse"]),
+            new("off", ProviderState.Disabled, "", "Off", ["browse"]),
+            new("ai", ProviderState.Ready, "", "No browsing", ["search"])]);
+        Assert.Equal(["Tidal", "TuneIn", "Qobuz"], vm.Sources.Select(s => s.Title));
+        Assert.Equal("My collection, Mixes", vm.Sources[0].Summary);
+        Assert.Equal(BrowseSource.Radio, vm.Sources[1].Icon);
+        Assert.Equal("Sign in under Providers first", vm.Sources[2].Summary);
+        Assert.True(vm.IsSources); Assert.False(vm.IsBrowsing);
+
+        // A provider's root is its lists, read from nothing; a list opens as Browse's page.
+        await vm.OpenSourceCommand.ExecuteAsync(vm.Sources[0]);
+        Assert.True(vm.IsSourceRoot); Assert.Empty(requests);
+        await vm.OpenSourceListCommand.ExecuteAsync(lists[0]);
+        Assert.True(vm.IsBrowsing); Assert.Single(requests); Assert.Equal("My collection", vm.Title);
+        Assert.Equal("", vm.PageNote); Assert.Equal("Album", vm.Items[0].Kind); Assert.Equal("", vm.Items[0].Subtitle);
+        // A tap opens a node; the page names the pages above it once, not its own title again.
+        vm.Tap(vm.Items[0]); await Task.Yield();
+        Assert.Equal("Days", vm.Title); Assert.Equal("My collection", vm.PageNote);
+        Assert.True(vm.CanBack); await vm.BackCommand.ExecuteAsync(null); Assert.Equal("My collection", vm.Title);
+
+        Assert.True(vm.Up()); Assert.True(vm.IsSourceRoot); Assert.Equal("Tidal", vm.Title);
+        Assert.True(vm.Up()); Assert.True(vm.IsSources);
+        Assert.False(vm.Up());
+
+        // A provider without root lists opens at its own root page.
+        await vm.OpenSourceCommand.ExecuteAsync(vm.Sources[1]);
+        Assert.True(vm.IsBrowsing); Assert.Equal(4, requests.Count);
+        Assert.True(vm.Up()); Assert.True(vm.IsSources);
+    }
+
+    [Fact]
+    public async Task The_fast_scroller_names_letters_over_the_whole_list_and_loads_from_one_not_yet_loaded()
+    {
+        BrowseLetter[] letters = [new("A", 0), new("B", 30), new("M", 500), new("Z", 990)];
+        var asked = new List<string>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
+        {
+            var query = System.Web.HttpUtility.ParseQueryString(r.RequestUri!.Query);
+            asked.Add(query["letter"] ?? "");
+            var from = query["letter"] is { } l ? letters.First(x => x.Letter == l).Offset : int.Parse(query["offset"]!);
+            return Task.FromResult(Reply(new BrowsePage([.. Enumerable.Range(from, 60).Select(i => new BrowseNode("local", $"album:{i}", $"Album {i}", Kind: BrowseKind.Album))],
+                Empty, Total: 1000, Letters: letters)));
+        }));
+        var vm = Browser(api);
+        await vm.OpenNodeAsync(new NodeReference("local", "albums"), "Albums");
+        Assert.True(vm.CanFastScroll);
+        Assert.Equal("A", vm.LetterAt(0)!.Letter); Assert.Equal("M", vm.LetterAt(0.6)!.Letter); Assert.Equal("Z", vm.LetterAt(1)!.Letter);
+        Assert.Equal(0.03, vm.FractionOf(0.5), 3);
+        // B is loaded: its band, no request.
+        Assert.Equal(30, vm.JumpTo(letters[1]));
+        Assert.Single(asked);
+        // M is not: the list loads from it, and stands there in the whole list.
+        Assert.Null(vm.JumpTo(letters[2]));
+        await Task.Yield();
+        Assert.Equal("M", asked[^1]); Assert.Equal("Album 500", vm.Items[0].Title);
+        Assert.Equal(0.53, vm.FractionOf(0.5), 3);
+    }
+
+    [Fact]
+    public async Task Play_beside_a_playable_list_gives_its_play_choices()
+    {
+        var mix = new BrowseNode("tidal", "mix:1", "My Daily Discovery", "mix:art", BrowseKind.Playlist, "Tidal", Playable: true);
+        var posted = 0;
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
+        {
+            if (r.Method != HttpMethod.Get) posted++;
+            return Task.FromResult(Reply(new BrowsePage([], Empty with { Tracks = [new("tidal", "track:1", "One")] }, Node: mix)));
+        }));
+        var vm = Browser(api); HomeItem? sheet = null; vm.SheetRequested += item => sheet = item;
+        await vm.OpenNodeAsync(new NodeReference("tidal", "mix:1"), "My Daily Discovery");
+        Assert.True(vm.CanPlayPage);
+        await vm.PlayPageCommand.ExecuteAsync(null);
+        Assert.NotNull(sheet); Assert.Equal(0, posted);
+        Assert.Equal("My Daily Discovery", sheet.Title); Assert.Equal("Playlist", sheet.Kind);
+        Assert.Equal(new NodeReference("tidal", "mix:1"), sheet.Items.Node);
+    }
+
+    [Fact]
     public async Task Opening_a_row_or_going_back_shows_nothing_of_browse_until_the_page_has_loaded()
     {
         var artist = new BrowseNode("tidal", "artist:5", "Aurora", Kind: BrowseKind.Artist, Playable: true);

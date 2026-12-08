@@ -6,7 +6,8 @@ above the audio backend is the desktop code; the ESP32-specific parts are
 `app_main.cpp` (NVS, the file system, Wi-Fi, then the client's own `main`) and
 the settings page (`WebUi`, `CaptiveDns`, `WifiSettings`).
 
-Not yet run on hardware -- see the roadmap's phase 22.
+Runs on the ESP32-A1S. Wi-Fi is the bottleneck: up to about 96 kHz / 24 bit
+in good conditions (see `docs/client/Testing.md`).
 
 ## Boards
 

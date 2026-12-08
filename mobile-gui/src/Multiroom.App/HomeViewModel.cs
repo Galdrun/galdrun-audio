@@ -22,10 +22,12 @@ public sealed record HomeItem(string Title, string Subtitle, string? Artwork, Ad
     public IReadOnlyList<AddItems> Batches => Parts is null || Items.Tracks is not null ? [Items] : Parts.Select(p => p.Items).ToArray();
     // A track of a list: the whole list queued, the track played first.
     public static HomeItem InList(Track track, IReadOnlyList<Track> list) => Of(track)! with { Items = new(Tracks: list), Start = track };
-    public string Kind => Parts is not null ? Media switch { Track => "Tracks", Album => "Albums", _ => "" } : Media switch
+    // The badge when Media does not say it (a playlist or mix opened in Browse, played as its node).
+    public string? KindName { get; init; }
+    public string Kind => KindName ?? (Parts is not null ? Media switch { Track => "Tracks", Album => "Albums", _ => "" } : Media switch
     {
         Track => "Track", RadioStation => "Radio", Album => "Album", Artist => "Artist", MediaGroup or Audiobook => "Book", _ => ""
-    };
+    });
 
     // An album favourite opens and queues as its node, as a liked album does.
     public static HomeItem From(Favorite favorite) => favorite.Item is Album album ? Of(album)! : new(favorite.Title, favorite.Item switch

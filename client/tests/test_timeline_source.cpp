@@ -207,19 +207,19 @@ MULTIROOM_TEST(timeline_source_refuses_a_start_it_cannot_place)
     AudioClockSnapshot unusable;
     CHECK(!source.scheduleStart(unusable, startAt(10 * kMsNs), 0, 0, error));
 
-    // Already past.
-    CHECK(!source.scheduleStart(snapshotAt(0, 10 * kMsNs), startAt(9 * kMsNs), 0, 0, error));
+    // Seconds past: no late message but a clock or schedule gone wrong.
+    CHECK(!source.scheduleStart(snapshotAt(0, 3000 * kMsNs), startAt(500 * kMsNs), 0, 0, error));
     // Further away than any schedule this protocol produces.
     CHECK(!source.scheduleStart(snapshotAt(0, 0), startAt(120000ULL * kMsNs), 0, 0, error));
     CHECK(!source.isScheduled());
 }
 
-MULTIROOM_TEST(timeline_source_refuses_a_start_inside_audio_already_submitted)
+MULTIROOM_TEST(timeline_source_heals_a_late_start_onto_the_line)
 {
     AudioRingBuffer buffer;
     TimelineSource source(buffer, 100);
     source.prepare(monoInt16(48000));
-    pushFrames(buffer, 0, 256);
+    pushFrames(buffer, 0, 3000);
 
     // Four periods of silence have gone to the device while the driver still
     // reports position 0, so the next 1920 frames are already spoken for.
@@ -229,9 +229,21 @@ MULTIROOM_TEST(timeline_source_refuses_a_start_inside_audio_already_submitted)
     CHECK_EQ(source.submittedFrames(), 1920u);
 
     std::string error;
-    CHECK(!source.scheduleStart(snapshotAt(0, 0), startAt(10 * kMsNs), 0, 0, error)); // frame 480
+    // Its frame (480) is already spoken for: it starts at the first free one
+    // plus the 20 ms margin (1920 + 960), 2400 frames into the stream, so the
+    // room is on the zone's line there instead of silent for good.
+    CHECK(source.scheduleStart(snapshotAt(0, 0), startAt(10 * kMsNs), 0, 0, error));
+    CHECK_EQ(source.startDeviceFrame(), 2880u);
+    CHECK_EQ(source.startStreamFrame(), 2400u);
+    CHECK_EQ(source.lateStartFrames(), 2400u);
+    // Its instant already past (5 ms ago at frame 960): the same.
+    CHECK(source.scheduleStart(snapshotAt(960, 20 * kMsNs), startAt(15 * kMsNs), 0, 0, error));
+    CHECK_EQ(source.startDeviceFrame(), 2880u);
+    CHECK_EQ(source.startStreamFrame(), 2880u - 720u);
+    // In time: placed where asked, nothing skipped.
     CHECK(source.scheduleStart(snapshotAt(0, 0), startAt(50 * kMsNs), 0, 0, error));  // frame 2400
     CHECK_EQ(source.startDeviceFrame(), 2400u);
+    CHECK_EQ(source.lateStartFrames(), 0u);
 }
 
 MULTIROOM_TEST(timeline_source_stays_on_the_timeline_across_an_underrun)
