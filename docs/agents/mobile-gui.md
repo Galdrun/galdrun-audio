@@ -300,7 +300,7 @@ same, software rendering 2.5 times more, and region dirty-rect clipping or full
 AOT change nothing measurable. EGL partial presentation (AvaloniaUI/Avalonia#22501,
 Avalonia 12.2: buffer age, damage regions) removes the layer copy: for the playing bars
 55% less GPU time and about 6% less render thread CPU; Avalonia has no Android option for it, so the app
-pins a 12.2 nightly and turns it on by reflection
+turns it on by reflection
 (`src/Multiroom.App.Android/PartialPresentation.cs`). Evidence, measurements and the
 Avalonia update procedure: [android-rendering.md](../../mobile-gui/docs/android-rendering.md).
 On the UI thread, each re-arm of Avalonia's

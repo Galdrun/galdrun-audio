@@ -11,8 +11,7 @@ Release builds, playback running unless stated.
 
 | Part | Where |
 |---|---|
-| Avalonia nightly `12.2.999-cibuild0101468-alpha` (contains AvaloniaUI/Avalonia#22501), one version for all packages | `AvaloniaVersion` in [Directory.Build.props](../Directory.Build.props) |
-| Nightly feed, only for `Avalonia*` packages | [NuGet.config](../NuGet.config) |
+| Avalonia `12.2.1` (contains AvaloniaUI/Avalonia#22501, no Android option for it), one version for all packages | `AvaloniaVersion` in [Directory.Build.props](../Directory.Build.props) |
 | Enabler: sets two Avalonia internals by reflection | [PartialPresentation.cs](../src/Multiroom.App.Android/PartialPresentation.cs), called from `MainActivity.OnCreate` |
 | Guard: fails when Avalonia renames those internals | [PartialPresentationTests.cs](../tests/Multiroom.App.Tests/PartialPresentationTests.cs) |
 
@@ -49,11 +48,8 @@ Avalonia still checks the extensions and falls back to the full-frame path on dr
    while playing; the render thread calls `eglSwapBuffersWithDamageKHR`, `eglSetDamageRegionKHR` and
    `eglQuerySurface`, not plain `eglSwapBuffers`.
 
-Back to a release: once a stable Avalonia (12.2 or later) contains #22501, set `AvaloniaVersion` to it. If that
-release also has an Android option (proposal below), use it in `MainActivity.cs`, then delete
-`PartialPresentation.cs`, its test and the nightly feed in `NuGet.config`. Nightly packages are not kept
-forever on the feed: if a restore fails on a clean machine, move to a newer nightly (and run the steps above) or
-to the release.
+Once an Avalonia release has an Android option (proposal below), use it in `MainActivity.cs`, then delete
+`PartialPresentation.cs` and its test.
 
 ## Where a frame's cost goes
 

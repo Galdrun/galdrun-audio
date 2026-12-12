@@ -20,8 +20,8 @@ What already works, more or less:
   favourites, recommendations.
 
 Built with [Avalonia](https://avaloniaui.net/) 12 on .NET, one shared UI for
-desktop, Android and iOS. It pins an Avalonia 12.2 nightly (`Directory.Build.props`,
-`NuGet.config`) for partial presentation on Android; read
+desktop, Android and iOS. It needs Avalonia 12.2 or later (`Directory.Build.props`) for
+partial presentation on Android; read
 [docs/android-rendering.md](docs/android-rendering.md) before changing the Avalonia version.
 
 ## Build
