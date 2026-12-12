@@ -26,9 +26,14 @@ public sealed record MusicBrainzEndpoints(Uri Api, Uri CoverArt, Uri Wikidata, U
 // up; one tagged with a release only is looked up for its group and artist;
 // otherwise it matches a release group whose title and credited artist fold
 // to the asked ones (SongResolver.AlbumKey). Several matches are narrowed to
-// those of primary type Album; anything but exactly one is no match. The
-// album's artist is the match's first credited artist. An artist alone
-// matches by its whole folded name (SongResolver.NameKey), only exactly one.
+// those of primary type Album, then, still several, to those without a
+// secondary type (Paranoid, not its Remix); anything but exactly one is no match. The
+// album's artist is the match's first credited artist. An artist named with
+// one of its songs is the one credited, by its whole folded name
+// (SongResolver.NameKey), on the recordings of that song: one of several
+// artists of a name (ABBA, Foreigner) is told apart by what it recorded.
+// Without a song, or with none or several found that way, an artist alone
+// matches by its whole folded name, only exactly one.
 //
 // MusicBrainz takes one request a second from a client: its requests go one
 // at a time, at least `spacing` apart. The others are not limited.
@@ -86,7 +91,7 @@ public sealed partial class MusicBrainzSource(HttpClient http, MusicBrainzEndpoi
         if (!found.IsSuccess)
             return found.Failure;
         var key = SongResolver.AlbumKey(album.Album, album.Artist);
-        var matches = new List<(string Id, string? Type, string? Artist)>();
+        var matches = new List<(string Id, string? Type, bool Plain, string? Artist)>();
         using (var document = found.Value)
         {
             foreach (var group in Items(document?.RootElement ?? default, "release-groups"))
@@ -96,29 +101,58 @@ public sealed partial class MusicBrainzSource(HttpClient http, MusicBrainzEndpoi
                 var credit = string.Concat(Items(group, "artist-credit")
                     .Select(c => String(c, "name") + String(c, "joinphrase")));
                 if (SongResolver.AlbumKey(title, credit) == key)
-                    matches.Add((id, String(group, "primary-type"), FirstCreditedArtist(group)));
+                {
+                    matches.Add((id, String(group, "primary-type"), !Items(group, "secondary-types").Any(),
+                        FirstCreditedArtist(group)));
+                }
             }
         }
         matches = [.. matches.DistinctBy(m => m.Id)];
         if (matches.Count > 1)
             matches = [.. matches.Where(m => m.Type == "Album")];
+        if (matches.Count > 1)
+            matches = [.. matches.Where(m => m.Plain)];
         return matches.Count == 1
             ? album with { ReleaseGroupId = matches[0].Id, ArtistId = album.ArtistId ?? matches[0].Artist }
             : album;
     }
 
-    // The artist's id: the one given, else exactly one artist of that name.
+    // The artist's id: the one given, else the one of that name credited on
+    // the song's recordings, else exactly one artist of that name.
     public async Task<Result<string?, ProviderError>> ResolveArtistAsync(string artist, string? artistId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? song = null)
     {
         if (Mbid(artistId) is { } id)
             return id;
+        var key = SongResolver.NameKey(artist);
+        if (song is not null)
+        {
+            var recordings = await LimitedAsync(
+                $"recording?query={Uri.EscapeDataString($"recording:{Phrase(song)} AND artist:{Phrase(artist)}")}&fmt=json&limit={Candidates}",
+                cancellationToken).ConfigureAwait(false);
+            if (!recordings.IsSuccess)
+                return recordings.Failure;
+            var songKey = SongResolver.SongKey(song, artist);
+            List<string> credited;
+            using (var document = recordings.Value)
+            {
+                credited = [.. Items(document?.RootElement ?? default, "recordings")
+                    .Where(r => String(r, "title") is { } title && SongResolver.SongKey(title, string.Concat(
+                        Items(r, "artist-credit").Select(c => String(c, "name") + String(c, "joinphrase")))) == songKey)
+                    .SelectMany(r => Items(r, "artist-credit"))
+                    .Where(c => c.TryGetProperty("artist", out var a) && String(a, "name") is { } name &&
+                        SongResolver.NameKey(name) == key)
+                    .Select(c => Mbid(String(c.GetProperty("artist"), "id"))).OfType<string>()
+                    .Distinct(StringComparer.Ordinal)];
+            }
+            if (credited.Count == 1)
+                return credited[0];
+        }
         var query = $"artist:{Phrase(artist)}";
         var answer = await LimitedAsync($"artist?query={Uri.EscapeDataString(query)}&fmt=json&limit={Candidates}",
             cancellationToken).ConfigureAwait(false);
         if (!answer.IsSuccess)
             return answer.Failure;
-        var key = SongResolver.NameKey(artist);
         List<string> matches;
         using (var document = answer.Value)
         {

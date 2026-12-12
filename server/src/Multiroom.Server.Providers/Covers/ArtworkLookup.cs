@@ -131,7 +131,7 @@ public sealed partial class ArtworkLookup(ArtStore store, Func<ArtworkSourceSet>
     // The artist's picture kept under its artist id: "present", "added" or
     // "notFound".
     public async Task<Result<string, AddInError>> PictureAsync(string artist, string? artistId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? song = null)
     {
         if (store.HasArtist(artist))
             return "present";
@@ -142,7 +142,7 @@ public sealed partial class ArtworkLookup(ArtStore store, Func<ArtworkSourceSet>
         artistId = MusicBrainzSource.Mbid(artistId);
         if (set.Resolver is { } resolver)
         {
-            var resolved = await resolver.ResolveArtistAsync(artist, artistId, cancellationToken).ConfigureAwait(false);
+            var resolved = await resolver.ResolveArtistAsync(artist, artistId, cancellationToken, song).ConfigureAwait(false);
             if (!resolved.IsSuccess)
                 return Refused(resolver.Id, resolved.Failure);
             artistId = resolved.Value;

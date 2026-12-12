@@ -69,7 +69,12 @@ public sealed class ArtStore(string directory)
             return Result.Fail(ProviderError.NotFound, none);
         try
         {
-            return new Artwork(type, File.ReadAllBytes(path));
+            // Shared for delete, so a keeper may replace it meanwhile.
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            return new Artwork(type, bytes);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -77,8 +82,10 @@ public sealed class ArtStore(string directory)
         }
     }
 
-    // Written whole under a temporary name, then moved in; a kept file of
-    // another type goes. Throws IOException or UnauthorizedAccessException,
+    // Written whole under a temporary name of its own (two requests may keep
+    // one id at once), then moved in; when the move is refused while the file
+    // is there (another keeper, or a reader on Windows), that one stays. A
+    // kept file of another type goes. Throws IOException or UnauthorizedAccessException,
     // and IOException for a type it cannot be kept as (Keepable).
     private static void KeepFile(string? stem, Artwork artwork)
     {
@@ -87,10 +94,23 @@ public sealed class ArtStore(string directory)
         if (!ArtworkCache.Extensions.TryGetValue(artwork.ContentType, out var extension))
             throw new IOException($"an image of type {artwork.ContentType} is not kept");
         var path = stem + extension;
-        var temporary = path + ".tmp";
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(temporary, artwork.Bytes.Span);
-        File.Move(temporary, path, overwrite: true);
+        try
+        {
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException && File.Exists(path))
+        {
+            File.Delete(temporary);
+            return;
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
         foreach (var other in ArtworkCache.Extensions.Values.Where(e => stem + e != path))
             File.Delete(stem + other);
     }

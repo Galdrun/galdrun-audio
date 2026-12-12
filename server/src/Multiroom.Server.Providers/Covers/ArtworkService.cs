@@ -290,7 +290,7 @@ public sealed partial class ArtworkService(ArtStore store, ArtworkLookup lookup,
         if (kind is Artworks.AlbumKind or Artworks.SongKind or Artworks.ArtistKind && artist is not null &&
             ArtStore.Named(artist))
         {
-            var picture = await lookup.PictureAsync(artist, null, cancellationToken).ConfigureAwait(false);
+            var picture = await lookup.PictureAsync(artist, null, cancellationToken, title).ConfigureAwait(false);
             if (Done(id, picture.IsSuccess ? picture.Value : null, picture))
             {
                 // The artist's own id has it too.

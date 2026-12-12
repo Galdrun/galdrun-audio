@@ -71,6 +71,9 @@ public sealed class ArtworkTests : IAsyncDisposable
         var kind = (await musicBrainz.ResolveAlbumAsync(new AlbumQuery("miles davis", "Kind Of Blue"), Ct)).Value;
         Assert.Equal((KindOfBlue, MilesDavis), (kind.ReleaseGroupId, kind.ArtistId));
 
+        // Of an album and its remix, the album.
+        Assert.Equal(KindOfBlue, (await musicBrainz.ResolveAlbumAsync(new AlbumQuery("Miles Davis", "Remixed"), Ct)).Value.ReleaseGroupId);
+
         // Two albums of one name: no guess. Nothing: no match.
         Assert.False((await musicBrainz.ResolveAlbumAsync(new AlbumQuery("The Twins", "Twin"), Ct)).Value.Identified);
         Assert.False((await musicBrainz.ResolveAlbumAsync(new AlbumQuery("Nobody", "Nothing"), Ct)).Value.Identified);
@@ -88,6 +91,12 @@ public sealed class ArtworkTests : IAsyncDisposable
         Assert.Equal(BillEvans, (await musicBrainz.ResolveArtistAsync("bill evans", null, Ct)).Value);
         Assert.Null((await musicBrainz.ResolveArtistAsync("Nirvana", null, Ct)).Value);
         Assert.Null((await musicBrainz.ResolveArtistAsync("Bill", null, Ct)).Value);
+
+        // One of several artists of a name: the one credited on its song's recordings; a
+        // song nobody of that name recorded is no help.
+        Assert.Equal("d0000000-0000-4000-8000-000000000002",
+            (await musicBrainz.ResolveArtistAsync("nirvana", null, Ct, "Lithium")).Value);
+        Assert.Null((await musicBrainz.ResolveArtistAsync("Nirvana", null, Ct, "Unknown Song")).Value);
         asked = MusicBrainzRequests;
         Assert.Equal(MilesDavis, (await musicBrainz.ResolveArtistAsync("Anyone", MilesDavis, Ct)).Value);
         Assert.Equal(asked, MusicBrainzRequests);
@@ -173,6 +182,51 @@ public sealed class ArtworkTests : IAsyncDisposable
             var gap = Stopwatch.GetElapsedTime(times[i - 1], times[i]);
             Assert.True(gap >= TimeSpan.FromMilliseconds(250), $"requests {gap.TotalMilliseconds:0} ms apart");
         }
+    }
+
+    [Fact]
+    public void One_picture_kept_and_read_by_many_at_once_is_kept_without_a_failure()
+    {
+        var store = new ArtStore(Path.Combine(_dir.Path, "art"));
+        Parallel.For(0, 64, i =>
+        {
+            store.KeepAlbum("Kind of Blue", "Miles Davis", new Artwork("image/jpeg", LibraryTests.Jpeg((byte)(i % 2))));
+            Assert.True(store.ReadAlbum("Kind of Blue", "Miles Davis").IsSuccess);
+        });
+        Assert.Equal(1, store.Held().Files);
+    }
+
+    [Fact]
+    public void A_picture_beside_the_files_may_have_any_name_but_a_backs_and_a_discs_folder_has_its_albums()
+    {
+        var music = Directory.CreateDirectory(Path.Combine(_dir.Path, "music")).FullName;
+        string Album(string name, params (string File, byte Seed)[] images)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(music, name)).FullName;
+            foreach (var (file, seed) in images)
+                File.WriteAllBytes(Path.Combine(folder, file), LibraryTests.Jpeg(seed));
+            var track = Path.Combine(folder, "01.wav");
+            LibraryTests.WriteTrack(track, "One", "Artist", name, 1);
+            return track;
+        }
+        var files = Folders(music).FilesFor(music + Path.DirectorySeparatorChar + "x")!;
+        byte[]? Picture(string track) => files.ReadPicture(track) is { IsSuccess: true } p ? p.Value.Bytes.ToArray() : null;
+
+        // A front named for the album beats its back; a word of the title is no back; players' names first.
+        Assert.Equal(LibraryTests.Jpeg(2),
+            Picture(Album("Paranoid", ("Black Sabbath - Paranoid - Back.jpg", 1), ("Black Sabbath - Paranoid.jpg", 2))));
+        Assert.Equal(LibraryTests.Jpeg(3), Picture(Album("Back in Black", ("ACDC - Back in Black.jpg", 3))));
+        Assert.Equal(LibraryTests.Jpeg(5),
+            Picture(Album("Named", ("Artist - Named.jpg", 4), ("Folder.JPG", 5), ("00-named-front.jpg", 6))));
+        Assert.Equal(LibraryTests.Jpeg(6), Picture(Album("Front", ("Artist - Front.jpg", 4), ("00-front-cover.jpg", 6))));
+
+        // Only a back, a disc or a scan: none, the net is asked.
+        Assert.Null(Picture(Album("Backs", ("Blade-back.jpg", 7), ("album-cd.jpg", 8), ("release-proof.png", 9))));
+
+        // A disc's folder has the album's picture above it; another folder does not.
+        Album("Box", ("Box Set.jpg", 10));
+        Assert.Equal(LibraryTests.Jpeg(10), Picture(Album(Path.Combine("Box", "CD2"))));
+        Assert.Null(Picture(Album(Path.Combine("Box", "Extras"))));
     }
 
     [Fact]
@@ -465,6 +519,14 @@ public sealed class ArtworkTests : IAsyncDisposable
                       {"release-groups":[{"id":"{{{KindOfBlue}}}","title":"Kind of Blue","primary-type":"Album",
                        "artist-credit":[{"name":"Miles Davis","joinphrase":"","artist":{"id":"{{{MilesDavis}}}","name":"Miles Davis"}}]}]}
                       """
+                    : query.Contains("Remixed", StringComparison.Ordinal)
+                    ? $$$"""
+                      {"release-groups":[
+                        {"id":"a1b2c3d4-0000-4000-8000-000000000011","title":"Remixed","primary-type":"Album","secondary-types":["Remix"],
+                         "artist-credit":[{"name":"Miles Davis","joinphrase":""}]},
+                        {"id":"{{{KindOfBlue}}}","title":"Remixed","primary-type":"Album",
+                         "artist-credit":[{"name":"Miles Davis","joinphrase":""}]}]}
+                      """
                     : query.Contains("Twin", StringComparison.Ordinal)
                         ? """
                           {"release-groups":[
@@ -476,7 +538,14 @@ public sealed class ArtworkTests : IAsyncDisposable
         }
         else if (path == "/mb/recording")
         {
-            json = query.Contains("So What", StringComparison.Ordinal)
+            json = query.Contains("Lithium", StringComparison.Ordinal)
+                ? """
+                  {"recordings":[
+                    {"title":"Lithium","artist-credit":[{"name":"Nirvana","joinphrase":"","artist":{"id":"d0000000-0000-4000-8000-000000000002","name":"Nirvana"}}]},
+                    {"title":"Lithium","artist-credit":[{"name":"Evanescence","joinphrase":"","artist":{"id":"d0000000-0000-4000-8000-000000000003","name":"Evanescence"}}]},
+                    {"title":"Lithium Sunset","artist-credit":[{"name":"Nirvana","joinphrase":"","artist":{"id":"d0000000-0000-4000-8000-000000000001","name":"Nirvana"}}]}]}
+                  """
+                : query.Contains("So What", StringComparison.Ordinal)
                 ? $$$"""
                   {"recordings":[{"title":"So What","artist-credit":[{"name":"Miles Davis","joinphrase":"","artist":{"id":"{{{MilesDavis}}}"}}],
                     "releases":[

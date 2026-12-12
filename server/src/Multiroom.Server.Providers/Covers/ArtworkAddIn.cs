@@ -99,6 +99,9 @@ public sealed record ArtworkSourceSet(MusicBrainzSource? Resolver, IReadOnlyList
 // (Picard's) when it has them. A picture is kept for the album's artist and
 // the track's artist the same way, by their ids. Nothing is ever written to
 // the library's folders.
+//
+// An artist without an id in the tags is told from others of its name by the
+// track's title (MusicBrainzSource.ResolveArtistAsync).
 public sealed partial class ArtworkAddIn(LibraryCatalog catalog, LibraryFolders folders, ArtStore store,
     ArtworkLookup lookup, ILogger? log = null) : IEnrichmentPlugin, IDisposable
 {
@@ -163,7 +166,7 @@ public sealed partial class ArtworkAddIn(LibraryCatalog catalog, LibraryFolders 
         foreach (var (name, id) in new[] { (s.AlbumArtist, albumArtistId), (s.Artist, s.MbArtist) }
             .Where(a => a.Item1 is { } n && ArtStore.Named(n)).DistinctBy(a => SongResolver.NameKey(a.Item1!)))
         {
-            var found = await lookup.PictureAsync(name!, id, cancellationToken).ConfigureAwait(false);
+            var found = await lookup.PictureAsync(name!, id, cancellationToken, track.Title).ConfigureAwait(false);
             if (!found.IsSuccess)
                 return found.Failure;
             if (name == (s.Artist ?? s.AlbumArtist))
