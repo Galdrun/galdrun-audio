@@ -134,6 +134,7 @@ set(MULTIROOM_SERVER_SOURCES
     src/util/Clock.cpp
     src/util/FileUtil.cpp
     src/util/Logger.cpp
+    src/util/Power.cpp
     src/zone/StartScheduler.cpp
     src/zone/Zone.cpp
     src/zone/ZoneManager.cpp

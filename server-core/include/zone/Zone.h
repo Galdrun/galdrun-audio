@@ -516,7 +516,12 @@ public:
     //
     // The position it chose is the answer, so that a caller can say where the
     // zone stopped rather than ask afterwards.
-    [[nodiscard]] Result<TimelineNs, ZoneError> pausePlayback();
+    //
+    // `atNs` places the pause at an earlier instant than now: after the machine
+    // slept, where the line stood when it went to sleep, not where the clock
+    // that ran on through the sleep would put it.
+    [[nodiscard]] Result<TimelineNs, ZoneError> pausePlayback(
+        std::optional<uint64_t> atNs = std::nullopt);
 
     // Section 37's resume: a new START_AT at exactly the position the pause
     // named. It goes through the barrier like any other start, so a room whose

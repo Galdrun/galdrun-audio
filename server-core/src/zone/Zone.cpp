@@ -1,6 +1,7 @@
 #include "zone/Zone.h"
 
 #include "util/Logger.h"
+#include "util/Power.h"
 
 #include <algorithm>
 #include <chrono>
@@ -18,6 +19,10 @@ namespace {
 // and five milliseconds is far finer than the four buffer statuses a second
 // that move the answer.
 constexpr auto kPollInterval = std::chrono::milliseconds(5);
+
+// More time asleep than this between two passes is the machine having slept,
+// far above the tick count's granularity.
+constexpr uint64_t kSleepNoticeNs = 2ULL * 1000000000ULL;
 
 // A source's length from where it was opened (phase 26): the container states
 // the whole of it, and a source opened part-way has that much less to play.
@@ -468,11 +473,39 @@ Status<ZoneError> Zone::run()
         return {};
 
     thread_ = std::jthread([this](std::stop_token stop) {
+        // A playing zone keeps the machine awake. One that slept anyway (a
+        // lid, a sleep asked for) is paused where it stood before the sleep,
+        // before this pass can play on through the hours the clock ran on:
+        // nobody asked for it to be heard again.
+        bool keptAwake = false;
+        uint64_t suspendedNs = systemSuspendedNs();
+        uint64_t beforeNs = clock_.monotonicNowNs();
         while (!stop.stop_requested())
         {
+            const uint64_t nowSuspendedNs = systemSuspendedNs();
+            if (nowSuspendedNs > suspendedNs + kSleepNoticeNs &&
+                transport() == TransportState::Playing)
+            {
+                if (const auto paused = pausePlayback(beforeNs))
+                    MULTIROOM_WARN("zone {}: the machine slept for {} s; paused at timeline {} ns",
+                                   id_.str(), (nowSuspendedNs - suspendedNs) / 1000000000ULL,
+                                   std::to_underlying(*paused));
+            }
+            suspendedNs = nowSuspendedNs;
+
             pump();
+
+            const bool playing = transport() == TransportState::Playing;
+            if (playing != keptAwake)
+            {
+                keptAwake = playing;
+                keepSystemAwake(playing);
+            }
+            beforeNs = clock_.monotonicNowNs();
             std::this_thread::sleep_for(kPollInterval);
         }
+        if (keptAwake)
+            keepSystemAwake(false);
     });
     return {};
 }
@@ -616,7 +649,7 @@ void Zone::schedule()
 
 // ---------------------------------------------------------------------------
 
-Result<TimelineNs, ZoneError> Zone::pausePlayback()
+Result<TimelineNs, ZoneError> Zone::pausePlayback(std::optional<uint64_t> atNs)
 {
     std::vector<RoomCommand> commands;
     std::vector<ZoneEvent> events;
@@ -629,7 +662,7 @@ Result<TimelineNs, ZoneError> Zone::pausePlayback()
                         "zone " + id_.str() + "'s timeline is " +
                             transportStateName(scheduler_.transport()));
         }
-        commands = scheduler_.pause(clock_.monotonicNowNs(), position);
+        commands = scheduler_.pause(atNs.value_or(clock_.monotonicNowNs()), position);
         noticeLocked(events);
     }
 

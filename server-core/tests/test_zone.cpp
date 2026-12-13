@@ -2081,6 +2081,36 @@ MULTIROOM_TEST(a_scheduled_pause_and_resume_land_on_the_named_position)
     CHECK_ERR(zone->resumePlayback(), ZoneError::NotStarted);
 }
 
+MULTIROOM_TEST(a_pause_after_a_sleep_lands_where_the_line_stood_before_it)
+{
+    ZoneRig rig;
+    rig.clock.setNs(50ULL * kNanosecondsPerSecond);
+    auto zone = rig.zone();
+
+    CHECK_OK(zone->stage(segmentOf("one", "ramp")));
+    CHECK_OK(zone->play());
+
+    const ClientId kitchen("kitchen");
+    CHECK_OK(zone->admit(sessionOf(1), kitchen, offering({formatOf()}), formatOf()));
+    reportBuffer(*zone, kitchen, 0, 1500 * 1000000ULL);
+    zone->pump();
+    CHECK(zone->transport() == TransportState::Playing);
+    acknowledge(*zone, kitchen, 0);
+
+    // A second of the start delay and a second of timeline, then five hours
+    // the clock ran on through a sleep.
+    rig.clock.advanceMs(2000);
+    const uint64_t beforeSleepNs = rig.clock.monotonicNowNs();
+    rig.clock.advanceMs(5ULL * 3600ULL * 1000ULL);
+
+    // Paused a pause delay after where it stood before the sleep, not five
+    // hours on.
+    const Result<TimelineNs, ZoneError> paused = zone->pausePlayback(beforeSleepNs);
+    CHECK_OK(paused);
+    CHECK_EQ(std::to_underlying(*paused), 1100ULL * 1000000ULL);
+    CHECK(zone->transport() == TransportState::Paused);
+}
+
 MULTIROOM_TEST(a_stop_drops_what_a_room_holds_and_leaves_a_zone_play_can_restart)
 {
     ZoneRig rig;
