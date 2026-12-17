@@ -16,7 +16,7 @@ public abstract partial class SectionedViewModel(Func<Func<MultiroomClient, Canc
     public IReadOnlyList<ClientSection> Sections { get; protected init; } = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOverview), nameof(Heading), nameof(SectionIcon))] private string? _section;
     public bool IsOverview => Section is null;
-    public string Heading => Section is null ? Title : Sections.FirstOrDefault(s => s.Key == Section)?.Title ?? Section;
+    public virtual string Heading => Section is null ? Title : Sections.FirstOrDefault(s => s.Key == Section)?.Title ?? Section;
     public string SectionIcon => Sections.FirstOrDefault(s => s.Key == Section)?.Icon ?? "";
     [RelayCommand] private void OpenSection(string key) { Section = key; OnSectionOpened(key); }
     protected virtual void OnSectionOpened(string key) { }

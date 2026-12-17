@@ -107,6 +107,15 @@ public static partial class ServerHost
         if (service && OperatingSystem.IsWindows())
             builder.Logging.AddFilter<EventLogLoggerProvider>(level => level >= LogLevel.Warning);
 
+        // A backup import staged before the restart that led here, written
+        // over the data before anything reads it (Backups).
+        if (Backups.ApplyPending(settings.DataDirectory, Path.Combine(settings.DataDirectory, "library.db")) is { } restored)
+        {
+            provider.Write(restored.IsSuccess ? LogLevel.Information : LogLevel.Error, "ServerHost",
+                restored.IsSuccess ? $"backup restored: {restored.Value}" : $"backup not restored: {restored.Failure.Detail}",
+                null);
+        }
+
         // The library first: its database is migrated before any provider can
         // read it, and its indexer thread is stopped last.
         builder.Services.AddLibrary(settings.Library, Path.Combine(settings.DataDirectory, "library.db"),
@@ -262,6 +271,9 @@ public static partial class ServerHost
             releases, AppContext.BaseDirectory, ServerUpdates.TargetOf(RuntimeInformation.RuntimeIdentifier), Version,
             WindowsServiceHelpers.IsWindowsService()));
         builder.Services.AddSingleton<ServerUpdates>();
+        builder.Services.AddSingleton(new BackupOptions(settings.DataDirectory, Version,
+            !WindowsServiceHelpers.IsWindowsService()));
+        builder.Services.AddSingleton<Backups>();
         builder.Services.AddSingleton<ApiEndpoint>();
         builder.Services.AddHostedService(services => services.GetRequiredService<ApiEndpoint>());
         // After the API, which it forwards /api to; stopped before it.
@@ -276,8 +288,8 @@ public static partial class ServerHost
         return builder;
     }
 
-    // RunAsync's answer when a server update wants the server started again
-    // (ServerUpdates; Program.cs does it).
+    // RunAsync's answer when a server update or a backup import wants the
+    // server started again (ServerUpdates, Backups; Program.cs does it).
     public const int RestartExitCode = 75;
 
     // Runs until the stop signal (Ctrl+C, SIGTERM) or `stop`, then stops the
@@ -308,7 +320,10 @@ public static partial class ServerHost
             return 1;
         }
         LogStopped(log, clock.Elapsed.TotalSeconds);
-        return host.Services.GetRequiredService<ServerUpdates>().RestartRequested ? RestartExitCode : 0;
+        return host.Services.GetRequiredService<ServerUpdates>().RestartRequested ||
+               host.Services.GetRequiredService<Backups>().RestartRequested
+            ? RestartExitCode
+            : 0;
     }
 
     [LoggerMessage(Level = LogLevel.Information,

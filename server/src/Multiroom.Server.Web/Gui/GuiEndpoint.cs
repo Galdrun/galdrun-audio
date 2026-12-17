@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
@@ -149,6 +150,10 @@ public sealed partial class GuiEndpoint(
     {
         var request = context.Request;
         var response = context.Response;
+        // A backup import is the one body larger than ApiJson.MaxBodyBytes.
+        if (request.Path.StartsWithSegments("/api/v1/backup", StringComparison.Ordinal) &&
+            context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+            limit.MaxRequestBodySize = Backups.MaxBytes;
         using var message = new HttpRequestMessage(new HttpMethod(request.Method),
             new Uri(_api!, request.Path.ToUriComponent() + request.QueryString.ToUriComponent()));
         if (request.ContentLength > 0 || request.Headers.TransferEncoding.Count > 0)

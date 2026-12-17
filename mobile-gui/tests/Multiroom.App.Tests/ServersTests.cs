@@ -251,6 +251,7 @@ public sealed class ServersTests
         // The search's times, shortened: Manual (and the first decision) after 150 ms, quick rounds.
         SplashTime = TimeSpan.FromMilliseconds(150), SearchRound = TimeSpan.FromMilliseconds(50),
         SearchRest = TimeSpan.FromMilliseconds(20), StoredRetry = TimeSpan.FromMilliseconds(300),
+        LostGrace = TimeSpan.FromMilliseconds(100),
     };
 
     // events: the event stream's reply per request (by default the given stream).
@@ -447,6 +448,34 @@ public sealed class ServersTests
             events = new(); online = true;
             await Until(() => !vm.IsConnecting, seconds: 5);
             Assert.True(vm.Connected); Assert.False(vm.ShowManual); Assert.Equal("Queue", vm.SelectedPage);
+            await vm.DisconnectAsync();
+        }
+        finally { await CleanupAsync(path); }
+    }
+
+    // A drop the session mends within LostGrace (the phone froze the app while its file picker was in front) shows no
+    // connecting page: it flashed over the screen.
+    [AvaloniaFact]
+    public async Task A_drop_mended_at_once_shows_no_connecting_page()
+    {
+        var path = SettingsPath();
+        try
+        {
+            var server = Server();
+            await new Preferences(server.BaseUri.AbsoluteUri, null, server.Instance).SaveAsync(path, TestContext.Current.CancellationToken);
+            var events = new FixtureEventStream();
+            var vm = Shell(path, (_, _) => Feed(server), (address, _) => ConnectedClient(address, events, [], () => Events(events)));
+            vm.LostGrace = TimeSpan.FromSeconds(30);
+            await vm.InitializeAsync();
+            await Until(() => vm.SelectedPage == "Home" && vm.Connected);
+            var splash = false;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.IsConnecting) && vm.IsConnecting) splash = true; };
+            var dropped = false;
+            vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Connected) && !vm.Connected) dropped = true; };
+            events.Dispose(); events = new();
+            await Until(() => dropped);
+            await Until(() => vm.Connected, seconds: 5);
+            Assert.False(splash); Assert.Equal("Home", vm.SelectedPage);
             await vm.DisconnectAsync();
         }
         finally { await CleanupAsync(path); }

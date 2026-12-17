@@ -238,6 +238,11 @@ public partial class ShellViewModel : ObservableObject
     public TimeSpan SearchRest { get; set; } = TimeSpan.FromSeconds(1);
     // A remembered server that does not announce itself is tried at its last address this often.
     public TimeSpan StoredRetry { get; set; } = TimeSpan.FromSeconds(10);
+    // A dropped connection the session mends within this time shows no connecting page, only the header's
+    // "Reconnecting…". Android (Motorola's freezer) stops the app while another screen is in front, the system's file
+    // picker as well: its event stream then fails once on return, and the page flashed over the screen.
+    public TimeSpan LostGrace { get; set; } = TimeSpan.FromSeconds(4);
+    private IDisposable? _lostTimer;
     [ObservableProperty] private bool _isConnecting;
     [ObservableProperty] private bool _showManual;
     // What the connecting page says: the server it connects to, or that it searches for one.
@@ -458,6 +463,7 @@ public partial class ShellViewModel : ObservableObject
         if (Playback.IsSavingQueue) { Playback.IsSavingQueue = false; return true; }
         if (IsQueue && Playback.IsEditing) { Playback.IsEditing = false; return true; }
         if (IsClient && Clients.Detail.Section is not null) { Clients.Detail.Section = null; return true; }
+        if (IsAppSettings && Settings.CloseBackupPage()) return true;
         if (Sectioned is { Section: not null } sectioned) { sectioned.Section = null; return true; }
         if (IsPlaylists && Playlists.Back()) return true;
         if (IsTimedPlays && TimedPlays.Back()) return true;
@@ -544,9 +550,18 @@ public partial class ShellViewModel : ObservableObject
                 // keeps reconnecting meanwhile; the search finds the server again if it comes back at another address.
                 var lost = !online && Connected;
                 Connected = online; Connection = online ? "Connected" : "Reconnecting… · showing last state";
-                if (lost) _ = SearchAsync(_connectedServerId, startup: false);
+                if (lost)
+                {
+                    _lostTimer?.Dispose();
+                    _lostTimer = DispatcherTimer.RunOnce(() =>
+                    {
+                        _lostTimer = null;
+                        if (_session == session && !Connected) _ = SearchAsync(_connectedServerId, startup: false);
+                    }, LostGrace);
+                }
                 else if (online)
                 {
+                    _lostTimer?.Dispose(); _lostTimer = null;
                     StopSearch();
                     if (_lostFrom is { } page) { _lostFrom = null; SelectedPage = page; }
                 }
@@ -652,7 +667,7 @@ public partial class ShellViewModel : ObservableObject
         _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.Cancel(); Browser.Artwork?.Dispose();
         var previous = _session; _session = null; HasSession = false;
         if (previous is not null) await previous.DisposeAsync();
-        StopSearch(); _lostFrom = null;
+        StopSearch(); _lostFrom = null; _lostTimer?.Dispose(); _lostTimer = null;
         Connection = "Not connected"; Connected = false; Info = ""; _libraryChanges = null; _libraryUntilPass = null;
     }
     public async Task InitializeAsync()

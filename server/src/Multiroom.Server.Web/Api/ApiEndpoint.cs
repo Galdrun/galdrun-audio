@@ -88,6 +88,7 @@ public sealed partial class ApiEndpoint(
     AgentChatStore chats,
     ClientUpdates clientUpdates,
     ServerUpdates serverUpdates,
+    Backups backups,
     ILoggerFactory loggerFactory) : IHostedService, IAsyncDisposable
 {
     public const int DefaultLimit = 20;
@@ -175,6 +176,7 @@ public sealed partial class ApiEndpoint(
         MapProposals(app);
         MapMcp(app);
         MapTimedPlays(app);
+        MapBackup(app);
     }
 
     // The token before anything else; afterwards, any error answer the

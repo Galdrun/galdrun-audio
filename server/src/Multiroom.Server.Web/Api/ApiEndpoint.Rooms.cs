@@ -139,86 +139,90 @@ public sealed partial class ApiEndpoint
     // core connected each is refused as notConnected, and recorded in the
     // desired half all the same: it is asserted when the core is back.
     private Task<IResult> PatchRoomAsync(string client, HttpContext context) =>
-        WithBody<RoomPatch, RoomView, CoreError>(context, async patch =>
+        WithBody<RoomPatch, RoomView, CoreError>(context,
+            patch => ApplyRoomPatchAsync(client, patch, context.RequestAborted));
+
+    // Also what a backup's rooms are restored through (ApiEndpoint.Backup).
+    private async Task<Result<RoomView, CoreError>> ApplyRoomPatchAsync(string client, RoomPatch patch,
+        CancellationToken ct)
+    {
+        if (patch is { AudioControl: null, OutputLatencyMs: null, Volume: null, Muted: null,
+            AudioDeviceId: null, BufferMs: null, VolumeControl: null, Name: null, Equalizer: null,
+            MaxVolumeDb: null, DriftCorrection: null, User: null, InputsEnabled: null, Normalization: null })
+            return Result.Fail(CoreError.InvalidArgument, "a room patch needs at least one setting");
+        if (patch.Volume is < 0.0 or > 1.0)
+            return Result.Fail(CoreError.InvalidArgument,
+                string.Create(CultureInfo.InvariantCulture, $"volume {patch.Volume} is outside 0.0..1.0"));
+
+        // Phase 36: who listens, this server's alone, so set first and
+        // without a core.
+        if (patch.User is { } user && Refused(house.SetUser(client, user)) is { } f0)
+            return f0;
+        if (patch.InputsEnabled is { } inputsEnabled && Refused(house.SetInputsEnabled(client, inputsEnabled)) is { } f12)
+            return f12;
+
+        if (patch.AudioControl is { } audioControl &&
+            Refused(await link.SendAsync(new ClientSetAudioControl(client, audioControl), ct).ConfigureAwait(false)) is { } f1)
         {
-            var ct = context.RequestAborted;
-            if (patch is { AudioControl: null, OutputLatencyMs: null, Volume: null, Muted: null,
-                AudioDeviceId: null, BufferMs: null, VolumeControl: null, Name: null, Equalizer: null,
-                MaxVolumeDb: null, DriftCorrection: null, User: null, InputsEnabled: null, Normalization: null })
-                return Result.Fail(CoreError.InvalidArgument, "a room patch needs at least one setting");
-            if (patch.Volume is < 0.0 or > 1.0)
-                return Result.Fail(CoreError.InvalidArgument,
-                    string.Create(CultureInfo.InvariantCulture, $"volume {patch.Volume} is outside 0.0..1.0"));
-
-            // Phase 36: who listens, this server's alone, so set first and
-            // without a core.
-            if (patch.User is { } user && Refused(house.SetUser(client, user)) is { } f0)
-                return f0;
-            if (patch.InputsEnabled is { } inputsEnabled && Refused(house.SetInputsEnabled(client, inputsEnabled)) is { } f12)
-                return f12;
-
-            if (patch.AudioControl is { } audioControl &&
-                Refused(await link.SendAsync(new ClientSetAudioControl(client, audioControl), ct).ConfigureAwait(false)) is { } f1)
-            {
-                return f1;
-            }
-            if (patch.OutputLatencyMs is { } latency &&
-                Refused(await link.SendAsync(new ClientSetOutputLatency(client, latency), ct).ConfigureAwait(false)) is { } f3)
-            {
-                return f3;
-            }
-            if (patch.Equalizer is { } equalizer &&
-                Refused(await house.SetEqualizerAsync(client, equalizer, ct).ConfigureAwait(false)) is { } f9)
-            {
-                return f9;
-            }
-            if (patch.MaxVolumeDb is { } maxVolumeDb &&
-                Refused(await house.SetMaxVolumeDbAsync(client, maxVolumeDb, ct).ConfigureAwait(false)) is { } f10)
-            {
-                return f10;
-            }
-            if ((patch.Volume is not null || patch.Muted is not null) &&
-                Refused(await link.SendAsync(new ClientSetVolume(client, patch.Volume, patch.Muted), ct).ConfigureAwait(false)) is { } f4)
-            {
-                return f4;
-            }
-            // Last, these two: they need the room connected, and the client
-            // keeps them, so nothing is recorded here when they are refused.
-            if (patch.AudioDeviceId is { } device &&
-                Refused(await link.SendAsync(new ClientSetAudioDevice(client, device), ct).ConfigureAwait(false)) is { } f5)
-            {
-                return f5;
-            }
-            // The client keeps this too, and judges its range itself.
-            if (patch.BufferMs is { } buffer &&
-                Refused(await link.SendAsync(new ClientSetBuffer(client, buffer), ct).ConfigureAwait(false)) is { } f6)
-            {
-                return f6;
-            }
-            // The client keeps these as well. After the Audio Control, so that
-            // one patch can leave bitPerfect and ask for software or
-            // normalization together.
-            if ((patch.VolumeControl is not null || patch.Normalization is not null) &&
-                Refused(await link.SendAsync(new ClientSetVolumeControl(client, patch.VolumeControl, patch.Normalization), ct)
-                    .ConfigureAwait(false)) is { } f7)
-            {
-                return f7;
-            }
-            // And this: the client keeps its drift-correction actuator, and
-            // changing it reopens the room's stream.
-            if (patch.DriftCorrection is { } driftCorrection &&
-                Refused(await link.SendAsync(new ClientSetDriftCorrection(client, driftCorrection), ct).ConfigureAwait(false)) is { } f11)
-            {
-                return f11;
-            }
-            // The client keeps its name too (MATP section 60).
-            if (patch.Name is { } name &&
-                Refused(await house.RenameAsync(client, name, ct).ConfigureAwait(false)) is { } f8)
-            {
-                return f8;
-            }
-            return house.Room(client);
-        });
+            return f1;
+        }
+        if (patch.OutputLatencyMs is { } latency &&
+            Refused(await link.SendAsync(new ClientSetOutputLatency(client, latency), ct).ConfigureAwait(false)) is { } f3)
+        {
+            return f3;
+        }
+        if (patch.Equalizer is { } equalizer &&
+            Refused(await house.SetEqualizerAsync(client, equalizer, ct).ConfigureAwait(false)) is { } f9)
+        {
+            return f9;
+        }
+        if (patch.MaxVolumeDb is { } maxVolumeDb &&
+            Refused(await house.SetMaxVolumeDbAsync(client, maxVolumeDb, ct).ConfigureAwait(false)) is { } f10)
+        {
+            return f10;
+        }
+        if ((patch.Volume is not null || patch.Muted is not null) &&
+            Refused(await link.SendAsync(new ClientSetVolume(client, patch.Volume, patch.Muted), ct).ConfigureAwait(false)) is { } f4)
+        {
+            return f4;
+        }
+        // Last, these two: they need the room connected, and the client
+        // keeps them, so nothing is recorded here when they are refused.
+        if (patch.AudioDeviceId is { } device &&
+            Refused(await link.SendAsync(new ClientSetAudioDevice(client, device), ct).ConfigureAwait(false)) is { } f5)
+        {
+            return f5;
+        }
+        // The client keeps this too, and judges its range itself.
+        if (patch.BufferMs is { } buffer &&
+            Refused(await link.SendAsync(new ClientSetBuffer(client, buffer), ct).ConfigureAwait(false)) is { } f6)
+        {
+            return f6;
+        }
+        // The client keeps these as well. After the Audio Control, so that
+        // one patch can leave bitPerfect and ask for software or
+        // normalization together.
+        if ((patch.VolumeControl is not null || patch.Normalization is not null) &&
+            Refused(await link.SendAsync(new ClientSetVolumeControl(client, patch.VolumeControl, patch.Normalization), ct)
+                .ConfigureAwait(false)) is { } f7)
+        {
+            return f7;
+        }
+        // And this: the client keeps its drift-correction actuator, and
+        // changing it reopens the room's stream.
+        if (patch.DriftCorrection is { } driftCorrection &&
+            Refused(await link.SendAsync(new ClientSetDriftCorrection(client, driftCorrection), ct).ConfigureAwait(false)) is { } f11)
+        {
+            return f11;
+        }
+        // The client keeps its name too (MATP section 60).
+        if (patch.Name is { } name &&
+            Refused(await house.RenameAsync(client, name, ct).ConfigureAwait(false)) is { } f8)
+        {
+            return f8;
+        }
+        return house.Room(client);
+    }
 
     private Task<IResult> ApplyEqualizerProfileAsync(string client, HttpContext context) =>
         WithBody<EqualizerProfileApply, RoomView, CoreError>(context,

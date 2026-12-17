@@ -922,6 +922,17 @@ li[aria-expanded="true"] > .save-row .tree-chevron svg { transform: rotate(90deg
 .station-list.table-wrap { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; }
 .station-dialog { width: min(520px, calc(100vw - 32px)); }
 .station-dialog .confirm-buttons { margin-top: 4px; }
+/* Backup export and import (app.js exportBackup, importBackup). */
+.backup-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.backup-group { display: grid; gap: 6px; margin: 0; padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.backup-group legend { padding: 0 4px; font-weight: 650; }
+.backup-group label { display: flex; gap: 8px; align-items: flex-start; }
+.backup-group label input { flex: none; margin-top: 3px; }
+.backup-group label small { display: block; }
+.backup-group .hint { grid-column: auto; margin: 2px 0 0; }
+.backup-group .backup-room { align-items: center; justify-content: space-between; }
+.backup-room select { max-width: 60%; }
+.backup-warnings { max-height: 40vh; overflow: auto; margin: 0 0 14px; padding-left: 18px; }
 
 /* The open playlist or folder: a head as a queue's, without the transport,
    and its entries as a queue's rows. */

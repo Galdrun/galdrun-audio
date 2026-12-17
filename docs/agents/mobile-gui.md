@@ -90,6 +90,16 @@ web interface.
   again while no save waits and no popup is open.
 - Settings → Listeners adds and removes the household's listeners (`users`; removing asks whether
   their marks move to the household or are deleted). A room's listener stays on its client page.
+- Settings → Backup (`SettingsViewModel.Backup.cs`, `MultiroomClient.Backup.cs`), as the web
+  interface's, as two rows (Save a backup, Restore a backup), each a page of its own
+  (`BackupPage`; back returns to the rows, `ShellViewModel.GoBack` asks `CloseBackupPage` first):
+  the server's `backup/parts` as switches by group (secrets off), Save makes the zip
+  (`GET backup?parts=`) and then asks where to save it; a file picked is read whole and sent to
+  `backup/inspect`, which lists only its parts and its rooms, each with the room here that takes it
+  (same id, else not restored). Import asks once more, sends `backup/import`, shows the warnings and,
+  when the server restarts, polls `backup/parts` until `importPending` is gone, then reads Settings
+  again. Pickers are the view's (`SettingsView.axaml.cs`). A backup's refusal shows the server's own
+  message (`ApiException.ServerMessage`); other pages keep their generic ones.
 - Sliders move only by their knob; the knob takes a press 12 px around it (`App.axaml`) and
   `MainView` stops gesture recognition on its press, so a finger drifting up or down keeps the
   slider instead of scrolling the page. Reason: sliders were "hard to move".
@@ -131,6 +141,10 @@ web interface.
   sent once more on a new one (`MultiroomClient.SendOnceMoreAsync`); the
   server also keeps idle connections 10 minutes, longer than Android's 5.
   Reason: likes and favourites failed with "Cannot reach the server".
+- A dropped event stream shows the connecting page only after `LostGrace` (4 s) without the
+  connection back; meanwhile only the header says "Reconnecting…". Reason: Motorola's freezer
+  (`moto_freezer` in logcat) stops the app while another screen, such as the system file picker, is
+  in front, and its stream failed once on return: the page flashed over Settings → Backup.
 - An AI command (`MultiroomClient.CommandAsync`) waits up to 10 minutes, not
   the 30 s of other requests: its rounds take tens of seconds, and hung up
   early it looked failed while the server still worked on it. Something to add waiting from Browse

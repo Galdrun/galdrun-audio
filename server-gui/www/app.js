@@ -214,6 +214,10 @@ const ICONS = {
   // Headphones whose right cup is the Bluetooth rune: a room playing to Bluetooth headphones.
   bluetoothHeadphones: '<path d="M4 15v-3a8 8 0 0 1 15.5-2.8"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><path d="M15.5 13.5l5 5-2.5 2.5V11l2.5 2.5-5 5"/>',
   more: '<circle cx="12" cy="5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="19" r="1.3" fill="currentColor"/>',
+  // A box with its lid: a backup of the whole system.
+  archive: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M4 19h16"/>',
+  upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 19h16"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   power: '<path d="M12 2v10M6 5a9 9 0 1 0 12 0"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/>',
@@ -336,6 +340,8 @@ async function api(method, path, body, { quiet = false, timeoutMs, signal } = {}
   if (body instanceof Blob) {
     init.headers['Content-Type'] = body.type || 'application/octet-stream';
     init.body = body;
+  } else if (body instanceof FormData) {
+    init.body = body; // the browser sets multipart/form-data with its boundary
   } else if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = typeof body === 'string' ? body : JSON.stringify(body);
@@ -355,7 +361,7 @@ async function api(method, path, body, { quiet = false, timeoutMs, signal } = {}
   if (!quiet) {
     $('#reqCount').textContent = `(${++reqCount})`;
     const line = `${time()} ${method} ${path} → ${status || 'ERR'} (${ms} ms)${ok ? '' : ` ${data?.error ?? ''}: ${data?.message ?? ''}`}`;
-    const detail = { request: init.body instanceof Blob ? `${init.body.type} ${init.body.size} bytes` : init.body ? tryParse(init.body) : null, status, response: data };
+    const detail = { request: init.body instanceof Blob ? `${init.body.type} ${init.body.size} bytes` : init.body instanceof FormData ? 'multipart/form-data' : init.body ? tryParse(init.body) : null, status, response: data };
     appendLine($('#requests'), line, detail, ok ? '' : 'bad');
     if (path.startsWith('ai/')) appendAi(line, detail, ok ? '' : 'bad');
   }
@@ -6057,6 +6063,182 @@ async function waitForRestart() {
   loadServerUpdate();
 }
 setInterval(() => { loadServerUpdate(); loadClientUpdates(); }, 10 * 60000);
+
+// --- backup -------------------------------------------------------------------
+
+// The whole system's data as a zip (GET backup?parts=) and back again (POST
+// backup/inspect, then backup/import): the server's playlists, favourites,
+// listeners and settings, the core's audio settings and every room's. Both
+// dialogs list the parts by group; an import lists only those the zip holds,
+// and each room of the zip goes to the room picked for it.
+const BACKUP_GROUPS = ['server', 'core', 'clients'];
+function backupPartPicker(parts, checked) {
+  return BACKUP_GROUPS.map((group) => {
+    const own = parts.filter((p) => p.group === group);
+    return own.length > 0 && h('fieldset', { class: 'backup-group' },
+      h('legend', {}, tt(`backup.group.${group}`)),
+      own.map((p) => h('label', {},
+        h('input', { type: 'checkbox', name: 'part', value: p.id, checked: checked(p) }),
+        h('span', {}, tt(`backup.part.${p.id}`), p.secret && h('small', { class: 'hint bad' }, tt('backup.secretHint'))))));
+  });
+}
+function chosenParts(form) {
+  return [...form.querySelectorAll('input[name=part]:checked')].map((i) => i.value);
+}
+function backupDialog(title, iconName, ...body) {
+  const dialog = h('dialog', { class: 'confirm-dialog backup-dialog', 'aria-label': title, onclose() { this.remove(); } },
+    h('div', { class: 'confirm-head' }, h('span', { class: 'confirm-icon move-icon' }, icon(iconName)), h('h2', {}, title)),
+    ...body);
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+function backupError(form, message) {
+  const p = form.querySelector('.save-error');
+  p.textContent = message ?? '';
+  p.hidden = !message;
+}
+
+async function exportBackup() {
+  let catalog;
+  try { catalog = await api('GET', 'backup/parts'); } catch (e) { flash(e.message, true); return; }
+  const form = h('form', { class: 'stack', async onsubmit(e) {
+    e.preventDefault();
+    const parts = chosenParts(form);
+    if (parts.length === 0) { backupError(form, tt('backup.pickOne')); return; }
+    const button = form.querySelector('button.primary');
+    button.disabled = true;
+    backupError(form, '');
+    try {
+      // Not api(): the answer is the zip itself.
+      const res = await fetch(`/api/v1/backup?parts=${enc(parts.join(','))}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => null);
+        throw new Error(d?.message ?? `${res.status} ${res.statusText}`);
+      }
+      const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'galdrun-backup.zip';
+      const url = URL.createObjectURL(await res.blob());
+      h('a', { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      dialog.close();
+      flash('backup.exported');
+    } catch (err) {
+      backupError(form, err.message);
+    } finally {
+      button.disabled = false;
+    }
+  } },
+    h('p', {}, tt('backup.exportIntro')),
+    backupPartPicker(catalog.parts, (p) => !p.secret),
+    h('p', { class: 'save-error', role: 'alert', hidden: true }),
+    h('div', { class: 'confirm-buttons' },
+      h('button', { type: 'button', onclick: () => dialog.close() }, tt('common.cancel')),
+      h('button', { class: 'primary' }, icon('download'), tt('backup.export'))));
+  const dialog = backupDialog(tt('backup.exportTitle'), 'archive', form);
+}
+
+async function importBackup() {
+  let catalog;
+  try { catalog = await api('GET', 'backup/parts'); } catch (e) { flash(e.message, true); return; }
+  if (catalog.importPending) { flash('backup.pending', true); return; }
+  let inspected = null;
+  const choices = h('div', { class: 'stack' });
+  const importButton = h('button', { class: 'primary', disabled: true }, icon('upload'), tt('backup.import'));
+  const fileInput = h('input', { type: 'file', accept: '.zip,application/zip', 'aria-label': tt('backup.file'), async onchange() {
+    inspected = null;
+    importButton.disabled = true;
+    choices.replaceChildren();
+    backupError(form, '');
+    if (!fileInput.files[0]) return;
+    const data = new FormData();
+    data.append('file', fileInput.files[0]);
+    try { inspected = await api('POST', 'backup/inspect', data); } catch (err) { backupError(form, err.data?.message ?? err.message); return; }
+    const parts = catalog.parts.filter((p) => inspected.parts.includes(p.id));
+    appendKids(choices, [
+      h('p', { class: 'small' }, tt('backup.madeOn', { date: new Date(inspected.created).toLocaleString(), version: inspected.serverVersion })),
+      backupPartPicker(parts, (p) => !p.secret),
+      inspected.rooms.length > 0 && h('fieldset', { class: 'backup-group backup-rooms' },
+        h('legend', {}, tt('backup.roomMapping')),
+        inspected.rooms.map((r) => h('label', { class: 'backup-room' }, h('span', {}, r.name),
+          h('select', { 'data-room': r.client, 'aria-label': tt('backup.roomTarget', { name: r.name }) },
+            h('option', { value: '' }, tt('backup.skipRoom')),
+            inspected.targets.map((t) => h('option', { value: t.client, selected: t.client === r.client },
+              t.connected ? t.name : tt('backup.offline', { name: t.name })))))),
+        h('small', { class: 'hint' }, tt('backup.roomHint'))),
+      h('p', {}, tt('backup.replaceWarning'))]);
+    showRooms();
+    importButton.disabled = parts.length === 0;
+  } });
+  // The room mapping only while the rooms' part is picked.
+  const showRooms = () => {
+    const rooms = form.querySelector('.backup-rooms');
+    if (rooms) rooms.hidden = !form.querySelector('input[name=part][value=rooms]')?.checked;
+  };
+  const form = h('form', { class: 'stack', onchange: showRooms, async onsubmit(e) {
+    e.preventDefault();
+    if (!inspected) return;
+    const parts = chosenParts(form);
+    if (parts.length === 0) { backupError(form, tt('backup.pickOne')); return; }
+    const data = new FormData();
+    data.append('file', fileInput.files[0]);
+    data.append('parts', parts.join(','));
+    if (parts.includes('rooms')) {
+      data.append('rooms', JSON.stringify(Object.fromEntries(
+        [...form.querySelectorAll('select[data-room]')].map((s) => [s.dataset.room, s.value]))));
+    }
+    importButton.disabled = true;
+    backupError(form, '');
+    try {
+      const answer = await api('POST', 'backup/import', data);
+      dialog.close();
+      backupImported(answer);
+    } catch (err) {
+      backupError(form, err.data?.message ?? err.message);
+      importButton.disabled = false;
+    }
+  } },
+    h('p', {}, tt('backup.importIntro')),
+    fileInput,
+    choices,
+    h('p', { class: 'save-error', role: 'alert', hidden: true }),
+    h('div', { class: 'confirm-buttons' },
+      h('button', { type: 'button', onclick: () => dialog.close() }, tt('common.cancel')),
+      importButton));
+  const dialog = backupDialog(tt('backup.importTitle'), 'archive', form);
+}
+
+// What the import did: the rooms' and the core's parts are set already; the
+// server's wait for its restart, which reloads this page once it is done.
+function backupImported(r) {
+  const notes = [
+    r.restart === 'now' && tt('backup.restarting'),
+    r.restart === 'manual' && tt('backup.restartManually'),
+    r.coreRestartPending && tt('backup.coreRestart'),
+  ].filter(Boolean);
+  if (r.restart === 'now') waitForBackupRestart();
+  else refreshSoon();
+  if (notes.length === 0 && r.warnings.length === 0) { flash('backup.imported'); return; }
+  const dialog = backupDialog(tt('backup.importedTitle'), 'archive',
+    notes.map((n) => h('p', {}, n)),
+    r.warnings.length > 0 && [h('p', {}, tt('backup.warnings', { n: r.warnings.length })),
+      h('ul', { class: 'backup-warnings small' }, r.warnings.map((w) => h('li', {}, w)))],
+    h('div', { class: 'confirm-buttons' },
+      r.coreRestartPending && h('button', { type: 'button', onclick() { dialog.close(); restartCore(); } }, tt('settings.restartCore')),
+      h('button', { type: 'button', class: 'primary', onclick: () => dialog.close() }, tt('backup.done'))));
+}
+// The old server answers importPending until it stops; the restarted one has
+// applied the import before it answers at all.
+async function waitForBackupRestart() {
+  const until = Date.now() + 5 * 60000;
+  while (Date.now() < until) {
+    await new Promise((resolve) => { setTimeout(resolve, 2000); });
+    try {
+      if (!(await api('GET', 'backup/parts', undefined, { quiet: true, timeoutMs: 3000 })).importPending) { location.reload(); return; }
+    } catch { /* stopped or not yet started */ }
+  }
+}
+$('#backupExport').addEventListener('click', exportBackup);
+$('#backupImport').addEventListener('click', importBackup);
 // "seen" stays current while the page is open.
 setInterval(() => { if (page === 'rooms' && !document.hidden) loadDiscovered(); }, 5000);
 // The clients an attach or detach is under way for: their button spins until

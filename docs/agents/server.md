@@ -283,6 +283,17 @@ Keep ownership straight when changing settings:
   with a reason, while `available` still says that a newer bundle exists.
   Renaming running executables and DLLs is allowed on Windows (verified),
   so no external updater script is needed.
+- Backup (`Web/Api/Backups.cs`, `ApiEndpoint.Backup.cs`): `GET backup?parts=`
+  answers a zip of the parts picked (`GET backup/parts` lists them): table
+  rows as JSON (`server/db/<table>.json`, not `library.db`), data files as
+  they are, the core's `audio.settings` and each room's settings. `POST
+  backup/inspect` and `backup/import` take it as multipart `file`; import
+  replaces each part. Rooms (mapped by `rooms`, backup room -> room) and
+  core are sent at once; server parts are staged in `<data>/restore/` and
+  written by `Backups.ApplyPending` at the next start, before any store reads
+  them (running stores would write their state back), then the server
+  restarts as after an update (not as a Windows service: `restart: manual`).
+  A new store table or data file belongs in `Backups.Definitions`.
 - Configuration is JSON -> `GALDRUN_` environment -> CLI. Unknown keys fail;
   add keys to `ServerOptions` and resolve/validate in `ConfigLoader`. Explicit
   `--config` must exist; absent it, loader looks for executable-adjacent

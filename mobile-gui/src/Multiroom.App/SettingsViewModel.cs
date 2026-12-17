@@ -50,6 +50,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
             new(CoreAudio, "Core audio", "M 3,12 L 6,12 L 8,6 L 11,18 L 14,4 L 17,16 L 19,12 L 21,12"),
             new(Resampler, "Resampler", "M 12,21 a 9,9 0 1,1 0.01,0 M 12,12 L 17,7"),
             new(Logging, "Logging", "M 5,4 L 19,4 L 19,20 L 5,20 Z M 8,8 L 16,8 M 8,12 L 16,12 M 8,16 L 13,16"),
+            new(Backup, "Backup", BackupIcon),
         ];
         SleepFade = new("Sleep fade", 0, 600, 5, "s", v => SendSoon("sleepFade", () => Patch("settings/playback", new { sleepFadeSeconds = (int)v.Value })),
             "When a sleep timer runs out, the zone fades out over this time and then stops (0: at once).");
@@ -62,6 +63,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     {
         if (key == Proposals) _ = AfterAi(Shell.ProviderSettings.OpenProposalsAsync());
         else if (key == AiDefaults) _ = AfterAi(Shell.ProviderSettings.LoadAiAsync());
+        else if (key == Backup) { BackupPage = null; _ = LoadBackupPartsAsync(); }
     }
     private async Task AfterAi(Task read) { await read; UpdateSummaries(); }
 
@@ -392,6 +394,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
                 // The Providers page's AI, made after this page (none yet while the shell is built).
                 AiDefaults => Shell.ProviderSettings?.AiDefaultsSummary ?? "",
                 Proposals => Shell.ProviderSettings?.ProposalsSummary ?? "",
+                Backup => "Save playlists, favourites, settings and the rooms' setup to a file, or restore them",
                 Listeners => ListenerRows.Count == 0 ? "Only the household" : string.Join(", ", ListenerRows.Select(r => r.Name)),
                 _ => SelectedLogLevel?.Label ?? "",
             };

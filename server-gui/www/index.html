@@ -461,6 +461,17 @@
             <span></span><p class="hint" id="logLevelHint"></p>
           </div>
         </section>
+
+        <section class="room-row">
+          <div class="room-row-intro"><span class="card-icon"><i data-icon="archive"></i></span>
+            <div><h2 data-i18n="backup.title"></h2><p data-i18n="backup.intro"></p></div></div>
+          <div class="room-row-content">
+            <div class="row">
+              <button type="button" id="backupExport" title="GET backup?parts=…"><i data-icon="download"></i> <span data-i18n="backup.exportButton"></span></button>
+              <button type="button" id="backupImport" title="POST backup/inspect, backup/import"><i data-icon="upload"></i> <span data-i18n="backup.importButton"></span></button>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 

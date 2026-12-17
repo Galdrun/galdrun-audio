@@ -3,6 +3,23 @@
  <!-- The Settings page (SettingsViewModel), in a client's page's style: its sections as rows, each opened as a page of
       its own with its icon and name, then its settings with a line between each. -->
  <UserControl.Styles><StyleInclude Source="/SettingsStyles.axaml" /></UserControl.Styles>
+ <UserControl.Resources>
+  <!-- A backup part with its switch, its group's title over the first of a group. -->
+  <DataTemplate x:Key="BackupPart" x:DataType="vm:BackupPartChoice">
+   <StackPanel>
+    <TextBlock Text="{Binding GroupTitle}" IsVisible="{Binding HasGroupTitle}" Foreground="#9BA6A3" FontSize="13" Margin="0,12,0,0" />
+    <Border Classes="setting">
+     <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+       <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+       <TextBlock Text="Saved unencrypted in the file: keep it private." Classes="note warn" IsVisible="{Binding Secret}" />
+      </StackPanel>
+      <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsChecked}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{Binding Label}" />
+     </Grid>
+    </Border>
+   </StackPanel>
+  </DataTemplate>
+ </UserControl.Resources>
  <Grid>
   <!-- While the page is read: a spinner in its middle instead of its rows and settings. -->
   <Arc Classes="busy" Width="40" Height="40" StrokeThickness="3" IsVisible="{Binding IsLoading}" VerticalAlignment="Top" Margin="0,80,0,0" />
@@ -233,6 +250,84 @@
        <TextBlock Classes="label" Text="Log level" />
        <ListBox Classes="segments" ItemsSource="{Binding LogLevels}" SelectedItem="{Binding SelectedLogLevel}" AutomationProperties.Name="Log level" />
       </StackPanel></Border>
+     </StackPanel>
+
+     <!-- Backup: the server's data, the core's audio settings and every room's as a zip file, and back. Two rows, each
+          opening a page of its own (SettingsViewModel.BackupPage; back returns to the rows). The files are the system's
+          pickers' (SettingsView.axaml.cs); a restore lists only the parts its file holds. -->
+     <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Backup}">
+      <StackPanel IsVisible="{Binding IsBackupMenu}">
+       <Button Classes="sectionrow" Command="{Binding OpenBackupPageCommand}" CommandParameter="{x:Static vm:SettingsViewModel.ExportPage}" AutomationProperties.Name="Save a backup">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+         <Path Classes="icon" Data="{x:Static vm:SettingsViewModel.ExportIcon}" VerticalAlignment="Center" />
+         <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Save a backup" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Pick what goes into a zip file and where it is saved" Classes="note" />
+         </StackPanel>
+         <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
+        </Grid>
+       </Button>
+       <Button Classes="sectionrow" Command="{Binding OpenBackupPageCommand}" CommandParameter="{x:Static vm:SettingsViewModel.ImportPage}" AutomationProperties.Name="Restore a backup">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+         <Path Classes="icon" Data="{x:Static vm:SettingsViewModel.ImportIcon}" VerticalAlignment="Center" />
+         <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Restore a backup" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="Choose a backup file, then what of it to restore" Classes="note" />
+         </StackPanel>
+         <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
+        </Grid>
+       </Button>
+      </StackPanel>
+
+      <StackPanel IsVisible="{Binding !IsBackupMenu}">
+       <TextBlock Text="{Binding BackupNote}" Classes="note warn" IsVisible="{Binding BackupNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,4" />
+       <ItemsControl ItemsSource="{Binding BackupWarnings}" Margin="0,0,0,8">
+        <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" Classes="note" Margin="0,2" /></DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+      </StackPanel>
+
+      <!-- Save a backup. -->
+      <StackPanel IsVisible="{Binding IsExportPage}">
+       <ItemsControl ItemsSource="{Binding ExportParts}" ItemTemplate="{StaticResource BackupPart}" />
+       <Border Classes="setting">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+         <Button x:Name="ExportBackupButton" Classes="action" Margin="0" Content="Save backup…" Click="ExportBackup" IsEnabled="{Binding !IsBackupBusy}" />
+         <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsBackupBusy}" />
+        </StackPanel>
+       </Border>
+      </StackPanel>
+
+      <!-- Restore a backup. -->
+      <StackPanel IsVisible="{Binding IsImportPage}">
+       <Border Classes="setting"><StackPanel Spacing="8">
+        <TextBlock Text="Choose a backup file, then what of it to restore." Classes="note" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+         <Button x:Name="PickBackupButton" Classes="action" Margin="0" Content="Choose a backup file…" Click="PickBackup" IsEnabled="{Binding !IsBackupBusy}" />
+         <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsBackupBusy}" />
+        </StackPanel>
+       </StackPanel></Border>
+       <StackPanel IsVisible="{Binding HasImport}">
+        <TextBlock Text="{Binding ImportFileNote}" Classes="note" Margin="0,0,0,4" />
+        <ItemsControl ItemsSource="{Binding ImportParts}" ItemTemplate="{StaticResource BackupPart}" />
+        <StackPanel IsVisible="{Binding ShowRoomMapping}">
+         <TextBlock Classes="part" Text="Which room takes each saved room's settings" Margin="0,12,0,4" />
+         <ItemsControl ItemsSource="{Binding ImportRooms}">
+          <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:BackupRoomChoice">
+           <Border Classes="setting"><StackPanel Classes="field">
+            <TextBlock Classes="label" Text="{Binding Name}" />
+            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" ItemTemplate="{StaticResource Option}"
+             AutomationProperties.Name="{Binding Name, StringFormat='Room for {0}'}" />
+           </StackPanel></Border>
+          </DataTemplate></ItemsControl.ItemTemplate>
+         </ItemsControl>
+         <TextBlock Text="Settings the client keeps itself (device, buffer, buttons, LEDs) reach only a room that is connected." Classes="note" />
+        </StackPanel>
+        <Border Classes="setting" Margin="0,8,0,0"><StackPanel Spacing="8">
+         <TextBlock Text="Each part picked replaces what is here now. The server keeps what it replaces in restore/before-import.zip in its data folder." Classes="note" />
+         <Button Classes="action danger" Margin="0" Content="{Binding ImportLabel}" Command="{Binding ImportBackupCommand}" IsEnabled="{Binding !IsBackupBusy}" HorizontalAlignment="Left" />
+        </StackPanel></Border>
+       </StackPanel>
+      </StackPanel>
      </StackPanel>
 
      <!-- The AI's proposals and defaults: the Providers page's AI (Shell.ProviderSettings), which also lists the providers. -->

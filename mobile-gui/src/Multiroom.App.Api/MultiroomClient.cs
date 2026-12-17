@@ -6,10 +6,12 @@ using System.Text.Json.Serialization;
 
 namespace Multiroom.App.Api;
 
-public sealed class ApiException(HttpStatusCode status, string code, string message) : Exception(message)
+public sealed class ApiException(HttpStatusCode status, string code, string message, string? serverMessage = null) : Exception(message)
 {
     public HttpStatusCode Status { get; } = status;
     public string Code { get; } = code;
+    // The server's own words, kept for the callers that may show them (a backup's refusal); Message is what is shown.
+    public string? ServerMessage { get; } = serverMessage;
 }
 
 // A client is one immutable connection configuration. Replace the whole session on address/token changes.
@@ -87,7 +89,7 @@ public sealed partial class MultiroomClient : IDisposable
                 HttpStatusCode.BadRequest => "The server rejected the supplied values. Check the form and try again.",
                 _ => "The server could not complete the request."
             };
-            throw new ApiException(response.StatusCode, error?.Error ?? "httpError", message);
+            throw new ApiException(response.StatusCode, error?.Error ?? "httpError", message, error?.Message);
         }
     }
 
