@@ -164,7 +164,17 @@ public sealed record AudioConfigure(
     uint? SeekFlushLeadMs = null,
     uint? SeekFillLeadMs = null,
     uint? MemoryLimitMb = null,
-    uint? PauseDelayMs = null) : CoreCommand<AudioSettingsReply>("audio.configure");
+    uint? PauseDelayMs = null,
+    // Saved now, used once the core restarts (the reply's RestartPending).
+    uint? MaxSampleRate = null,
+    uint? MaxChannels = null,
+    uint? PacketDurationMs = null,
+    uint? TargetBufferMs = null,
+    uint? DriftWindowMs = null,
+    uint? CorrectionLimitPpm = null,
+    uint? ConvergenceLimitPpm = null,
+    string? AudioControl = null,
+    string? Dither = null) : CoreCommand<AudioSettingsReply>("audio.configure");
 
 // Answered before the client's scan; its new list arrives with the next `clients`.
 public sealed record ClientRescanAudio(string Client) : CoreCommand<AudioRescanRequested>("client.rescanAudio");

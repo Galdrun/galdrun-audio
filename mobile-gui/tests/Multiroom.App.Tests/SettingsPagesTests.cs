@@ -90,6 +90,53 @@ public sealed class SettingsPagesTests
         ], sent);
     }
 
+    // The core audio keys used after a restart: offered as choices and sliders, each sent on its own, the pending
+    // ones named, and the restart asked once more first.
+    [Fact]
+    public async Task Core_audio_sends_the_settings_used_after_a_restart()
+    {
+        var sent = new List<string>();
+        var restarted = false;
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
+        {
+            var path = r.RequestUri!.AbsolutePath["/api/v1/".Length..];
+            if (r.Method == HttpMethod.Get)
+                return path == "core/audio"
+                    ? FakeHttp.Json("""{"audio":{"startDelayMs":500,"resampler":"soxr","maxSampleRate":192000,"packetDurationMs":20,"correctionLimitPpm":100,"dither":"off","audioControl":"auto"},"live":["startDelayMs"],"restart":["maxSampleRate","correctionLimitPpm","audioControl","dither"],"restartPending":""" + (restarted ? "[]" : """["dither"]""") + ""","memoryLimit":{"mb":64,"minMb":8,"usedMb":3}}""")
+                    : FakeHttp.Json("""{"error":"notFound","message":"no"}""", HttpStatusCode.NotFound);
+            sent.Add($"{r.Method} {path} {(r.Content is null ? "" : await r.Content.ReadAsStringAsync(ct))}".Trim());
+            restarted |= path == "core/restart";
+            return FakeHttp.Json("{}");
+        }));
+        var shell = new ShellViewModel(preferencesPath: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        var settings = new SettingsViewModel(a => a(api, Ct), shell) { SendDelay = TimeSpan.Zero };
+        await settings.LoadAsync();
+        Assert.Empty(sent);
+        Assert.Equal(["correctionLimitPpm"], settings.RestartValues.Select(v => v.Key));
+        Assert.Equal("192000", settings.SelectedSampleRate?.Value);
+        Assert.Equal("auto", settings.SelectedHouseAudioControl?.Value);
+        Assert.Equal("off", settings.SelectedDither?.Value);
+        Assert.Contains("dither", settings.RestartNote);
+        Assert.Equal(["packetDurationMs"], settings.AudioFixed.Select(f => f.Label));
+
+        settings.RestartValues[0].UpCommand.Execute(null);
+        settings.SelectedSampleRate = settings.SampleRates.Single(o => o.Value == "96000");
+        settings.SelectedDither = settings.Dithers.Single(o => o.Value == "tpdf");
+        await settings.RestartCoreCommand.ExecuteAsync(null); // Asks first.
+        Assert.StartsWith("Sure?", settings.RestartLabel);
+        await settings.RestartCoreCommand.ExecuteAsync(null);
+        Assert.Equal([
+            "PATCH core/audio {\"correctionLimitPpm\":110}",
+            "PATCH core/audio {\"maxSampleRate\":96000}",
+            "PATCH core/audio {\"dither\":\"tpdf\"}",
+            "POST core/restart",
+        ], sent);
+        // The note goes once the restarted core answers with nothing pending.
+        Assert.Contains("restarting", settings.RestartNote);
+        for (var i = 0; i < 50 && settings.RestartNote != ""; i++) await Task.Delay(100, Ct);
+        Assert.Equal("", settings.RestartNote);
+    }
+
     [Fact]
     public async Task Providers_read_the_server_and_send_one_setting_at_a_time()
     {

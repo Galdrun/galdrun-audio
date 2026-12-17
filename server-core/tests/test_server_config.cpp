@@ -133,13 +133,13 @@ MULTIROOM_TEST(server_config_rejects_a_memory_limit_that_cannot_hold_one_zone_at
 {
     // Phase 42. Every field is individually in range; together they describe
     // a zone that needs more than the limit, which is why the check is not
-    // per field. 7.7 MB is one zone at the default 192 kHz int32 stereo
-    // ceiling, so 8 MB is the least the defaults take.
+    // per field. 14.8 MB is one zone at the default 384 kHz int32 stereo
+    // ceiling, so 15 MB is the least the defaults take.
     ServerConfig config;
-    CHECK_EQ(server_config::ceilingZoneMb(config.audio), 8u);
-    config.audio.memoryLimitMb = 7;
+    CHECK_EQ(server_config::ceilingZoneMb(config.audio), 15u);
+    config.audio.memoryLimitMb = 14;
     CHECK_ERR(server_config::validate(config), ConfigError::OutOfRange);
-    config.audio.memoryLimitMb = 8;
+    config.audio.memoryLimitMb = 15;
     CHECK_OK(server_config::validate(config));
 
     config.audio.maxSampleRate = 768000;

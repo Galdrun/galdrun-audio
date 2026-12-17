@@ -479,7 +479,10 @@ std::string ControlApi::handleLine(const std::string& line, bool& subscribed)
     else if (command == "audio.configure")
         reply = onlyKeys(params,
                          {"minimumStartBufferMs", "clientReadyTimeoutMs", "startDelayMs",
-                          "pauseDelayMs", "seekFlushLeadMs", "seekFillLeadMs", "memoryLimitMb"},
+                          "pauseDelayMs", "seekFlushLeadMs", "seekFillLeadMs", "memoryLimitMb",
+                          "maxSampleRate", "maxChannels", "packetDurationMs", "targetBufferMs",
+                          "driftWindowMs", "correctionLimitPpm", "convergenceLimitPpm",
+                          "audioControl", "dither"},
                          command, reply)
                     ? audioConfigure(params)
                     : reply;
@@ -1721,8 +1724,34 @@ void ControlApi::setRestart(std::string executable, std::function<void()> restar
     restart_ = std::move(restart);
 }
 
+namespace {
+
+// What audio.configure writes to the config file but this run read only at
+// startup: a change to one takes effect once the core restarts.
+json::Value restartPendingKeys(const AudioConfig& saved, const AudioConfig& started)
+{
+    json::Value keys = json::Value::makeArray();
+    const auto add = [&keys](bool differs, const char* key) {
+        if (differs)
+            keys.pushBack(json::Value(key));
+    };
+    add(saved.maxSampleRate != started.maxSampleRate, "maxSampleRate");
+    add(saved.maxChannels != started.maxChannels, "maxChannels");
+    add(saved.packetDurationMs != started.packetDurationMs, "packetDurationMs");
+    add(saved.targetBufferMs != started.targetBufferMs, "targetBufferMs");
+    add(saved.driftWindowMs != started.driftWindowMs, "driftWindowMs");
+    add(saved.correctionLimitPpm != started.correctionLimitPpm, "correctionLimitPpm");
+    add(saved.convergenceLimitPpm != started.convergenceLimitPpm, "convergenceLimitPpm");
+    add(saved.audioControl != started.audioControl, "audioControl");
+    add(saved.dither != started.dither, "dither");
+    return keys;
+}
+
+} // namespace
+
 void ControlApi::setAudioConfig(AudioConfig audio, AudioPersist persist)
 {
+    started_ = audio;
     audio_ = std::move(audio);
     persistAudio_ = std::move(persist);
     hasAudio_ = true;
@@ -1734,13 +1763,21 @@ ControlApi::Reply ControlApi::audioSettings()
         return Reply::failure(kUnavailable, "this core does not report its audio settings");
     Reply reply;
     reply.body["audio"] = server_config::audioToJson(audio_);
-    // What audio.configure takes; the rest sizes blocks or the resampler and
-    // is read at startup only.
+    // What audio.configure takes: `live` is used from the next message on,
+    // `restart` is saved and used once the core restarts. `restartPending`
+    // names the `restart` keys whose saved value this run is not using yet.
     json::Value live = json::Value::makeArray();
     for (const char* key : {"minimumStartBufferMs", "clientReadyTimeoutMs", "startDelayMs",
                             "pauseDelayMs", "seekFlushLeadMs", "seekFillLeadMs", "memoryLimitMb"})
         live.pushBack(json::Value(key));
     reply.body["live"] = std::move(live);
+    json::Value restart = json::Value::makeArray();
+    for (const char* key : {"maxSampleRate", "maxChannels", "packetDurationMs", "targetBufferMs",
+                            "driftWindowMs", "correctionLimitPpm", "convergenceLimitPpm",
+                            "audioControl", "dither"})
+        restart.pushBack(json::Value(key));
+    reply.body["restart"] = std::move(restart);
+    reply.body["restartPending"] = restartPendingKeys(audio_, started_);
 
     // Phase 42: the limit and the range audio.configure accepts for it, so a
     // UI can check a value before sending it. The core still checks it.
@@ -1762,10 +1799,12 @@ ControlApi::Reply ControlApi::audioSettings()
 
 uint64_t ControlApi::memoryLimitFloorMb() const
 {
-    // One zone at the ceiling, and never less than the playing zones hold: a
+    // One zone at the ceiling -- the running one and the saved one, which
+    // differ until a restart -- and never less than the playing zones hold: a
     // lower limit never takes memory away from a zone that is playing.
-    return std::max<uint64_t>(server_config::ceilingZoneMb(audio_),
-                              megabytesUp(zones_.memory().usedBytes()));
+    return std::max({static_cast<uint64_t>(server_config::ceilingZoneMb(started_)),
+                     static_cast<uint64_t>(server_config::ceilingZoneMb(audio_)),
+                     megabytesUp(zones_.memory().usedBytes())});
 }
 
 ControlApi::Reply ControlApi::audioConfigure(const json::Value& params)
@@ -1783,6 +1822,13 @@ ControlApi::Reply ControlApi::audioConfigure(const json::Value& params)
         {"pauseDelayMs", &candidate.pauseDelayMs},
         {"seekFlushLeadMs", &candidate.seekFlushLeadMs},
         {"seekFillLeadMs", &candidate.seekFillLeadMs},
+        // Saved now, used once the core restarts.
+        {"maxSampleRate", &candidate.maxSampleRate},
+        {"packetDurationMs", &candidate.packetDurationMs},
+        {"targetBufferMs", &candidate.targetBufferMs},
+        {"driftWindowMs", &candidate.driftWindowMs},
+        {"correctionLimitPpm", &candidate.correctionLimitPpm},
+        {"convergenceLimitPpm", &candidate.convergenceLimitPpm},
     };
     for (const auto& [key, field] : fields)
     {
@@ -1795,9 +1841,26 @@ ControlApi::Reply ControlApi::audioConfigure(const json::Value& params)
                                   std::string("\"") + key + "\" must be a non-negative integer");
         *field = static_cast<uint32_t>(value->asInt());
     }
+    if (const json::Value* value = params.find("maxChannels"); value != nullptr)
+    {
+        if (!value->isIntegral() || value->asInt() < 0 || value->asInt() > UINT16_MAX)
+            return Reply::failure(kInvalidArgument, "\"maxChannels\" must be a non-negative integer");
+        candidate.maxChannels = static_cast<uint16_t>(value->asInt());
+    }
+    if (const json::Value* value = params.find("audioControl"); value != nullptr)
+    {
+        if (!value->isString() || !parseAudioControl(value->asString(), candidate.audioControl))
+            return Reply::failure(kInvalidArgument, "\"audioControl\" must be bitPerfect or auto");
+    }
+    if (const json::Value* value = params.find("dither"); value != nullptr)
+    {
+        if (!value->isString() || !parseDitherMode(value->asString(), candidate.dither))
+            return Reply::failure(kInvalidArgument, "\"dither\" must be off or tpdf");
+    }
 
     // Phase 42. Checked here whoever sends it, against bounds the file cannot
-    // know: what is playing now, and this machine.
+    // know: what is playing now, and this machine. One zone at the ceiling is
+    // checked against the running ceiling and the one saved for the next start.
     if (const json::Value* value = params.find("memoryLimitMb"); value != nullptr)
     {
         if (!value->isIntegral() || value->asInt() < 0 ||
@@ -1805,13 +1868,17 @@ ControlApi::Reply ControlApi::audioConfigure(const json::Value& params)
             return Reply::failure(kInvalidArgument,
                                   "\"memoryLimitMb\" must be a non-negative integer");
         const uint64_t mb = static_cast<uint64_t>(value->asInt());
-        const uint64_t ceilingZone = server_config::ceilingZoneMb(audio_);
+        const AudioConfig& widest =
+            server_config::ceilingZoneMb(candidate) > server_config::ceilingZoneMb(started_)
+                ? candidate
+                : started_;
+        const uint64_t ceilingZone = server_config::ceilingZoneMb(widest);
         const uint64_t held = megabytesUp(zones_.memory().usedBytes());
         if (mb < ceilingZone)
             return Reply::failure(kInvalidArgument,
                                   "memoryLimitMb " + std::to_string(mb) +
                                       " is below one zone at " +
-                                      describeFormat(audio_.largestFormat()) + ": at least " +
+                                      describeFormat(widest.largestFormat()) + ": at least " +
                                       std::to_string(ceilingZone));
         if (mb < held)
             return Reply::failure(kInvalidArgument,
@@ -1840,7 +1907,18 @@ ControlApi::Reply ControlApi::audioConfigure(const json::Value& params)
                          candidate.seekFlushLeadMs != audio_.seekFlushLeadMs ||
                          candidate.seekFillLeadMs != audio_.seekFillLeadMs ||
                          candidate.memoryLimitMb != audio_.memoryLimitMb;
+    const bool restartChanged = candidate.maxSampleRate != audio_.maxSampleRate ||
+                                candidate.maxChannels != audio_.maxChannels ||
+                                candidate.packetDurationMs != audio_.packetDurationMs ||
+                                candidate.targetBufferMs != audio_.targetBufferMs ||
+                                candidate.driftWindowMs != audio_.driftWindowMs ||
+                                candidate.correctionLimitPpm != audio_.correctionLimitPpm ||
+                                candidate.convergenceLimitPpm != audio_.convergenceLimitPpm ||
+                                candidate.audioControl != audio_.audioControl ||
+                                candidate.dither != audio_.dither;
     audio_ = candidate;
+    if (restartChanged)
+        MULTIROOM_INFO("control API: startup-only audio settings saved, used after a restart");
 
     // From the next play() or boundary on; nothing already playing is cut.
     zones_.memory().setLimitBytes(static_cast<uint64_t>(audio_.memoryLimitMb) * kMb);
@@ -1861,7 +1939,7 @@ ControlApi::Reply ControlApi::audioConfigure(const json::Value& params)
                  audio_.memoryLimitMb);
 
     Reply reply = audioSettings();
-    reply.body["changed"] = json::Value(changed);
+    reply.body["changed"] = json::Value(changed || restartChanged);
     return reply;
 }
 

@@ -33,7 +33,7 @@ namespace multiroom {
 // number printed at startup.
 struct AudioConfig
 {
-    uint32_t maxSampleRate = 192000;
+    uint32_t maxSampleRate = 384000;
     uint16_t maxChannels = 2;
 
     // MATP section 46's recommended audio packet duration. A duration, never a
@@ -43,7 +43,7 @@ struct AudioConfig
 
     // Phase 42: the ceiling on every zone's decoded audio together. Each zone
     // allocates its own blocks, sized by what it plays and only while it
-    // plays -- 1 MB for 44.1 kHz int16 and 7.7 MB at the 192 kHz int32
+    // plays -- 1 MB for 44.1 kHz int16 and 14.8 MB at the 384 kHz int32
     // ceiling -- and a zone whose format would go past this is refused by
     // name. It replaced `blockCount`, the size of one pool every zone shared.
     // audio.configure can change it while the core runs.

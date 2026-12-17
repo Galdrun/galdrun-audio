@@ -692,6 +692,12 @@ public sealed partial class ApiTests : IAsyncDisposable
         Assert.Equal(500, timed["audio"]!["startDelayMs"]!.GetValue<int>());
         await Ok(HttpMethod.Patch, "core/audio", """{"memoryLimitMb":128}""");
         Assert.Equal(("audio.configure", """{"memoryLimitMb":128}"""), (_core.All[^1].Command, _core.All[^1].Params));
+        // The startup-only settings go through the same patch; a restart uses them.
+        await Ok(HttpMethod.Patch, "core/audio", """{"correctionLimitPpm":60,"dither":"tpdf"}""");
+        Assert.Equal(("audio.configure", """{"correctionLimitPpm":60,"dither":"tpdf"}"""),
+            (_core.All[^1].Command, _core.All[^1].Params));
+        Assert.True((await Ok(HttpMethod.Post, "core/restart"))["restarting"]!.GetValue<bool>());
+        Assert.Equal("core.restart", _core.All[^1].Command);
         await Refused(HttpMethod.Patch, "core/audio", "{}", HttpStatusCode.BadRequest, "invalidArgument");
         _core.Refuse("audio.configure", "invalidArgument",
             "audio.memoryLimitMb 4 is below the least it may be (8)");

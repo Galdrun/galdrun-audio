@@ -106,13 +106,18 @@ public sealed partial class ApiEndpoint
             Answer(await link.SendAsync(new GetAudioSettings(), c.RequestAborted).ConfigureAwait(false))));
         app.MapMethods("/api/v1/core/audio", [HttpMethods.Patch], (Delegate)((HttpContext c) =>
             WithBody<CoreAudioPatch, AudioSettingsReply, CoreError>(c, p =>
-                p is { MinimumStartBufferMs: null, ClientReadyTimeoutMs: null, StartDelayMs: null,
-                    PauseDelayMs: null, SeekFlushLeadMs: null, SeekFillLeadMs: null, MemoryLimitMb: null }
+                p == new CoreAudioPatch()
                     ? Task.FromResult<Result<AudioSettingsReply, CoreError>>(
                         Result.Fail(CoreError.InvalidArgument, "an audio patch needs at least one setting"))
                     : link.SendAsync(new AudioConfigure(p.MinimumStartBufferMs, p.ClientReadyTimeoutMs,
-                        p.StartDelayMs, p.SeekFlushLeadMs, p.SeekFillLeadMs, p.MemoryLimitMb, p.PauseDelayMs),
+                        p.StartDelayMs, p.SeekFlushLeadMs, p.SeekFillLeadMs, p.MemoryLimitMb, p.PauseDelayMs,
+                        p.MaxSampleRate, p.MaxChannels, p.PacketDurationMs, p.TargetBufferMs, p.DriftWindowMs,
+                        p.CorrectionLimitPpm, p.ConvergenceLimitPpm, p.AudioControl, p.Dither),
                         c.RequestAborted))));
+        // Restarts the core so that the audio settings it reads only at its
+        // start are used; refused where it runs as a service.
+        app.MapPost("/api/v1/core/restart", (Delegate)(async (HttpContext c) =>
+            Answer(await link.SendAsync(new CoreRestart(), c.RequestAborted).ConfigureAwait(false))));
         app.MapPut("/api/v1/core/resampler", (Delegate)((HttpContext c) =>
             WithBody<ResamplerRequest, ResamplerConfigured, CoreError>(c,
                 r => link.SendAsync(new ResamplerConfigure(r.Resampler), c.RequestAborted))));

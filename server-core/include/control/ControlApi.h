@@ -114,7 +114,8 @@ public:
     // The audio section the core started with, and how audio.configure writes
     // a change back: `persist` validates the whole config with the change in
     // it and saves it, or says why not. Without a call here audio.settings and
-    // audio.configure answer `unavailable`.
+    // audio.configure answer `unavailable`. `persist` writes every key
+    // audio.configure takes, the startup-only ones included.
     using AudioPersist = std::function<bool(const AudioConfig& audio, std::string& error)>;
     void setAudioConfig(AudioConfig audio, AudioPersist persist);
 
@@ -257,7 +258,10 @@ private:
 
     // audio.settings and audio.configure; the control thread's alone.
     bool hasAudio_ = false;
+    // audio_ is what the config file holds; started_ is what this run uses
+    // for the keys read only at startup. They differ until a restart.
     AudioConfig audio_;
+    AudioConfig started_;
     AudioPersist persistAudio_;
     std::string executable_;
     std::function<void()> restart_;

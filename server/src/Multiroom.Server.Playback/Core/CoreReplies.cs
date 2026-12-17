@@ -105,15 +105,19 @@ public sealed record ClientBluetoothSettings(string Client, string? Quality = nu
 public sealed record ClientPowerSettings(string Client, bool Supported, string? State = null,
     uint? StandbyAfterSeconds = null, uint? DeepSleepAfterSeconds = null, bool? DeepSleep = null);
 
-// The core config's `audio` section. Live names the keys audio.configure takes;
-// the others are read at the core's start. Resamplers names what
-// resampler.configure takes. Changed only answers audio.configure.
+// The core config's `audio` section. Live names the keys audio.configure uses
+// at once; Restart those it saves for the core's next start, and
+// RestartPending those of them whose saved value is not in use yet (both empty
+// from a core that predates them). Resamplers names what resampler.configure
+// takes. Changed only answers audio.configure.
 public sealed record AudioSettingsReply(
     CoreAudioSettings Audio,
     IReadOnlyList<string> Live,
     CoreMemoryLimit MemoryLimit,
     bool? Changed = null,
-    IReadOnlyList<string>? Resamplers = null);
+    IReadOnlyList<string>? Resamplers = null,
+    IReadOnlyList<string>? Restart = null,
+    IReadOnlyList<string>? RestartPending = null);
 
 // The core's phase 42: one ceiling over every zone's audio memory
 // (audio.memoryLimitMb), with the range audio.configure accepts for it. MaxMb

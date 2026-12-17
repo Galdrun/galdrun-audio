@@ -96,8 +96,8 @@ public sealed record ResamplerRequest(string Resampler);
 
 public sealed record LogLevelRequest(string Level);
 
-// Any of the core's live audio settings: the timings in milliseconds and the
-// memory limit in MB; at least one.
+// Any of the core's audio settings: the live timings in milliseconds and the
+// memory limit in MB, and the ones the core uses after a restart; at least one.
 public sealed record CoreAudioPatch(
     uint? MinimumStartBufferMs = null,
     uint? ClientReadyTimeoutMs = null,
@@ -105,7 +105,16 @@ public sealed record CoreAudioPatch(
     uint? SeekFlushLeadMs = null,
     uint? SeekFillLeadMs = null,
     uint? MemoryLimitMb = null,
-    uint? PauseDelayMs = null);
+    uint? PauseDelayMs = null,
+    uint? MaxSampleRate = null,
+    uint? MaxChannels = null,
+    uint? PacketDurationMs = null,
+    uint? TargetBufferMs = null,
+    uint? DriftWindowMs = null,
+    uint? CorrectionLimitPpm = null,
+    uint? ConvergenceLimitPpm = null,
+    string? AudioControl = null,
+    string? Dither = null);
 
 // The server core to use by its beacon id, or null for core.host/core.port.
 public sealed record CoreSelectionRequest(string? CoreId);

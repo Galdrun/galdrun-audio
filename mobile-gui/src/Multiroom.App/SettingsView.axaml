@@ -187,6 +187,30 @@
       <Border Classes="setting" IsVisible="{Binding Timings.Count}">
        <Button Classes="action danger" Margin="0" Content="{Binding DefaultsLabel}" Command="{Binding SetAudioDefaultsCommand}" HorizontalAlignment="Left" />
       </Border>
+      <!-- Saved at once, used after a core restart. -->
+      <TextBlock Classes="part" Text="Used after a core restart" IsVisible="{Binding HasRestartSettings}" Margin="0,8,0,4" />
+      <TextBlock Text="{Binding RestartNote}" Classes="note warn" IsVisible="{Binding RestartNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
+      <Border Classes="setting" IsVisible="{Binding SampleRates.Count}"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Max sample rate" />
+       <ListBox Classes="segments" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SelectedSampleRate}" AutomationProperties.Name="Max sample rate" />
+       <TextBlock Text="The highest rate a zone plays; sizes the audio memory." Classes="note" />
+      </StackPanel></Border>
+      <ItemsControl ItemsSource="{Binding RestartValues}">
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:StepValue"><Border Classes="setting"><vm:StepSlider /></Border></DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Classes="setting" IsVisible="{Binding HouseAudioControls.Count}"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Default Audio Control" />
+       <ListBox Classes="segments" ItemsSource="{Binding HouseAudioControls}" SelectedItem="{Binding SelectedHouseAudioControl}" AutomationProperties.Name="Default Audio Control" />
+       <TextBlock Text="Every room's Audio Control unless the room sets its own." Classes="note" />
+      </StackPanel></Border>
+      <Border Classes="setting" IsVisible="{Binding Dithers.Count}"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="Dither" />
+       <ListBox Classes="segments" ItemsSource="{Binding Dithers}" SelectedItem="{Binding SelectedDither}" AutomationProperties.Name="Dither" />
+       <TextBlock Text="Dither when a resampled room plays below 24 bits." Classes="note" />
+      </StackPanel></Border>
+      <Border Classes="setting" IsVisible="{Binding HasRestartSettings}">
+       <Button Classes="action danger" Margin="0" Content="{Binding RestartLabel}" Command="{Binding RestartCoreCommand}" HorizontalAlignment="Left" />
+      </Border>
       <Border Classes="setting" IsVisible="{Binding AudioFixed.Count}"><StackPanel>
        <TextBlock Classes="part" Text="Read at the core's start" />
        <ItemsControl ItemsSource="{Binding AudioFixed}" ItemTemplate="{StaticResource FactRow}" />

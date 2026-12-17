@@ -6229,6 +6229,22 @@ const CORE_AUDIO_HINTS = { // translated where shown
   seekFillLeadMs: 'settings.coreHint.seekFillLeadMs',
   memoryLimitMb: 'settings.coreHint.memoryLimitMb',
 };
+// The startup-only keys that take one of a few words.
+const CORE_RESTART_CHOICES = { audioControl: ['auto', 'bitPerfect'], dither: ['off', 'tpdf'] };
+function restartCore() {
+  if (!confirm(tt('settings.restartCoreConfirm'))) return;
+  // Read again each second until the restarted core answers with nothing
+  // pending (the old one may still answer at first), for up to 30 s.
+  act(() => api('POST', 'core/restart'), 'settings.coreRestarting').then(async (answer) => {
+    if (!answer) return;
+    for (let i = 0; i < 30; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const r = await api('GET', 'core/audio', undefined, { quiet: true }).catch(() => null);
+      if (r && !(r.restartPending ?? []).length) break;
+    }
+    loadCoreAudio();
+  });
+}
 async function loadCoreAudio() {
   let r;
   try {
@@ -6250,9 +6266,37 @@ async function loadCoreAudio() {
         key === 'memoryLimitMb' && r.memoryLimit && ` — ${tt('settings.nowMbMb', { mb: r.memoryLimit.mb, used: r.memoryLimit.usedMb, min: r.memoryLimit.minMb, max: r.memoryLimit.maxMb ?? tt('settings.noUpperBound') })}`),
     ].filter(Boolean)),
     h('span', {}), h('div', { class: 'form-actions start' }, h('button', { class: 'primary' }, tt('settings.apply'))));
-  $('#coreAudioFixed').replaceChildren(h('table', { class: 'small' },
-    Object.entries(r.audio).filter(([key]) => !r.live.includes(key))
-      .map(([key, value]) => h('tr', {}, h('td', {}, key), h('td', { class: 'mono' }, String(value))))));
+  // The keys the core saves and uses after a restart (a core before them sends
+  // no `restart`, and they stay a table). The resampler has its own section.
+  const restart = r.restart ?? [];
+  const pending = r.restartPending ?? [];
+  const field = (key) => CORE_RESTART_CHOICES[key]
+    ? h('select', { id: `coreAudio-${key}`, name: key }, CORE_RESTART_CHOICES[key].map((v) => h('option', { value: v, selected: v === r.audio[key] }, v)))
+    : h('input', { id: `coreAudio-${key}`, name: key, type: 'number', step: 1, min: 0, value: String(r.audio[key]) });
+  $('#coreAudioFixed').replaceChildren(
+    restart.length > 0 && h('form', { id: 'coreRestartForm', class: 'fields wide-labels', autocomplete: 'off' },
+      ...restart.flatMap((key) => [
+        h('label', { for: `coreAudio-${key}` }, key, pending.includes(key) && h('span', { class: 'warn' }, ' *')),
+        field(key),
+      ]),
+      h('span', {}), h('p', { class: pending.length ? 'hint warn' : 'hint' },
+        pending.length ? tt('settings.restartPending', { keys: pending.join(', ') }) : tt('settings.restartHint')),
+      h('span', {}), h('div', { class: 'form-actions start' },
+        h('button', { class: 'primary' }, tt('settings.apply')),
+        h('button', { type: 'button', onclick: restartCore }, tt('settings.restartCore')))),
+    h('table', { class: 'small' },
+      Object.entries(r.audio).filter(([key]) => !r.live.includes(key) && !restart.includes(key) && key !== 'resampler')
+        .map(([key, value]) => h('tr', {}, h('td', {}, key), h('td', { class: 'mono' }, String(value))))));
+  $('#coreRestartForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const body = {};
+    for (const input of e.target.querySelectorAll('input, select')) {
+      if (String(r.audio[input.name]) === input.value) continue;
+      body[input.name] = input.tagName === 'SELECT' ? input.value : Number(input.value);
+    }
+    if (Object.keys(body).length === 0) return flash(tt('settings.coreAudioUnchanged'));
+    act(() => api('PATCH', 'core/audio', body), 'settings.restartSaved').then(() => act(loadCoreAudio));
+  });
   // A core before the resampler list offers only the configured one.
   const resamplers = r.resamplers ?? [r.audio.resampler].filter(Boolean);
   $('#resampler').replaceChildren(...resamplers.map((id) => h('option', { value: id }, id)));

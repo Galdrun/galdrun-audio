@@ -1483,6 +1483,34 @@ MULTIROOM_TEST(control_api_reads_and_changes_the_live_audio_settings)
     CHECK_EQ(saved.pauseDelayMs, uint32_t(1500));
     CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"startDelayMs":1000}})")),
              std::string("invalidArgument"));
+
+    // The startup-only keys: saved, reported as pending a restart, and not
+    // live. The config's rules still apply to them.
+    CHECK_EQ(settings.find("restart")->size(), size_t(9));
+    CHECK_EQ(settings.find("restartPending")->size(), size_t(0));
+    const int savesBefore = saves;
+    answer = caller.request(
+        R"({"command":"audio.configure","params":{"correctionLimitPpm":60,"dither":"tpdf","audioControl":"bitPerfect"}})");
+    CHECK(isOk(answer));
+    CHECK(flag(answer, "changed"));
+    CHECK_EQ(saved.correctionLimitPpm, uint32_t(60));
+    CHECK(saved.dither == DitherMode::TriangularPdf);
+    CHECK(saved.audioControl == AudioControl::BitPerfect);
+    CHECK_EQ(answer.find("audio")->find("correctionLimitPpm")->asInt(), int64_t(60));
+    CHECK(strings(answer, "restartPending") ==
+          (std::vector<std::string>{"correctionLimitPpm", "audioControl", "dither"}));
+    CHECK_EQ(errorOf(caller.request(
+                 R"({"command":"audio.configure","params":{"convergenceLimitPpm":50}})")),
+             std::string("invalidArgument"));
+    CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"dither":"loud"}})")),
+             std::string("invalidArgument"));
+    CHECK_EQ(errorOf(caller.request(R"({"command":"audio.configure","params":{"maxChannels":70000}})")),
+             std::string("invalidArgument"));
+    CHECK_EQ(saves, savesBefore + 1);
+    // Back to what this run started with: nothing pending any more.
+    answer = caller.request(
+        R"({"command":"audio.configure","params":{"correctionLimitPpm":100,"dither":"off","audioControl":"auto"}})");
+    CHECK_EQ(answer.find("restartPending")->size(), size_t(0));
 }
 
 MULTIROOM_TEST(control_api_checks_and_changes_the_audio_memory_limit_while_zones_play)
@@ -1495,7 +1523,11 @@ MULTIROOM_TEST(control_api_checks_and_changes_the_audio_memory_limit_while_zones
 
     AudioConfig saved;
     int saves = 0;
-    rig.api->setAudioConfig(AudioConfig{}, [&](const AudioConfig& audio, std::string& error) {
+    // A 192 kHz ceiling (8 MB a zone), so what the playing zone holds is the
+    // higher bound.
+    AudioConfig started;
+    started.maxSampleRate = 192000;
+    rig.api->setAudioConfig(started, [&](const AudioConfig& audio, std::string& error) {
         ServerConfig candidate;
         candidate.audio = audio;
         if (auto valid = server_config::validate(candidate); !valid)

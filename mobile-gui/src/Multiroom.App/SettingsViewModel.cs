@@ -211,8 +211,35 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         }
         foreach (var timing in Timings)
             if (!Pending(timing.Key) && ClientRow.Number(audio, timing.Key) is { } value) timing.Load(value);
+        // The keys the core saves for its next start (none from a core before them). The words and the sample rate
+        // are choices; the rest are sliders. The resampler has its own section.
+        var restart = ClientRow.Property(r, "restart") is { ValueKind: JsonValueKind.Array } rk ? rk.EnumerateArray().Select(x => x.GetString()).OfType<string>().ToArray() : [];
+        var numeric = restart.Where(RestartRanges.ContainsKey).ToArray();
+        if (!RestartValues.Select(t => t.Key).SequenceEqual(numeric))
+        {
+            RestartValues.Clear();
+            foreach (var key in numeric)
+            {
+                var (label, min, max, step, unit, hint) = RestartRanges[key];
+                RestartValues.Add(new StepValue(label, min, max, step, unit, SendTiming, hint) { Key = key });
+            }
+        }
+        foreach (var value in RestartValues)
+            if (!Pending(value.Key) && ClientRow.Number(audio, value.Key) is { } v) value.Load(v);
+        _loading = true;
+        SampleRates = restart.Contains("maxSampleRate") && ClientRow.Number(audio, "maxSampleRate") is { } rate
+            ? [.. new[] { 48000d, 96000, 192000, 384000, 768000 }.Append(rate).Distinct().Order().Select(x => new SettingOption($"{x:0}", $"{x / 1000:0.#} kHz"))] : [];
+        SelectedSampleRate = SampleRates.FirstOrDefault(o => o.Value == $"{ClientRow.Number(audio, "maxSampleRate"):0}");
+        HouseAudioControls = restart.Contains("audioControl") ? [new("auto", "Auto"), new("bitPerfect", "Bit-perfect")] : [];
+        SelectedHouseAudioControl = HouseAudioControls.FirstOrDefault(o => o.Value == ClientRow.Text(audio, "audioControl"));
+        Dithers = restart.Contains("dither") ? [new("off", "Off"), new("tpdf", "TPDF")] : [];
+        SelectedDither = Dithers.FirstOrDefault(o => o.Value == ClientRow.Text(audio, "dither"));
+        _loading = false;
+        var pending = ClientRow.Property(r, "restartPending") is { ValueKind: JsonValueKind.Array } pk ? pk.EnumerateArray().Select(x => x.GetString()).OfType<string>().ToArray() : [];
+        RestartNote = pending.Length > 0 ? $"Saved, not in use yet: {string.Join(", ", pending)}. Restart the core to use them." : "";
+        HasRestartSettings = restart.Length > 0;
         AudioFixed = audio is { ValueKind: JsonValueKind.Object } a
-            ? [.. a.EnumerateObject().Where(p => !live.Contains(p.Name)).Select(p => new ClientFact(p.Name, ClientsViewModel.Show(p.Value)))]
+            ? [.. a.EnumerateObject().Where(p => !live.Contains(p.Name) && !restart.Contains(p.Name) && p.Name != "resampler").Select(p => new ClientFact(p.Name, ClientsViewModel.Show(p.Value)))]
             : [];
         Resamplers = ClientRow.Property(r, "resamplers") is { ValueKind: JsonValueKind.Array } rs
             ? [.. rs.EnumerateArray().Select(x => x.GetString()).OfType<string>().Select(x => new SettingOption(x, x))] : [];
@@ -249,6 +276,69 @@ public sealed partial class SettingsViewModel : SectionedViewModel
                 UpdateSummaries();
             }
         }));
+
+    // --- Core audio used after a restart: saved to the core's config file at once ------------------------------
+    public ObservableCollection<StepValue> RestartValues { get; } = [];
+    // The core's limits (server-core ServerConfig.cpp validate); the core checks them again.
+    private static readonly Dictionary<string, (string Label, double Min, double Max, double Step, string Unit, string Hint)> RestartRanges = new()
+    {
+        ["maxChannels"] = ("Max channels", 1, 8, 1, "ch", "The most channels a zone plays; sizes the audio memory."),
+        ["packetDurationMs"] = ("Packet duration", 1, 200, 1, "ms", "The length of one audio packet."),
+        ["targetBufferMs"] = ("Target buffer", 100, 30000, 100, "ms", "The prebuffer every room is paced to (at least the minimum start buffer)."),
+        ["driftWindowMs"] = ("Drift window", 1000, 300000, 1000, "ms", "How long a window the drift of a room is measured over."),
+        ["correctionLimitPpm"] = ("Correction limit", 1, 10000, 10, "ppm", "How far drift correction may reach once a room is in step."),
+        ["convergenceLimitPpm"] = ("Convergence limit", 1, 10000, 10, "ppm", "How far it may reach while a room first converges (at least the correction limit)."),
+    };
+    [ObservableProperty] private bool _hasRestartSettings;
+    [ObservableProperty] private string _restartNote = "";
+    [ObservableProperty] private IReadOnlyList<SettingOption> _sampleRates = [];
+    [ObservableProperty] private SettingOption? _selectedSampleRate;
+    [ObservableProperty] private IReadOnlyList<SettingOption> _houseAudioControls = [];
+    [ObservableProperty] private SettingOption? _selectedHouseAudioControl;
+    [ObservableProperty] private IReadOnlyList<SettingOption> _dithers = [];
+    [ObservableProperty] private SettingOption? _selectedDither;
+    partial void OnSelectedSampleRateChanged(SettingOption? value) => SendRestartChoice("maxSampleRate", value is null ? null : long.Parse(value.Value, System.Globalization.CultureInfo.InvariantCulture));
+    partial void OnSelectedHouseAudioControlChanged(SettingOption? value) => SendRestartChoice("audioControl", value?.Value);
+    partial void OnSelectedDitherChanged(SettingOption? value) => SendRestartChoice("dither", value?.Value);
+    private void SendRestartChoice(string key, object? value)
+    {
+        if (_loading || value is null) return;
+        _ = Execute(async (api, ct) =>
+        {
+            try { await api.SendJsonAsync(HttpMethod.Patch, "core/audio", new Dictionary<string, object> { [key] = value }, ct); }
+            finally { ApplyAudio((await api.JsonAsync("core/audio", CancellationToken.None)).Clone()); }
+        });
+    }
+    // Restarts the core so it uses what was saved; asked once more first.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RestartLabel))] private bool _confirmRestart;
+    public string RestartLabel => ConfirmRestart ? "Sure? Every zone stops for a few seconds" : "Restart core";
+    [RelayCommand] private Task RestartCoreAsync()
+    {
+        if (!ConfirmRestart) { ConfirmRestart = true; return Task.CompletedTask; }
+        ConfirmRestart = false;
+        return Execute(async (api, ct) =>
+        {
+            await api.SendJsonAsync(HttpMethod.Post, "core/restart", null, ct);
+            RestartNote = "The core is restarting; its settings show again once it is back.";
+            _ = AwaitRestartAsync(api);
+        });
+    }
+    // Reads the core's audio settings until the restarted core answers with nothing pending (the old one may still
+    // answer at first), for up to RestartWait; then shows what it answered last, which replaces the note.
+    public TimeSpan RestartWait { get; init; } = TimeSpan.FromSeconds(30);
+    private async Task AwaitRestartAsync(MultiroomClient api)
+    {
+        JsonElement? last = null;
+        for (var waited = TimeSpan.Zero; waited < RestartWait; waited += TimeSpan.FromSeconds(1))
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            try { last = (await api.JsonAsync("core/audio", CancellationToken.None)).Clone(); }
+            catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException) { continue; } // Not back yet.
+            if (ClientRow.Property(last, "restartPending") is not { ValueKind: JsonValueKind.Array } p || p.GetArrayLength() == 0) break;
+        }
+        ApplyAudio(last);
+        UpdateSummaries();
+    }
 
     // --- Resampler ----------------------------------------------------------------------------------------------
     [ObservableProperty] private IReadOnlyList<SettingOption> _resamplers = [];

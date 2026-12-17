@@ -158,6 +158,14 @@ ClientOutput -> processor -> OutputClock/OutputPacketizer -> bounded queue -> IP
   reporting its real playhead made the core join it as a latecomer one start
   delay later, skipping that much audio at every resume. Both are live
   `audio.configure` keys.
+- `audio.configure` also takes the startup-only keys (`maxSampleRate`,
+  `maxChannels`, `packetDurationMs`, `targetBufferMs`, `driftWindowMs`,
+  `correctionLimitPpm`, `convergenceLimitPpm`, `audioControl`, `dither`):
+  validated and saved, used after `core.restart`. `ControlApi` keeps
+  `audio_` (the file) and `started_` (this run); `audio.settings` lists them
+  as `restart` and the ones not in use yet as `restartPending`. The memory
+  floor is checked against both ceilings. HTTP: `PATCH core/audio`,
+  `POST core/restart`.
 - `FfmpegDecoder` opens MP4 (and only MP4) with `AVFMT_FLAG_IGNIDX`. Without
   it, FFmpeg's MP4 demuxer reads every `moof` of a seekable fragmented file
   with no `sidx`/`mfra` before returning: for Tidal's FLAC in fragmented MP4

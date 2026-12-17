@@ -465,6 +465,16 @@ int runServer(const CommandLineOptions& options, bool asService)
         onDisk.audio.seekFillLeadMs = audio.seekFillLeadMs;
         onDisk.audio.memoryLimitMb = audio.memoryLimitMb;
         onDisk.audio.resampler = audio.resampler;
+        // Read at startup only: used once the core restarts.
+        onDisk.audio.maxSampleRate = audio.maxSampleRate;
+        onDisk.audio.maxChannels = audio.maxChannels;
+        onDisk.audio.packetDurationMs = audio.packetDurationMs;
+        onDisk.audio.targetBufferMs = audio.targetBufferMs;
+        onDisk.audio.driftWindowMs = audio.driftWindowMs;
+        onDisk.audio.correctionLimitPpm = audio.correctionLimitPpm;
+        onDisk.audio.convergenceLimitPpm = audio.convergenceLimitPpm;
+        onDisk.audio.audioControl = audio.audioControl;
+        onDisk.audio.dither = audio.dither;
         if (auto valid = server_config::validate(onDisk); !valid)
         {
             error = describe(valid.error());
