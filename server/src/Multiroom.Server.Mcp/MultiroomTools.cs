@@ -319,11 +319,16 @@ public sealed class MultiroomTools
                 AroundCurrent(Ok(await queues.RemoveAsync(zone, new QueueItemId(item), cancellationToken)
                     .ConfigureAwait(false))));
 
-        Add(McpTier.Control, "clear_queue", "Empties a zone's queue, stopped; its repeat and shuffle stay.",
-            async ([Description(ZoneParameter)] string zone, CancellationToken cancellationToken = default) =>
+        Add(McpTier.Control, "clear_queue", "Empties a zone's queue, stopped; its repeat and shuffle stay. " +
+            "With keepCurrent, everything but the current item goes, and it plays on.",
+            async ([Description(ZoneParameter)] string zone,
+                [Description("Keep the current item (and what is already loaded after it), playing on.")] bool keepCurrent = false,
+                CancellationToken cancellationToken = default) =>
             {
                 Ok(queues.GetQueue(zone));
-                return AroundCurrent(Ok(await queues.ReplaceEntriesAsync(zone, [], cancellationToken).ConfigureAwait(false)));
+                return AroundCurrent(Ok(keepCurrent
+                    ? await queues.ClearAsync(zone, keepCurrent: true, cancellationToken).ConfigureAwait(false)
+                    : await queues.ReplaceEntriesAsync(zone, [], cancellationToken).ConfigureAwait(false)));
             });
 
         Add(McpTier.Control, "replace_queue", "Replaces a zone's whole queue, stopped: exactly one of tracks, a station, " +
@@ -410,8 +415,31 @@ public sealed class MultiroomTools
 
         // --- modify --------------------------------------------------------------
 
-        Add(McpTier.Modify, "create_playlist", "Creates an empty stored playlist.",
-            (string name) => Ok(playlists.CreatePlaylist(name)));
+        Add(McpTier.Modify, "create_playlist", "Creates an empty stored playlist, in a folder or at the top level.",
+            (string name, [Description("A playlist folder id, from list_playlists; the top level when empty.")] long? folder = null) =>
+                Ok(playlists.CreatePlaylist(name, folder is 0 ? null : folder)));
+
+        Add(McpTier.Modify, "update_playlist", "Renames a stored playlist, moves it into a folder (0: the top level), " +
+            "moves it to another index in the list, or more of these.",
+            ([Description("The playlist id, from list_playlists.")] long playlist, string? name = null,
+                [Description("A playlist folder id, from list_playlists; 0 for the top level.")] long? folder = null,
+                [Description("Its new index among the playlists.")] int? position = null) =>
+            {
+                if (name is null && folder is null && position is null)
+                    throw Refused("invalidArgument", "name, folder, position, or more of them");
+                Playlist? updated = null;
+                if (name is not null)
+                    updated = Ok(playlists.RenamePlaylist(playlist, name));
+                if (folder is { } f)
+                    updated = Ok(playlists.MovePlaylistTo(playlist, f == 0 ? null : f));
+                if (position is { } p)
+                    updated = Ok(playlists.MovePlaylist(playlist, p));
+                return updated!;
+            });
+
+        Add(McpTier.Modify, "move_playlist_entry", "Moves one entry of a stored playlist to another index; answers its entries.",
+            (long playlist, [Description("The entry id, from get_playlist_entries.")] long entry, int index) =>
+                Ok(playlists.MoveEntry(playlist, entry, index)));
 
         Add(McpTier.Modify, "save_queue_as_playlist", "Saves a zone's queue (its tracks, books and stations, in order) " +
             "as a stored playlist, in a folder or at the top level. A name in use there is refused unless overwrite, " +
@@ -517,6 +545,12 @@ public sealed class MultiroomTools
             ([Description("The favourite id, from list_favorites.")] long favorite) =>
                 new { favorite, removed = Ok(playlists.RemoveFavorite(favorite)) });
 
+        Add(McpTier.Modify, "forget_book_position", "Forgets where a listener stopped in an audiobook, so that it starts " +
+            "over next time.",
+            ([Description("The book's reference, from list_book_positions.")] string reference,
+                [Description(UserParameter)] string? user = null) =>
+                new { reference, forgotten = Ok(bookPositions.Delete(reference, Ok(users.Resolve(user)))) });
+
         // --- destructive ---------------------------------------------------------
 
         Add(McpTier.Destructive, "delete_playlist", "Deletes a stored playlist.",
@@ -529,6 +563,17 @@ public sealed class MultiroomTools
         Add(McpTier.Destructive, "remove_playlist_entry", "Removes one entry from a stored playlist.",
             (long playlist, [Description("The entry id, from get_playlist_entries.")] long entry) =>
                 Ok(playlists.RemoveEntry(playlist, entry)));
+
+        Add(McpTier.Destructive, "remove_station", "Removes a web radio station the household added (add_station).",
+            ([Description("The station's id, as search or browse answered it.")] string station) =>
+                WebRadioProvider.IdOf(station) is { } id
+                    ? new { station, removed = Ok(stations.Remove(id)) }
+                    : throw Refused("notFound", $"no station {station}"));
+
+        Add(McpTier.Destructive, "delete_equalizer_profile", "Deletes one of the household's equalizer profiles; " +
+            "built-in profiles cannot be deleted. Rooms keep the equalizer they were given.",
+            ([Description("The profile's name, from list_equalizer_profiles.")] string name) =>
+                new { name, deleted = Ok(equalizerProfiles.Remove(name)) });
 
 
         Add(McpTier.Destructive, "delete_zone", "Deletes a zone and its queue; its rooms stop playing, each in a zone of its own.",

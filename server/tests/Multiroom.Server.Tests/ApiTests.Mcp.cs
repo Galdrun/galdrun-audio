@@ -216,6 +216,10 @@ public sealed partial class ApiTests
         Assert.Equal("Desk", (await Call(mcp, "save_equalizer_profile", new { name = "Desk", preampDb = -2, bands = whole.bands }))
             ["name"]!.GetValue<string>());
         Same(await Ok(HttpMethod.Get, "equalizer/profiles"), await Call(mcp, "list_equalizer_profiles"), "save_equalizer_profile");
+        Assert.True((await Call(mcp, "delete_equalizer_profile", new { name = "Desk" }))["deleted"]!.GetValue<bool>());
+        Assert.DoesNotContain((await Call(mcp, "list_equalizer_profiles")).AsArray(), p => p!["name"]!.GetValue<string>() == "Desk");
+        Assert.EndsWith(": conflict: Flat is a built-in profile",
+            ErrorOf(await CallRaw(mcp, "delete_equalizer_profile", new { name = "Flat" })), StringComparison.Ordinal);
 
         // A station by its stream URL, once.
         var station = await Call(mcp, "add_station", new { name = "Jazz Radio", streamUrl = "https://radio.example/jazz.mp3", genre = "Jazz" });
@@ -224,6 +228,9 @@ public sealed partial class ApiTests
             (await Call(mcp, "add_station", new { name = "Again", streamUrl = "https://radio.example/jazz.mp3" }))["providerItemId"]!.GetValue<string>());
         Assert.Contains("the stream URL must be an absolute http or https URL",
             ErrorOf(await CallRaw(mcp, "add_station", new { name = "Local", streamUrl = "file:///etc/passwd" })), StringComparison.Ordinal);
+        var stationId = station["providerItemId"]!.GetValue<string>();
+        Assert.True((await Call(mcp, "remove_station", new { station = stationId }))["removed"]!.GetValue<bool>());
+        Assert.Contains(": notFound:", ErrorOf(await CallRaw(mcp, "remove_station", new { station = stationId })), StringComparison.Ordinal);
 
         var queue = await Ok(HttpMethod.Get, "zones/living/queue");
         var second = queue["items"]![1]!["id"]!.GetValue<long>();
@@ -237,6 +244,15 @@ public sealed partial class ApiTests
         await Call(mcp, "add_to_playlist", new { playlist = id, tracks });
         Same(await Ok(HttpMethod.Get, $"playlists/{id}/entries"),
             (await Call(mcp, "get_playlist_entries", new { playlist = id }))["items"], "get_playlist_entries");
+        Assert.Equal("Late", (await Call(mcp, "update_playlist", new { playlist = id, name = "Late" }))["name"]!.GetValue<string>());
+        Assert.Contains(": invalidArgument: name, folder, position",
+            ErrorOf(await CallRaw(mcp, "update_playlist", new { playlist = id })), StringComparison.Ordinal);
+        var lastEntry = (await Ok(HttpMethod.Get, $"playlists/{id}/entries"))[1]!["id"]!.GetValue<long>();
+        var moved = await Call(mcp, "move_playlist_entry", new { playlist = id, entry = lastEntry, index = 0 });
+        Same(await Ok(HttpMethod.Get, $"playlists/{id}/entries"), moved, "move_playlist_entry");
+        Assert.Equal(lastEntry, moved[0]!["id"]!.GetValue<long>());
+        Assert.EndsWith(": notFound: no saved position for local:book:9",
+            ErrorOf(await CallRaw(mcp, "forget_book_position", new { reference = "local:book:9" })), StringComparison.Ordinal);
         var favorite = await Call(mcp, "add_favorite", new { track = JsonSerializer.SerializeToNode(a, TestJson) });
         Same(await Ok(HttpMethod.Get, "favorites"), (await Call(mcp, "list_favorites"))["items"], "list_favorites");
         await Call(mcp, "like", new { track = JsonSerializer.SerializeToNode(b, TestJson) });
@@ -270,7 +286,9 @@ public sealed partial class ApiTests
         var only = (await Ok(HttpMethod.Get, "zones/living/queue"))["items"]![0]!["id"]!.GetValue<long>();
         await Call(mcp, "remove_queue_item", new { zone = "living", item = only });
         Assert.Empty((await Ok(HttpMethod.Get, "zones/living/queue"))["items"]!.AsArray());
-        await Call(mcp, "replace_queue", new { zone = "living", tracks = new[] { JsonSerializer.SerializeToNode(b, TestJson) } });
+        await Call(mcp, "replace_queue", new { zone = "living", tracks });
+        await Call(mcp, "play", new { zone = "living" });
+        Assert.Equal(1, (await Call(mcp, "clear_queue", new { zone = "living", keepCurrent = true }))["total"]!.GetValue<int>());
         var cleared = await Call(mcp, "clear_queue", new { zone = "living" });
         Assert.Equal(0, cleared["total"]!.GetValue<int>());
         Assert.Empty((await Ok(HttpMethod.Get, "zones/living/queue"))["items"]!.AsArray());
