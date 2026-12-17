@@ -240,6 +240,10 @@ The board capability file enables these settings in the client page and ServerGu
   plugged in. Pairings stay in `/var/lib/bluetooth`, headphone mode in
   `/etc/galdrun/headphones`. No BT button or LED: the settings page pairs and picks
   headphones. Unplug the adapter for a USB-stick reinstall.
+  While a phone plays, its volume slider is the room's volume, both ways (AVRCP
+  absolute volume; the phone then sends full level). BlueZ 5.79 needs the two
+  `board/common/patches/bluez5_utils` patches for that, else Android turns
+  absolute volume off for the device.
 - **Audio formats:** stereo 22.05, 32, 44.1, 48, 88.2, 96, 176.4 and 192 kHz, 16 or 24
   bits in a 32-bit container. Analog and S/PDIF outputs share one PCM.
 - **DAC controls:** the CS4271 mixer controls (volume, mute, filters, de-emphasis,

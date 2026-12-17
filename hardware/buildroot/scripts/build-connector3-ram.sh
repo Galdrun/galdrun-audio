@@ -44,10 +44,19 @@ if [[ -d "$output/build/linux-6.12.112" ]]; then
         make "${args[@]}" linux-reconfigure
     fi
 fi
+# The shared BlueZ patches (board/common/patches/bluez5_utils): Buildroot does
+# not rebuild a package when only its patches change.
+bluez_patches=$(find "$work/external/board/common/patches/bluez5_utils" -type f -print0 2>/dev/null | sort -z | \
+    xargs -0 -r sha256sum | sha256sum | cut -d ' ' -f 1)
+if compgen -G "$output/build/bluez5_utils-*" >/dev/null &&
+    [[ $(cat "$output/.bluez5_utils-patches" 2>/dev/null || true) != "$bluez_patches" ]]; then
+    make "${args[@]}" bluez5_utils-dirclean
+fi
 make "${args[@]}" legal-info >"$project/logs/connector3-ram-licenses.log" 2>&1
 make "${args[@]}" -j"$jobs" 2>&1 | tee "$project/logs/connector3-ram.log"
 printf '%s\n' "$inputs" >"$output/.kernel-inputs"
 printf '%s\n' "$patches" >"$output/.kernel-patches"
+printf '%s\n' "$bluez_patches" >"$output/.bluez5_utils-patches"
 python3 "$project/scripts/verify-connector3-ram.py" "$output" "$project"
 # A previous hardware report cannot qualify newly generated artifacts.
 if [[ -f "$destination/hardware-verification.json" ]]; then

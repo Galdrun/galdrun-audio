@@ -11,6 +11,7 @@
 #include "matp/Session.h"
 #include "net/ServerConnection.h"
 
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -41,6 +42,16 @@ public:
     AudioFormat format() const override { return phoneFormat(); }
     void setSink(Sink next) override { sink = std::move(next); }
     void setName(const std::string&) override {}
+    void watchRemoteVolume(bool on) override { watched = on; }
+    void setRemoteVolume(double position) override { shown.push_back(position); }
+    bool takeRemoteVolume(double& position) override
+    {
+        if (moved < 0.0)
+            return false;
+        position = moved;
+        moved = -1.0;
+        return true;
+    }
 
     // `count` frames of `value` on both channels, as the receiver thread would.
     void deliver(int16_t value, uint32_t count)
@@ -54,6 +65,9 @@ public:
 
     uint32_t frames = 0;
     Sink sink;
+    bool watched = false;
+    std::vector<double> shown; // what was put on the phone's slider
+    double moved = -1.0;       // the phone's user moved its slider here
 };
 
 class Phone
@@ -420,4 +434,52 @@ MULTIROOM_TEST(bluetooth_playback_needs_a_selected_format_and_takes_the_room_onc
     phone.poll();
     CHECK(phone.playback->active());
     CHECK_EQ(phone.stub->openCalls, 1);
+}
+
+MULTIROOM_TEST(bluetooth_playback_shows_the_room_volume_on_the_phone)
+{
+    Phone phone;
+    phone.runtime.volumePath.effective = matp::VolumeControlMode::Software;
+    phone.runtime.volumeSet = true;
+    phone.runtime.volumeGain = 0.25;
+    CHECK(phone.takeOver());
+    CHECK(phone.receiver->watched);
+    CHECK_EQ(phone.receiver->shown.size(), static_cast<size_t>(1));
+    CHECK(std::fabs(phone.receiver->shown.back() - hardware_volume::positionForGain(0.25)) < 1e-9);
+
+    // The app or the server changes the room's volume: the phone follows.
+    phone.runtime.volumeGain = 0.5;
+    phone.poll();
+    CHECK_EQ(phone.receiver->shown.size(), static_cast<size_t>(2));
+    CHECK(std::fabs(phone.receiver->shown.back() - hardware_volume::positionForGain(0.5)) < 1e-9);
+
+    // The phone stops: its slider is let go.
+    phone.idle(4000);
+    CHECK(!phone.playback->active());
+    CHECK(!phone.receiver->watched);
+}
+
+MULTIROOM_TEST(bluetooth_playback_does_not_echo_the_phones_own_volume_move)
+{
+    Phone phone;
+    phone.runtime.volumePath.effective = matp::VolumeControlMode::Software;
+    phone.runtime.volumeSet = true;
+    phone.runtime.volumeGain = 0.25;
+    CHECK(phone.takeOver());
+    CHECK_EQ(phone.receiver->shown.size(), static_cast<size_t>(1));
+
+    // The phone's user moves the slider; the server's answer is that move,
+    // not a change to put back on the phone.
+    phone.receiver->moved = 0.5;
+    phone.poll();
+    phone.runtime.volumeGain = hardware_volume::gainForPosition(0.5) * 0.9; // a zone below 100 %
+    phone.poll();
+    CHECK_EQ(phone.receiver->shown.size(), static_cast<size_t>(1));
+
+    // Later changes are the room's again.
+    for (int i = 0; i < 250; ++i)
+        phone.poll();
+    phone.runtime.volumeGain = 0.1;
+    phone.poll();
+    CHECK_EQ(phone.receiver->shown.size(), static_cast<size_t>(2));
 }

@@ -37,7 +37,9 @@ Docs: `docs/hardware/raumfeld/connector2.md` (boot path, installer, test sequenc
 - [rule] Status LEDs: `status-leds.cpp`; SSH update script `scripts/upload/connector2.{ps1,sh}`
 
 ## USB Bluetooth (investigated 2026-12-17, not implemented)
-## USB Bluetooth (implemented 2026-12-17, built, not yet device-tested)
+## USB Bluetooth (implemented + device-tested 2026-12-17: hot-plug, phone play, pairing, scan, phone volume)
+- [bt] Phone volume = room volume both ways (user decision 2026-12-17): `BluealsaReceiver` opens phone PCM `SOFTVOL=off`, watches/sets ctl `bluealsa` "... A2DP Capture Volume" while playing; `BluetoothPlayback::syncPhoneVolume` sends room `SetVolume` input (inputId "bluetooth"), pushes server changes back (2 s echo window)
+- [pitfall] BlueZ 5.79 rejects Android's EVENT_VOLUME_CHANGED (inverted `avrcp_volume_supported` in `target_init`, plus volume -1 before A2DP transport) -> Android AbsVol false. Fixed by `board/common/patches/bluez5_utils/0001,0002`; check phone with `adb shell dumpsys bluetooth_manager` (AvrcpVolumeManager AbsVol)
 - [bt] Kernel `BT=m`, `BT_HCIBTUSB=m` (+RTL) in `linux.config` (installer fragment disables modules -> unaffected); uImage stays ~5.17 of 6 MiB
 - [bt] Packages dbus, bluez5 (+client), bluez-alsa, bluez-tools, `LINUX_FIRMWARE_RTL_87XX_BT` (UB500 = RTL8761BU `2357:0604`)
 - [bt] Shared helper `board/connector3/ram/galdrun-bluetooth` with `RADIO=usb` from `/etc/galdrun-bluetooth.conf`; `watch` starts/stops the stack on hci0; `S41galdrun-bluetooth` loads btusb + runs watch; deep sleep stops/starts it

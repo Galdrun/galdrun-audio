@@ -7,7 +7,8 @@
 // engine, device selection and hardware volume as the server's stream, at the
 // phone's rate. The room's volume and mute (runtime, published by
 // StreamPlayback) play on the room's volume path here too, at once: the phone's
-// stream has no timeline to schedule them on. A change of the selected device
+// stream has no timeline to schedule them on. The phone's own volume slider
+// (AVRCP absolute volume) is the room's volume while it plays. A change of the selected device
 // or access mode reopens the output on the new one.
 //
 // Enabled by the board file's "bluetooth": true. Owner thread only.
@@ -61,6 +62,8 @@ private:
 
     void takeOver(uint64_t nowNs);
     void release(bool restorePower);
+    // The phone's slider and the room's volume, kept the same while it plays.
+    void syncPhoneVolume(uint64_t nowNs);
     // The room's volume onto its path: the device's control, else the samples.
     // A control that refuses leaves it unapplied, for the poll to try again.
     void applyVolume();
@@ -98,6 +101,11 @@ private:
     bool appliedSet_ = false;
     matp::VolumeControlMode appliedPath_ = matp::VolumeControlMode::Disabled;
     matp::AudioControl appliedAudioControl_ = matp::AudioControl::BitPerfect;
+
+    // The room's volume last shown on the phone, and until when a change is the
+    // server answering the phone's own move.
+    double phoneGain_ = -1.0;
+    uint64_t phoneEchoUntilNs_ = 0;
 
     uint32_t lastFrames_ = 0;
     uint32_t runStartFrames_ = 0; // receivedFrames() before the current run

@@ -31,7 +31,7 @@ Docs (large, grep headings): `docs/hardware/connector3.md` (top notice first; "R
 
 ## Qualified vs open (per remaining-work table, 2026-11-08/16)
 - [done] RCA 44.1 kHz audio, MCU rate/volume/mute, standby + deep sleep (Ethernet magic packet + touch wake), Wi-Fi fallback + 10 min WLAN playback, chrony time, client self-update, BT phone receive + headphone room
-- [open] TOSLINK listening, 88.2–192 kHz/long/grouped playback, LED brightness `0x22` range (assumed 0–100), AP-loss reconnect, failed-start recovery, phone+headphones together stutter, factory `bt_addr`, AVRCP volume
+- [open] TOSLINK listening, 88.2–192 kHz/long/grouped playback, LED brightness `0x22` range (assumed 0–100), AP-loss reconnect, failed-start recovery, phone+headphones together stutter, factory `bt_addr`, AVRCP volume (implemented 2026-12-17 for all Buildroot devices: client + `board/common/patches/bluez5_utils`; tested on C2 only, C3 needs a rebuild + test)
 - [power] Measured (confirmed by user 2026-12-08): deep sleep ~1.9 W, standby ~2.7 W, playing ~3.4 W
 
 ## Decisions / pitfalls

@@ -25,6 +25,8 @@ External Buildroot tree producing client appliance firmware. Boards: [[Raumfeld 
 - [pitfall] CRLF from Windows writes breaks device shell scripts (`#!/bin/sh\r` not found): write with `\n`
 - [pitfall] `wsl -d Ubuntu -- bash -lc '...'` re-parses `$(...)`/`$var` in WSL; Git Bash needs `MSYS_NO_PATHCONV=1` for `/mnt/c` paths
 - [pitfall] BusyBox sed rejects `s/\\/\\\\/g`; use `s/[\]/&&/g`
+- [patches] Shared package patches in `board/common/patches/<package>/` apply to C2, Pis and C3 (all `BR2_GLOBAL_PATCH_DIR` list it). Buildroot does not rebuild on a patch-only change: `build.sh` (openssh, bluez5_utils) and `scripts/build-connector3-ram.sh` (bluez5_utils) hash the patches and dirclean
+- [patches] `bluez5_utils` (BlueZ 5.79) for AVRCP absolute volume (phone slider = room volume): 0001 = upstream "avrcp: Fix not marking AVRCP_EVENT_VOLUME_CHANGED as supported" (inverted `avrcp_volume_supported` in `target_init`, BlueZ issue #1007); 0002 = own: volume registration before A2DP transport answered with 127 instead of rejected (upstream later fixed as 121e5ca using API 5.79 lacks). Without them Android sets AbsVol false and scales its own audio. Drop both when Buildroot ships a BlueZ with these fixes. Verified on C2 + Motorola edge 60 neo 2026-12-17
 - [new-board] Add defconfig + `board/<board>/`, reuse `board/common/`; prove via UART dump -> RAM boot -> check mode -> install
 
 ## Relations

@@ -1,0 +1,19 @@
+From: Luiz Augusto von Dentz <luiz.von.dentz@intel.com>
+Subject: [PATCH] avrcp: Fix not marking AVRCP_EVENT_VOLUME_CHANGED as supported
+
+Upstream BlueZ fix (after 5.79, issue #1007): target_init added the event
+only when the remote did NOT support absolute volume, so a phone that does
+(Android: AbsVol) had its EVENT_VOLUME_CHANGED registration rejected.
+
+---
+--- a/profiles/audio/avrcp.c	2026-12-17 22:28:53.054730682 +0100
++++ b/profiles/audio/avrcp.c	2026-12-17 22:28:53.055951358 +0100
+@@ -4268,7 +4268,7 @@
+ 	if (target->version < 0x0104)
+ 		return;
+ 
+-	if (!avrcp_volume_supported(target))
++	if (avrcp_volume_supported(target))
+ 		session->supported_events |=
+ 				(1 << AVRCP_EVENT_VOLUME_CHANGED);
+ 

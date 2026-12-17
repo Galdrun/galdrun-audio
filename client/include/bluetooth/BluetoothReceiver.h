@@ -44,6 +44,22 @@ public:
     // Owner thread. The name phones see when pairing: the room's name.
     // Applied in the background, again whenever it changes.
     virtual void setName(const std::string& name) = 0;
+
+    // The phone's own volume control (AVRCP absolute volume) as the room's
+    // slider position, 0..1: while watched, the phone sends its audio at full
+    // level and its slider is the room's volume. Owner thread; a receiver
+    // without one does nothing here.
+    // Watched while the phone plays here.
+    virtual void watchRemoteVolume(bool on) { (void)on; }
+    // Moves the phone's slider; not reported back by takeRemoteVolume.
+    virtual void setRemoteVolume(double position) { (void)position; }
+    // True, with the position, when the phone's user moved its slider since the
+    // last call.
+    virtual bool takeRemoteVolume(double& position)
+    {
+        (void)position;
+        return false;
+    }
 };
 
 // Null on a platform without an implementation.

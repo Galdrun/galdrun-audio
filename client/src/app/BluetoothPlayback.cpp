@@ -30,6 +30,9 @@ const uint64_t kReleaseNs = 3000000000ULL;
 const uint64_t kGapNs = 1000000000ULL;
 // A device control that refused the room's volume is tried again this often.
 const uint64_t kVolumeRetryNs = 1000000000ULL;
+// After the phone's slider moved: the room's volume that comes back from the
+// server is that move, not a change to show on the phone.
+const uint64_t kPhoneEchoNs = 2000000000ULL;
 
 // The phone sends 16-bit; widen into the device's layout. A sample type with
 // no 16-bit form on the card is chosen from the device's list below.
@@ -273,6 +276,7 @@ void BluetoothPlayback::poll(uint64_t nowNs)
         else
         {
             supervisor_.poll(nowNs);
+            syncPhoneVolume(nowNs);
             if ((!volumeApplied_ && nowNs >= volumeRetryNs_) ||
                 runtime_.volumeGain != appliedGain_ || runtime_.volumeMuted != appliedMuted_ ||
                 runtime_.volumeSet != appliedSet_ ||
@@ -327,6 +331,11 @@ void BluetoothPlayback::takeOver(uint64_t nowNs)
 
     MULTIROOM_INFO("bluetooth: playing the phone's audio as %s", describeFormat(format_).c_str());
     playing_ = true;
+    // The phone's slider shows the room's volume from the start.
+    receiver_->watchRemoteVolume(true);
+    phoneEchoUntilNs_ = 0;
+    phoneGain_ = -1.0;
+    syncPhoneVolume(nowNs);
     if (!supervisor_.start(nowNs, error))
         MULTIROOM_WARN("bluetooth playback is not up yet: %s", error.c_str());
 }
@@ -335,10 +344,37 @@ void BluetoothPlayback::release(bool restorePower)
 {
     supervisor_.stop();
     playing_ = false;
+    receiver_->watchRemoteVolume(false);
     std::string error;
     if (restorePower && runtime_.session != nullptr &&
         !runtime_.session->setBluetooth(false, error))
         MULTIROOM_WARN("bluetooth: %s", error.c_str());
+}
+
+// The phone's slider is the room's volume, both ways: a move on the phone
+// goes to the server as the room's volume (an input's SetVolume, so the server
+// keeps it as it keeps a knob's), and a change from the server is shown on the
+// phone. The room's volume stays where the phone left it when it stops.
+void BluetoothPlayback::syncPhoneVolume(uint64_t nowNs)
+{
+    double position = 0.0;
+    if (receiver_->takeRemoteVolume(position))
+    {
+        matp::InputActionEvent event;
+        event.inputId = "bluetooth";
+        event.binding.action = matp::InputAction::SetVolume;
+        event.binding.value = position;
+        event.binding.scope = matp::VolumeScope::Room;
+        if (runtime_.session != nullptr && runtime_.session->sendInputAction(event))
+            MULTIROOM_INFO("bluetooth: the phone set the room's volume to %.0f %%", position * 100.0);
+        phoneEchoUntilNs_ = nowNs + kPhoneEchoNs;
+    }
+    if (runtime_.volumeSet && runtime_.volumeGain != phoneGain_)
+    {
+        phoneGain_ = runtime_.volumeGain;
+        if (nowNs >= phoneEchoUntilNs_)
+            receiver_->setRemoteVolume(hardware_volume::positionForGain(runtime_.volumeGain));
+    }
 }
 
 void BluetoothPlayback::applyVolume()

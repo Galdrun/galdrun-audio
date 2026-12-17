@@ -1,0 +1,26 @@
+From: Galdrun
+Subject: [PATCH] avrcp: accept volume registration before the transport exists
+
+A phone registers for EVENT_VOLUME_CHANGED when AVRCP connects, before the
+A2DP transport exists. Without a transport or a stored device volume BlueZ
+rejects the registration and the phone never uses absolute volume on that
+link. Answer with full volume instead; the sink sets the real level once
+audio runs. Upstream fixed this later (121e5ca, "transport: Fix set volume
+failure with invalid device volume") with API 5.79 does not have.
+
+---
+--- a/profiles/audio/avrcp.c	2026-12-17 22:28:53.071797956 +0100
++++ b/profiles/audio/avrcp.c	2026-12-17 22:28:53.073100371 +0100
+@@ -1673,8 +1673,11 @@
+ 		break;
+ 	case AVRCP_EVENT_VOLUME_CHANGED:
+ 		volume = media_transport_get_device_volume(dev);
++		/* A source registers when it connects, before the A2DP transport
++		 * (and its volume) exists: answer with full volume rather than
++		 * reject it, or it never uses absolute volume on this link. */
+ 		if (volume < 0)
+-			goto err;
++			volume = 127;
+ 
+ 		pdu->params[1] = volume;
+ 		len = 2;

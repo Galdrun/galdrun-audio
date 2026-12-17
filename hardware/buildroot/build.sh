@@ -49,12 +49,16 @@ for board in "$@"; do
     if compgen -G "$output/build/*kmod-*" >/dev/null && [[ $(cat "$output/.raumfeld-kmod-inputs" 2>/dev/null || true) != "$kmod_inputs" ]]; then
         make -C "$work/buildroot-2025.02.18" O="$output" BR2_EXTERNAL="$work/external" host-kmod-dirclean kmod-dirclean
     fi
-    openssh_inputs=$({ for patches in "$project/board/common/patches/openssh" "$project/board/$board/patches/openssh"; do
-        if [[ -d "$patches" ]]; then find "$patches" -type f -print0; fi
-    done; } | sort -z | xargs -0 -r sha256sum | sha256sum | cut -d ' ' -f 1)
-    if compgen -G "$output/build/openssh-*" >/dev/null && [[ $(cat "$output/.raumfeld-openssh-inputs" 2>/dev/null || true) != "$openssh_inputs" ]]; then
-        make -C "$work/buildroot-2025.02.18" O="$output" BR2_EXTERNAL="$work/external" openssh-dirclean
-    fi
+    # Buildroot does not rebuild a package when only its patches change.
+    for package in openssh bluez5_utils; do
+        patch_inputs=$({ for patches in "$project/board/common/patches/$package" "$project/board/$board/patches/$package"; do
+            if [[ -d "$patches" ]]; then find "$patches" -type f -print0; fi
+        done; } | sort -z | xargs -0 -r sha256sum | sha256sum | cut -d ' ' -f 1)
+        if compgen -G "$output/build/$package-*" >/dev/null && [[ $(cat "$output/.raumfeld-$package-inputs" 2>/dev/null || true) != "$patch_inputs" ]]; then
+            make -C "$work/buildroot-2025.02.18" O="$output" BR2_EXTERNAL="$work/external" "$package-dirclean"
+        fi
+        printf '%s\n' "$patch_inputs" >"$output/.raumfeld-$package-inputs.next"
+    done
     busybox_inputs=$({ for config in "$project/board/common/busybox.config" "$project/board/$board/busybox.config"; do
         if [[ -f "$config" ]]; then cat "$config"; fi
     done; } | sha256sum | cut -d ' ' -f 1)
@@ -81,7 +85,9 @@ for board in "$@"; do
     make -C "$work/buildroot-2025.02.18" O="$output" BR2_EXTERNAL="$work/external" \
         BR2_DL_DIR="$project/downloads" -j"$jobs" 2>&1 | tee -a "$project/logs/$board.log"
     printf '%s\n' "$busybox_inputs" >"$output/.raumfeld-busybox-inputs"
-    printf '%s\n' "$openssh_inputs" >"$output/.raumfeld-openssh-inputs"
+    for package in openssh bluez5_utils; do
+        mv "$output/.raumfeld-$package-inputs.next" "$output/.raumfeld-$package-inputs"
+    done
     printf '%s\n' "$kmod_inputs" >"$output/.raumfeld-kmod-inputs"
     printf '%s\n' "$firmware_inputs" >"$output/.raumfeld-firmware-inputs"
     mkdir -p "$project/output/$board"
