@@ -1,12 +1,18 @@
 #!/bin/sh
-# Start/stop the 88W8897 Bluetooth radio, BlueZ and bluez-alsa.
-# The radio answers on UART5 only after mwifiex has downloaded the combined
-# PCIe firmware, so this runs after networking and again after a radio reset.
+# Start/stop the Bluetooth radio, BlueZ and bluez-alsa.
+# Connector 3 (RADIO=uart, the default): the 88W8897 answers on UART5 only
+# after mwifiex has downloaded the combined PCIe firmware, so this runs after
+# networking and again after a radio reset.
+# RADIO=usb (/etc/galdrun-bluetooth.conf, Connector 2): a USB adapter that may
+# come and go; "watch" starts the stack when hci0 appears and stops it when it
+# leaves.
 # Pairing is only open after "pair" (discoverable/pairable for 120 s, see
 # /etc/bluetooth/main.conf); paired devices reconnect at any time.
 # "headphones" toggles headphone mode: the device then also plays to
 # Bluetooth headphones through a second client, its own room.
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+RADIO=uart
+[ ! -r /etc/galdrun-bluetooth.conf ] || . /etc/galdrun-bluetooth.conf
 tty=/dev/ttymxc4
 log=/run/bluetooth.log
 mcu=${GALDRUN_MCU:-/usr/sbin/galdrun-connector3-mcu}
@@ -17,13 +23,17 @@ scan_file=/run/bluetooth-scan            # the settings page's last scan
 led_pid=/run/bluetooth-led.pid
 resume_pid=/run/bluetooth-headphones-resume.pid
 client_pid=/run/galdrun-headphones.pid
-# The headphone room's config and its headphones' address ("device"); kept on
-# the settings volume, so headphone mode resumes after a reboot.
-if [ -d /settings ]; then hp=/settings/headphones; else hp=/run/headphones; fi
+# Kept where the device keeps its settings (the client's BluetoothSettings.cpp
+# looks in the same places): the settings volume (Connector 3), /etc/galdrun
+# on a writable root (Connector 2), else /run.
+if [ -d /settings ]; then state=/settings; elif [ -d /etc/galdrun ]; then state=/etc/galdrun; else state=/run; fi
+# The headphone room's config and its headphones' address ("device"), so
+# headphone mode resumes after a reboot.
+hp=$state/headphones
 # The SBC quality sent to headphones (bluealsa --sbc-quality): high (bitpool
 # 53, about 41 kB/s on air), medium or low. With a phone connected as well
 # the radio carries only about 35 kB/s, and high stutters.
-if [ -d /settings ]; then quality=/settings/bluetooth-quality; else quality=/run/bluetooth-quality; fi
+quality=$state/bluetooth-quality
 
 sbc_quality() {
     case "$(cat "$quality" 2>/dev/null)" in
@@ -64,7 +74,8 @@ led_loop() {
         elif [ "$value" = 0 ] && [ "$count" -gt 0 ]; then
             value=2
         fi
-        [ "$value" = "$last" ] || "$mcu" --request "bluetooth $value" >/dev/null && last=$value
+        # No MCU (Connector 2): no BT LED; the loop still closes the pairing window.
+        [ "$value" = "$last" ] || [ ! -x "$mcu" ] || "$mcu" --request "bluetooth $value" >/dev/null && last=$value
         tick=$((tick + 1))
         sleep 1
     done
@@ -164,6 +175,7 @@ hp_api=http://127.0.0.1:4730/api
 # page has the device's settings.
 start_client() {
     main=/settings/client.json
+    [ -f "$main" ] || main=/etc/galdrun/client.json
     [ -f "$main" ] || main=/run/client.json
     # As the config has it: already JSON-escaped.
     name=$(sed -n 's/^ *"name": *"\(.*\)",*$/\1/p' "$main" | head -n 1)
@@ -284,7 +296,7 @@ stop() {
     if [ -f "$led_pid" ]; then
         kill "$(cat "$led_pid")" 2>/dev/null
         rm -f "$led_pid" "$pairing" "$search"
-        "$mcu" --request 'bluetooth 0' >/dev/null
+        [ ! -x "$mcu" ] || "$mcu" --request 'bluetooth 0' >/dev/null
     fi
     killall bt-agent bluealsad bluealsa bluetoothd btattach 2>/dev/null
     for attempt in 1 2 3 4 5; do
@@ -302,11 +314,16 @@ wifi_address() {
 }
 
 start() {
-    for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-        mac=$(wifi_address) && break
-        sleep 1
-    done
-    [ -n "$mac" ] || { echo 'Bluetooth: radio firmware not loaded'; return 1; }
+    if [ "$RADIO" = usb ]; then
+        # btusb has loaded the adapter's firmware before hci0 appears.
+        [ -e /sys/class/bluetooth/hci0 ] || { echo 'Bluetooth: no USB adapter'; return 1; }
+    else
+        for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+            mac=$(wifi_address) && break
+            sleep 1
+        done
+        [ -n "$mac" ] || { echo 'Bluetooth: radio firmware not loaded'; return 1; }
+    fi
     # Pairings live in the settings volume on the read-only persistent root.
     if [ -d /settings ] && ! grep -q ' /var/lib/bluetooth ' /proc/mounts; then
         mkdir -p /settings/bluetooth && chmod 700 /settings/bluetooth &&
@@ -319,7 +336,9 @@ start() {
         dbus-daemon --system
     fi
     # Same transport as the vendor's "hciattach ttymxc4 any 3000000 flow".
-    btattach -B "$tty" -P h4 -S 3000000 >>"$log" 2>&1 &
+    if [ "$RADIO" != usb ]; then
+        btattach -B "$tty" -P h4 -S 3000000 >>"$log" 2>&1 &
+    fi
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         [ -e /sys/class/bluetooth/hci0 ] && break
         sleep 1
@@ -329,21 +348,24 @@ start() {
     for rfkill in /sys/class/rfkill/rfkill*; do
         [ "$(cat "$rfkill/type" 2>/dev/null)" = bluetooth ] && echo 0 >"$rfkill/soft"
     done
-    # The firmware's address is a placeholder. Like the vendor's fallback, use
-    # the Wi-Fi MAC + 1 (Marvell vendor command 0xFC22, little-endian address).
-    # ponytail: the vendor prefers bt_addr from the factory const partition.
-    set -- $(printf '%012x' $((0x$(echo "$mac" | tr -d :) + 1)) | sed 's/../& /g')
-    # Vendor regulatory setting: reduce the output power by 4 dBm. The reset
-    # applies the address and power.
-    hciconfig hci0 up &&
-        hcitool -i hci0 cmd 0x3F 0x0022 0xFE 0x06 0x$6 0x$5 0x$4 0x$3 0x$2 0x$1 >>"$log" &&
-        hcitool -i hci0 cmd 0x3F 0x0057 0xD8 0xC4 0x50 0x00 0x05 0x00 0x00 0x80 0x00 0x00 0x08 0x00 >>"$log" &&
-        hcitool -i hci0 cmd 0x03 0x0003 >>"$log" &&
-        hciconfig hci0 down || { echo 'Bluetooth: power setup failed'; stop; return 1; }
-    # The kernel reads the address at power-up: once more, so bluetoothd (and
-    # the pairing storage named after it) see the new one, as the vendor did.
-    hciconfig hci0 up && hciconfig hci0 down ||
-        { echo 'Bluetooth: address refresh failed'; stop; return 1; }
+    # A USB adapter brings its own address and power settings.
+    if [ "$RADIO" != usb ]; then
+        # The firmware's address is a placeholder. Like the vendor's fallback, use
+        # the Wi-Fi MAC + 1 (Marvell vendor command 0xFC22, little-endian address).
+        # ponytail: the vendor prefers bt_addr from the factory const partition.
+        set -- $(printf '%012x' $((0x$(echo "$mac" | tr -d :) + 1)) | sed 's/../& /g')
+        # Vendor regulatory setting: reduce the output power by 4 dBm. The reset
+        # applies the address and power.
+        hciconfig hci0 up &&
+            hcitool -i hci0 cmd 0x3F 0x0022 0xFE 0x06 0x$6 0x$5 0x$4 0x$3 0x$2 0x$1 >>"$log" &&
+            hcitool -i hci0 cmd 0x3F 0x0057 0xD8 0xC4 0x50 0x00 0x05 0x00 0x00 0x80 0x00 0x00 0x08 0x00 >>"$log" &&
+            hcitool -i hci0 cmd 0x03 0x0003 >>"$log" &&
+            hciconfig hci0 down || { echo 'Bluetooth: power setup failed'; stop; return 1; }
+        # The kernel reads the address at power-up: once more, so bluetoothd (and
+        # the pairing storage named after it) see the new one, as the vendor did.
+        hciconfig hci0 up && hciconfig hci0 down ||
+            { echo 'Bluetooth: address refresh failed'; stop; return 1; }
+    fi
     /usr/libexec/bluetooth/bluetoothd >>"$log" 2>&1 &
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.Peer.Ping \
@@ -367,10 +389,28 @@ pair() {
         echo "$(($(date +%s) + 120)) $(links)" >"$pairing"
 }
 
+# RADIO=usb: the stack runs while the adapter is plugged in. A start that
+# failed is tried again only when the adapter comes back.
+watch() {
+    running=
+    trap 'exit 0' TERM INT
+    while :; do
+        if [ -e /sys/class/bluetooth/hci0 ]; then
+            [ -n "$running" ] || { echo "Bluetooth: adapter added $(date)"; start; running=1; }
+        elif [ -n "$running" ]; then
+            echo "Bluetooth: adapter removed $(date)"
+            stop
+            running=
+        fi
+        sleep 2
+    done
+}
+
 case "$1" in
 start) start ;;
 stop) stop ;;
 restart) stop; start ;;
+watch) watch ;;
 pair) pair ;;
 # btModePlay: headphone mode on, or off again.
 headphones) if [ -s "$hp/device" ]; then headphones_off; else headphones_on; fi ;;
@@ -388,8 +428,9 @@ quality)
     high|medium|low) [ "$2" = "$(sbc_quality)" ] || { echo "$2" >"$quality" && stop && start; } ;;
     *) echo "Usage: $0 quality high|medium|low" >&2; exit 2 ;;
     esac ;;
-# The name phones see: the client passes its room name.
-alias) adapter Alias "string:$2"
+# The name phones see: the client passes its room name, and tries again
+# while this fails (bluetoothd not up yet, or no adapter plugged in).
+alias) [ -e /sys/class/bluetooth/hci0 ] && adapter Alias "string:$2" || exit 1
     # A running headphone room follows the rename; one started later reads the
     # name from the main config.
     if [ -f "$headphones" ]; then
@@ -398,6 +439,6 @@ alias) adapter Alias "string:$2"
         wget -q -T 3 -O /dev/null --header 'Content-Type: application/json' \
             --post-data "{\"command\":\"setName\",\"params\":{\"name\":\"$escaped\"}}" "$hp_api" || :
     fi ;;
-*) echo "Usage: $0 {start|stop|restart|pair|headphones|scan|headphones-on ADDRESS|headphones-off|quality high|medium|low|alias NAME}" >&2
+*) echo "Usage: $0 {start|stop|restart|watch|pair|headphones|scan|headphones-on ADDRESS|headphones-off|quality high|medium|low|alias NAME}" >&2
    exit 2 ;;
 esac

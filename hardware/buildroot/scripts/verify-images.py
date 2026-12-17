@@ -54,8 +54,24 @@ def verify(directory):
         require(board.get("statusLeds") is True, "Raumfeld status LEDs are not enabled")
         require(board.get("cpuFrequency") is True, "Raumfeld CPU selection is not enabled")
         require(board.get("dacControls") is True, "DAC settings are not enabled")
-        require(archive.extractfile(members["etc/galdrun-cpu.conf"]).read() == b"CPU_MHZ=300\n",
-                "Fresh firmware must default to 300 MHz")
+        require(archive.extractfile(members["etc/galdrun-cpu.conf"]).read() == b"CPU_MHZ=600\n",
+                "Fresh firmware must default to 600 MHz")
+        # Bluetooth from a USB adapter (galdrun-bluetooth, RADIO=usb).
+        require(board.get("bluetooth") is True and board.get("bluetoothUsb") is True,
+                "USB Bluetooth is not enabled in the board file")
+        require(archive.extractfile(members["etc/galdrun-bluetooth.conf"]).read() == b"RADIO=usb\n",
+                "galdrun-bluetooth is not set to a USB adapter")
+        for module in ("bluetooth", "btusb", "btrtl"):
+            require(any(Path(name).name.startswith(module + ".ko") for name in members), f"Module absent: {module}")
+        for name in ("usr/sbin/galdrun-bluetooth", "etc/init.d/S41galdrun-bluetooth",
+                     "usr/libexec/bluetooth/bluetoothd", "usr/bin/bluealsa", "usr/bin/bluetoothctl",
+                     "usr/bin/bt-agent", "usr/bin/dbus-daemon", "usr/bin/bluealsa-aplay",
+                     "lib/firmware/rtl_bt/rtl8761bu_fw.bin", "lib/firmware/rtl_bt/rtl8761bu_config.bin",
+                     "etc/bluetooth/main.conf"):
+            require(name in members, f"Bluetooth file absent: {name}")
+        require(not any(name.startswith("etc/init.d/S") and ("dbus" in name or "bluetoothd" in name or
+                                                            "bluealsa" in name) for name in members),
+                "galdrun-bluetooth starts D-Bus, BlueZ and bluez-alsa itself")
         for name in ("usr/bin/curl", "usr/bin/rsync", "usr/bin/strace", "usr/bin/tcpdump",
                      "etc/ssl/certs/ca-certificates.crt"):
             require(name in members, f"On-demand toolkit file absent: {name}")

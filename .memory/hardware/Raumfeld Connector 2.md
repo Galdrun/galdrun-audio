@@ -18,7 +18,7 @@ Docs: `docs/hardware/raumfeld/connector2.md` (boot path, installer, test sequenc
 - [hw] Ethernet CPSW + AR8030 (RMII, 100 Mbit); Wi-Fi Marvell SD8787 SDIO (`mwifiex_sdio`)
 - [hw] Audio: CS4271 codec (I2C) + AK4104 S/PDIF (SPI) on one McASP0, Si5351A clock; one stereo PCM for analog+S/PDIF (`raumfeld-connector2.c`); 22.05–192 kHz, 16/24-in-32
 - [hw] TPS65217 PMIC, AT24 EEPROM, LEDs `raumfeld:1/2`, buttons Power/Setup/Reset; UART 3.3 V 115200 (`ttyO0` in U-Boot, `ttyS0` in Linux)
-- [features] HW clock trim ALSA `Drift compensator` ±500 ppm (positive slows); CPU 300 (default)/600/720 MHz `performance` (`ondemand` caused underruns); power: playing 2.4 W, standby 2.0 W, deep sleep 0.6 W; Wake-on-LAN over Ethernet
+- [features] HW clock trim ALSA `Drift compensator` ±500 ppm (positive slows); CPU 300/600 (default)/720 MHz `performance` (`ondemand` caused underruns); power: playing 2.4 W, standby 2.0 W, deep sleep 0.6 W; Wake-on-LAN over Ethernet
 
 ## Boot / install
 - [boot] Factory U-Boot 2014.07, legacy uImage, CRC only, no signature. Kernel partition 6 MiB limit
@@ -35,6 +35,18 @@ Docs: `docs/hardware/raumfeld/connector2.md` (boot path, installer, test sequenc
 - [pitfall] Deep sleep within ~30 s of boot fails (hence 60 s min delay); some analog start/stop clicks remain; HW trim not fully measured
 - [noise] Harmless: ti-sysc gfx error -110, mwifiex cmd 0x242, regulatory.db, installer `ubidetach: error 22`
 - [rule] Status LEDs: `status-leds.cpp`; SSH update script `scripts/upload/connector2.{ps1,sh}`
+
+## USB Bluetooth (investigated 2026-12-17, not implemented)
+## USB Bluetooth (implemented 2026-12-17, built, not yet device-tested)
+- [bt] Kernel `BT=m`, `BT_HCIBTUSB=m` (+RTL) in `linux.config` (installer fragment disables modules -> unaffected); uImage stays ~5.17 of 6 MiB
+- [bt] Packages dbus, bluez5 (+client), bluez-alsa, bluez-tools, `LINUX_FIRMWARE_RTL_87XX_BT` (UB500 = RTL8761BU `2357:0604`)
+- [bt] Shared helper `board/connector3/ram/galdrun-bluetooth` with `RADIO=usb` from `/etc/galdrun-bluetooth.conf`; `watch` starts/stops the stack on hci0; `S41galdrun-bluetooth` loads btusb + runs watch; deep sleep stops/starts it
+- [bt] State dir chain (helper + `BluetoothSettings.cpp`): /settings -> /etc/galdrun -> /run (C3 unchanged: no /etc/galdrun)
+- [bt] Board `"bluetoothUsb": true`: client Bluetooth only while hci0 exists; `getBluetooth` returns `{"adapter":false}` -> page shows plug-in hint
+- [bt] `alias` now exits non-zero on failure (client retries; before, the `if` made it always succeed)
+- [build] `build.sh` dircleans linux-firmware when `BR2_PACKAGE_LINUX_FIRMWARE*` options change; dbus init script is `S30dbus-daemon`; bluez-alsa daemon is `bluealsa`
+- [cpu] Default `CPU_MHZ=600` (user decision 2026-12-17); `verify-images.py` checks it
+- [pitfall] USB reinstall rewrites rootfs: room settings, SSH on/password reset
 
 ## Relations
 - part_of [[Buildroot Firmware Platform]]

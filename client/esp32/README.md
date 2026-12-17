@@ -16,6 +16,7 @@ Each board is a file in `boards/`, and each build is for one board:
 | File | Contents |
 | --- | --- |
 | `<board>.defaults` | sdkconfig lines on top of `sdkconfig.defaults`: `CONFIG_IDF_TARGET`, the PSRAM mode, and the `CONFIG_MULTIROOM_*` pins (setup button, codec, external DAC; see `main/Kconfig.projbuild`). |
+| `<board>.release.md` | What the board's image does and cannot do (Bluetooth among it); the release README (`release/README.md`) includes it. |
 | `<board>.inputs.json` | Optional. The board's buttons and encoders, as the `inputs` list of `client.json` (`../README.md`). Compiled in; the first start writes them to `client.json` (below). |
 
 | Board | Chip | |
@@ -74,6 +75,14 @@ session within 180 s.
 1.7 MB) and a 192 KB `storage` at its end. A board flashed before the slots
 existed has its `storage` elsewhere: one USB flash of the full image set moves
 it to the new layout, and the board starts in setup mode with no settings.
+
+## Bluetooth
+
+None of the ESP32 boards has Bluetooth. On the ESP32-A1S, Classic Bluetooth
+(A2DP) would fit an 8 MB flash, but not its internal RAM: tried on hardware
+(2026-12-17), the controller and Bluedroid left about 13 KB of internal RAM
+next to Wi-Fi and the I2S DMA, before a phone even connected, and only with
+half the Wi-Fi transmit buffers. The ESP32-S3 has no Classic Bluetooth at all.
 
 ## Wi-Fi and the settings page
 

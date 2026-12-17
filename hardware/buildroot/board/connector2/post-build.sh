@@ -8,7 +8,7 @@ source "${RAUMFELD_PROJECT_DIR:?}/board/common/post-build.sh"
     -o "$target/usr/sbin/raumfeld-status-leds"
 install -m 0644 "$project/board/connector2/firmware/am335x-pm-firmware.elf" "$target/lib/firmware/am335x-pm-firmware.elf"
 install -m 0755 "$project/board/connector2/raumfeld-suspend" "$target/usr/sbin/raumfeld-suspend"
-printf 'CPU_MHZ=300\n' > "$target/etc/galdrun-cpu.conf"
+printf 'CPU_MHZ=600\n' > "$target/etc/galdrun-cpu.conf"
 install -D -m 0644 "$project/board/connector2/firmware/TI-LICENSE.txt" \
     "$target/usr/share/licenses/am335x-pm-firmware/TI-LICENSE.txt"
 # legal-info lists the Bootlin toolchain as "unknown"; its glibc (LGPL-2.1) and

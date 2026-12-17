@@ -310,6 +310,7 @@ i18n.add('de-AT', {
   'bluetooth.qualityHigh': 'Hoch',
   'bluetooth.qualityMedium': 'Mittel',
   'bluetooth.qualityLow': 'Niedrig',
+  'bluetooth.noAdapter': 'Einen Bluetooth-USB-Adapter an dieses Gerät anstecken, um Telefone hier spielen zu lassen oder auf Bluetooth-Kopfhörer oder einen Lautsprecher zu spielen.',
   'bluetooth.qualityHint': 'Hoch kann stottern, solange zusätzlich ein Telefon verbunden ist: Das Funkmodul überträgt dann weniger. Eine Änderung startet Bluetooth neu; Kopfhörer verbinden sich wieder, ein Telefon muss eventuell neu verbunden werden.',
   'leds.leds': 'LEDs',
   'leds.controlStatusLights': 'Die Statusleuchten nach dem Start steuern.',

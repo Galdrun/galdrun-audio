@@ -1,4 +1,4 @@
-# Audio/network appliance, no graphical desktop, camera or Bluetooth stack.
+# Audio/network appliance, no graphical desktop or camera.
 CONFIG_LOCALVERSION="-galdrun"
 # CONFIG_LOCALVERSION_AUTO is not set
 CONFIG_DEVTMPFS=y
@@ -44,7 +44,15 @@ CONFIG_SND_BCM2708_SOC_HIFIBERRY_DACPLUS=m
 CONFIG_SND_BCM2708_SOC_HIFIBERRY_DIGI=m
 CONFIG_SND_BCM2708_SOC_IQAUDIO_DAC=m
 CONFIG_I2C_CHARDEV=m
-# CONFIG_BT is not set
+# Bluetooth from a USB adapter only (galdrun-bluetooth, RADIO=usb). The onboard
+# UART radios stay off: disable-bt keeps PL011, and without firmware they would
+# take hci0.
+CONFIG_BT=m
+CONFIG_BT_BREDR=y
+CONFIG_BT_LE=y
+CONFIG_BT_HCIBTUSB=m
+CONFIG_BT_HCIBTUSB_RTL=y
+# CONFIG_BT_HCIUART is not set
 # CONFIG_DRM is not set
 # CONFIG_MEDIA_SUPPORT is not set
 # CONFIG_VIDEO_DEV is not set

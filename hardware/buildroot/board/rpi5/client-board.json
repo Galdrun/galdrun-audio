@@ -9,5 +9,7 @@
   "selectedCardDacControls": true,
   "resetHardwareVolume": false,
   "requireConfiguredAudioDevice": true,
+  "bluetooth": true,
+  "bluetoothUsb": true,
   "inputGpioChip": "/dev/galdrun-gpio"
 }

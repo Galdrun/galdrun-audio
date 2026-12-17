@@ -18,6 +18,12 @@ Doc: `client/esp32/README.md`. Same client code; ESP-specific: `client/src/audio
 - [update] Trial = bootloader rollback (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): restart before confirm boots previous slot (tested by reset during trial); 180 s without session -> `esp_ota_mark_app_invalid_rollback_and_reboot`
 - [layout] `partitions.csv`: nvs 0x9000/16K, otadata 0xd000, phy 0xf000, ota_0 0x10000 + ota_1 0x1F0000 (0x1E0000 each, app ~0x1B0DF0 = 10% free), storage 0x3D0000/192K. Pre-OTA boards (factory slot, storage 0x290000) need one USB flash and lose settings unless migrated (littlefs superblock: block 4096, name_max 255, attr_max 1022)
 - [pitfall] App growing past ~1.9 MB no longer fits two slots on 4 MB A1S modules
+- [release] Per-board `client/esp32/boards/<board>.release.md` is pulled into the release README (`@MULTIROOM_BOARD_NOTES@`); states what's not possible (e.g. no Bluetooth)
+
+## Bluetooth: rejected (2026-12-17, user decision: stability over features)
+- [decision] No Bluetooth on any ESP32 board. Tried A2DP sink (Bluedroid, 8 MB variant with 3.56 MB slots): flash OK (app 2.26 MB), but Classic BT reserves ~56 KB DRAM (`BTDM_RESERVE_DRAM`) + Bluedroid bss; controller init ESP_ERR_NO_MEM, then I2S DMA (~24 KB) failed. Even with `BT_BLE_DYNAMIC_ENV_MEMORY`, freed main-task stack, Wi-Fi static TX 16->8 and `SPIRAM_MALLOC_ALWAYSINTERNAL=4096` only ~13 KB internal left before a phone connects -> too thin
+- [fact] Plain esp32-a1s while playing 48k/int32: ~17 KB internal free (min ~15.6 KB) — internal RAM is the A1S's real limit
+- [fact] ESP32-S3 has no Classic BT (A2DP impossible)
 
 ## Boards (`client/esp32/boards/<board>.defaults` + optional `.inputs.json`)
 - [board] `esp32-a1s`: AI-Thinker ESP32 Audio Kit v2.2, ES8388 codec, KEY1 setup, KEY3–6; KEY2 (GPIO13) shares SD DIP line

@@ -230,8 +230,16 @@ ssh -i <key> root@<device> 'chmod 755 /opt/galdrun-client/galdrun-client.next &&
 
 The board capability file enables these settings in the client page and ServerGui.
 
-- **CPU:** 300 MHz (default), 600 or 720 MHz with the `performance` governor, restored
+- **CPU:** 300, 600 (default) or 720 MHz with the `performance` governor, restored
   before audio starts. `ondemand` caused underruns and is not offered.
+- **Bluetooth (USB adapter):** with an adapter in the USB port (tested: TP-Link
+  UB500, Realtek RTL8761BU) phones play here and the device plays to Bluetooth
+  headphones or a speaker as its own room, as on Connector 3. `S41galdrun-bluetooth`
+  loads `btusb` and runs Connector 3's `galdrun-bluetooth watch` (`RADIO=usb` in
+  `/etc/galdrun-bluetooth.conf`): BlueZ and bluez-alsa run while the adapter is
+  plugged in. Pairings stay in `/var/lib/bluetooth`, headphone mode in
+  `/etc/galdrun/headphones`. No BT button or LED: the settings page pairs and picks
+  headphones. Unplug the adapter for a USB-stick reinstall.
 - **Audio formats:** stereo 22.05, 32, 44.1, 48, 88.2, 96, 176.4 and 192 kHz, 16 or 24
   bits in a 32-bit container. Analog and S/PDIF outputs share one PCM.
 - **DAC controls:** the CS4271 mixer controls (volume, mute, filters, de-emphasis,

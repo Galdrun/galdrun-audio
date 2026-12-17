@@ -171,8 +171,9 @@ ServerConnectionState currentServerState(const ClientRuntime& runtime)
 bool bluetoothSupported()
 {
 #if defined(__linux__) && !defined(ESP_PLATFORM)
-    return board_config::enabled(board_config::current(), "bluetooth") &&
-           ::access(kBluetoothHelper, X_OK) == 0;
+    const json::Value& board = board_config::current();
+    return board_config::enabled(board, "bluetooth") && ::access(kBluetoothHelper, X_OK) == 0 &&
+           (!board_config::enabled(board, "bluetoothUsb") || bluetooth_settings::adapterPresent());
 #else
     return false;
 #endif
@@ -1020,6 +1021,17 @@ json::Value ClientCommandHandler::handle(const ControlRequest& request)
     case ControlCommand::SetBluetoothQuality:
     {
 #if defined(__linux__) && !defined(ESP_PLATFORM)
+        // A USB adapter's board without one: the page says to plug it in.
+        if (request.command == ControlCommand::GetBluetooth && !bluetoothSupported() &&
+            board_config::enabled(board_config::current(), "bluetoothUsb") &&
+            board_config::enabled(board_config::current(), "bluetooth"))
+        {
+            json::Value response = makeControlSuccess(request);
+            json::Value bluetooth = json::Value::makeObject();
+            bluetooth["adapter"] = json::Value(false);
+            response["bluetooth"] = bluetooth;
+            return response;
+        }
         if (!bluetoothSupported())
             return makeControlError(request, control_error::kUnavailable, "this client has no Bluetooth");
         std::string error;

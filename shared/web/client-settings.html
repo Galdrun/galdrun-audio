@@ -152,7 +152,8 @@
 
 <section id="bluetoothBox" class="settings-card hidden" aria-labelledby="card-bluetooth">
   <div class="card-intro"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></div><div><h2 id="card-bluetooth" tabindex="-1" data-i18n="bluetooth.bluetooth"></h2><p data-i18n="bluetooth.phonesAndHeadphones"></p></div></div>
-  <div class="card-content fields">
+  <div id="btNoAdapter" class="card-content hidden"><p class="hint" data-i18n="bluetooth.noAdapter"></p></div>
+  <div id="btControls" class="card-content fields">
     <span class="field-label" data-i18n="bluetooth.phones"></span>
     <div class="row"><span id="btPairingState"></span><button type="button" id="btPair" data-i18n="bluetooth.allowPairing"></button></div>
     <span class="field-label" data-i18n="bluetooth.headphones"></span>

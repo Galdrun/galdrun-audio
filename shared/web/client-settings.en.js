@@ -310,6 +310,7 @@ i18n.add('en-US', {
   'bluetooth.qualityHigh': 'High',
   'bluetooth.qualityMedium': 'Medium',
   'bluetooth.qualityLow': 'Low',
+  'bluetooth.noAdapter': 'Plug a Bluetooth USB adapter into this device to let phones play here or to play to Bluetooth headphones or a speaker.',
   'bluetooth.qualityHint': 'High can stutter while a phone is connected too: the radio then carries less. A change restarts Bluetooth; headphones reconnect, a phone may need connecting again.',
   'leds.leds': 'LEDs',
   'leds.controlStatusLights': 'Control the status lights after boot.',

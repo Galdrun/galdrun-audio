@@ -61,6 +61,11 @@ for board in "$@"; do
     if [[ -d "$output/build/busybox-1.37.0" && $(cat "$output/.raumfeld-busybox-inputs" 2>/dev/null || true) != "$busybox_inputs" ]]; then
         make -C "$work/buildroot-2025.02.18" O="$output" BR2_EXTERNAL="$work/external" busybox-dirclean
     fi
+    # Buildroot installs linux-firmware's files once: a firmware option added later needs a reinstall.
+    firmware_inputs=$(sed -n -E '/^BR2_PACKAGE_LINUX_FIRMWARE/p' "$output/.config" | sha256sum | cut -d ' ' -f 1)
+    if compgen -G "$output/build/linux-firmware-*" >/dev/null && [[ $(cat "$output/.raumfeld-firmware-inputs" 2>/dev/null || true) != "$firmware_inputs" ]]; then
+        make -C "$work/buildroot-2025.02.18" O="$output" BR2_EXTERNAL="$work/external" linux-firmware-dirclean
+    fi
     kernel_dirs=("$project/board/common" "$project/board/$board")
     if [[ $board == rpi[1345] ]]; then kernel_dirs+=("$project/board/rpi"); fi
     kernel_inputs=$({ find "${kernel_dirs[@]}" -type f \( -name 'linux.config' -o -name '*.fragment' -o -name '*.c' -o -name '*.h' -o -name '*.dts' -o -name '*.dtsi' -o -name '*.patch' -o -name '*.hash' -o -name '*.elf' \) -print0; printf '%s\0' "$project/configs/raumfeld_${board}_defconfig" "$project/external.mk"; } | sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f 1)
@@ -78,6 +83,7 @@ for board in "$@"; do
     printf '%s\n' "$busybox_inputs" >"$output/.raumfeld-busybox-inputs"
     printf '%s\n' "$openssh_inputs" >"$output/.raumfeld-openssh-inputs"
     printf '%s\n' "$kmod_inputs" >"$output/.raumfeld-kmod-inputs"
+    printf '%s\n' "$firmware_inputs" >"$output/.raumfeld-firmware-inputs"
     mkdir -p "$project/output/$board"
     cp -a "$output/images/." "$project/output/$board/"
     if [[ $board == connector2 ]]; then

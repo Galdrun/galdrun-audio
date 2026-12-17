@@ -50,6 +50,13 @@ project(${MULTIROOM_BRAND_SLUG}-client)
 # flash_args names them so esptool can write them from there. The images of
 # one chip do not boot on another.
 set(release_dir "${CMAKE_CURRENT_SOURCE_DIR}/../../releases/client/${MULTIROOM_BOARD}")
+# boards/<board>.release.md says what the image does and what it cannot do.
+set(board_notes "${CMAKE_CURRENT_LIST_DIR}/boards/${MULTIROOM_BOARD}.release.md")
+if(NOT EXISTS "${board_notes}")
+    message(FATAL_ERROR "No release notes ${board_notes}")
+endif()
+file(READ "${board_notes}" MULTIROOM_BOARD_NOTES)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${board_notes}")
 configure_file(release/README.md "${CMAKE_BINARY_DIR}/release/README.md" @ONLY)
 add_custom_target(export-client ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory

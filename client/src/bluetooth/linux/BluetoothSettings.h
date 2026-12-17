@@ -16,6 +16,10 @@ constexpr const char* kHelper = "/usr/sbin/galdrun-bluetooth";
 //  "devices":[{address,name,icon,rssi}]} -- the last scan, nearest first.
 json::Value status();
 
+// The helper's adapter (hci0) is there. A board with "bluetoothUsb" has
+// Bluetooth only while its USB adapter is plugged in.
+bool adapterPresent();
+
 // A Bluetooth address as the helper takes it: six upper-case hex pairs.
 bool validAddress(const std::string& address);
 

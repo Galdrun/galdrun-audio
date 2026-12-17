@@ -7,5 +7,7 @@
   "dacControls": true,
   "resetHardwareVolume": true,
   "maxVolumeDb": -10,
-  "hardwareClockControl": "Drift compensator"
+  "hardwareClockControl": "Drift compensator",
+  "bluetooth": true,
+  "bluetoothUsb": true
 }

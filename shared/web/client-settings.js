@@ -420,6 +420,11 @@ for (const command of ['standbyOn', 'standbyOff']) $(command).onclick = async ()
 let bluetoothEnabled = false, bluetoothTimer = 0;
 
 function renderBluetooth(b) {
+  // A USB adapter's device without one plugged in: the refresh shows the card once it is.
+  const adapter = b.adapter !== false;
+  show('btNoAdapter', !adapter);
+  show('btControls', adapter);
+  if (!adapter) { clearTimeout(bluetoothTimer); bluetoothTimer = 0; return; }
   $('btPairingState').textContent = tt(b.pairing ? 'bluetooth.pairingOpen' : 'bluetooth.pairingClosed');
   const h = b.headphones;
   $('btHeadphones').textContent = h ? tt(h.playing ? 'bluetooth.playingTo' : 'bluetooth.connectingTo', {name: h.name || h.address})

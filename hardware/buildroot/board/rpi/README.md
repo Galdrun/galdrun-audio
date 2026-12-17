@@ -84,9 +84,15 @@ Settings and identity persist in `/etc/galdrun/`; appliance settings are in
 filesystem under `/run/log`. The boot partition is mounted read-only normally.
 Serial boot diagnostics use 3.3 V UART GPIO14/15, 115200 8N1 on Pi 1–4.
 Pi 5 uses `ttyAMA10` on its dedicated three-pin debug UART connector.
-Bluetooth is disabled
+Onboard Bluetooth is disabled
 on Pi 3, Pi 4, Zero 2 W and Zero W/WH, keeping PL011 stable when CPU frequency
 changes. Model filters leave Pi 2, A/A+, B/B+ and the original Zero untouched.
+The kernel has no UART Bluetooth driver (Pi 5's onboard radio stays off too).
+Bluetooth comes from a USB adapter on every model, as on the Connector 2
+(`S41galdrun-bluetooth`, `galdrun-bluetooth` with `RADIO=usb`): phones play here
+and the Pi plays to Bluetooth headphones or a speaker as its own room, while the
+adapter is plugged in. Pairings stay in `/var/lib/bluetooth`, headphone mode in
+`/etc/galdrun/headphones`; the settings page pairs and picks headphones.
 Never connect UART VCC.
 
 Pi 4 boots `Image` with `start4.elf`/`fixup4.dat` and the BCM2711 device tree.

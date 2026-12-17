@@ -16,6 +16,8 @@ client_stopped=0
 time_offline=0
 leds=/etc/init.d/S96raumfeld-status-leds
 leds_stopped=0
+bluetooth=/etc/init.d/S41galdrun-bluetooth
+bluetooth_stopped=0
 left=/sys/class/leds/raumfeld:1
 right=/sys/class/leds/raumfeld:2
 power=on
@@ -48,6 +50,9 @@ restore() {
     fi
     if [ "$time_offline" -eq 1 ]; then
         chronyc online >/dev/null || result=1
+    fi
+    if [ "$bluetooth_stopped" -eq 1 ]; then
+        "$bluetooth" start || result=1
     fi
     if [ "$client_stopped" -eq 1 ]; then
         if "$client" start; then
@@ -99,6 +104,12 @@ done
 printf '0\n' > "$left/brightness"
 printf '0\n' > "$right/brightness"
 if [ "$client_stopped" -eq 1 ]; then "$client" stop; fi
+# The USB Bluetooth stack (and a headphone room) stops for the sleep; paired
+# devices and headphone mode come back with it.
+if [ -x "$bluetooth" ] && "$bluetooth" status; then
+    bluetooth_stopped=1
+    "$bluetooth" stop || :
+fi
 # mwifiex cannot enter host sleep on this board: hs_activate times out and the
 # kernel aborts suspend with -EFAULT. Unload it for the sleep instead.
 if [ -d /sys/module/mwifiex_sdio ]; then

@@ -153,6 +153,24 @@ def verify(images, board, target):
                    if line and not line.startswith('#'))
     require(network.get('AP_SSID') == 'Galdrun-Pi' and len(network.get('AP_PASSWORD', '')) >= 8, 'Missing Pi setup hotspot defaults')
     require(board_config.get('sshSettings') and board_config.get('networkSettings'), 'Missing web SSH/network capabilities')
+    # Bluetooth from a USB adapter only (galdrun-bluetooth, RADIO=usb).
+    kernel = (images / 'linux.config').read_text()
+    require('CONFIG_BT=m\n' in kernel and 'CONFIG_BT_HCIBTUSB=m\n' in kernel and
+            'CONFIG_BT_HCIUART=' not in kernel, 'Bluetooth must be USB adapters only')
+    require(board_config.get('bluetooth') is True and board_config.get('bluetoothUsb') is True,
+            'USB Bluetooth is not enabled in the board file')
+    require((target / 'etc/galdrun-bluetooth.conf').read_text() == 'RADIO=usb\n',
+            'galdrun-bluetooth is not set to a USB adapter')
+    for name in ('usr/sbin/galdrun-bluetooth', 'etc/init.d/S41galdrun-bluetooth'):
+        require((target / name).stat().st_mode & 0o111, 'Bluetooth script not executable: ' + name)
+    for name in ('usr/libexec/bluetooth/bluetoothd', 'usr/bin/bluealsa', 'usr/bin/bluealsa-aplay', 'usr/bin/bluetoothctl',
+                 'usr/bin/bt-agent', 'usr/bin/dbus-daemon', 'lib/firmware/rtl_bt/rtl8761bu_fw.bin',
+                 'etc/bluetooth/main.conf'):
+        require((target / name).exists(), 'Bluetooth file absent: ' + name)
+    require(any((target / 'lib/modules').rglob('btusb.ko*')), 'Module absent: btusb')
+    require(not any(('dbus' in p.name or 'bluetoothd' in p.name or 'bluealsa' in p.name)
+                    for p in (target / 'etc/init.d').glob('S*')),
+            'galdrun-bluetooth starts D-Bus, BlueZ and bluez-alsa itself')
     root_password = next((line.split(':')[1] for line in (target / 'etc/shadow').read_text().splitlines() if line.startswith('root:')), '')
     require(root_password in ('*', '!'), 'Root must start locked without a shared password')
     client = target / 'opt/galdrun-client/galdrun-client'

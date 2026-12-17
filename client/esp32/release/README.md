@@ -6,6 +6,9 @@ wiring). `flash_args` lists each image with its offset; the settings in
 `flasher_args.json` are the same for other flashing tools. These images only
 boot on an @IDF_TARGET@, and only play through the wiring that board file names.
 
+@MULTIROOM_BOARD_NOTES@
+## Flashing
+
 From this folder, with esptool (`pip install esptool`, or an ESP-IDF shell):
 
 ```

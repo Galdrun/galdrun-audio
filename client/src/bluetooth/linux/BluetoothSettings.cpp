@@ -24,7 +24,19 @@ bool exists(const char* path)
     return ::access(path, F_OK) == 0;
 }
 
+// Where the helper keeps its state, as it picks it: the settings volume
+// (Connector 3), /etc/galdrun on a writable root (Connector 2), else /run.
+std::string stateDirectory()
+{
+    return exists("/settings") ? "/settings" : exists("/etc/galdrun") ? "/etc/galdrun" : "/run";
+}
+
 } // namespace
+
+bool adapterPresent()
+{
+    return exists("/sys/class/bluetooth/hci0");
+}
 
 json::Value status()
 {
@@ -37,21 +49,19 @@ json::Value status()
     const long now = static_cast<long>(std::time(nullptr));
     out["scanSeconds"] = json::Value(static_cast<int64_t>(until > now ? until - now : 0));
     // The headphones' SBC quality; the helper starts bluealsa with it.
-    const std::string quality = firstLine(exists("/settings") ? "/settings/bluetooth-quality"
-                                                             : "/run/bluetooth-quality");
+    const std::string state = stateDirectory();
+    const std::string quality = firstLine(state + "/bluetooth-quality");
     out["quality"] = json::Value(quality == "medium" || quality == "low" ? quality : "high");
 
-    // The helper keeps the headphone room on the settings volume when there
-    // is one (persistent image), else in /run.
-    const char* directory = exists("/settings") ? "/settings/headphones" : "/run/headphones";
-    const std::string address = firstLine(std::string(directory) + "/device");
+    const std::string directory = state + "/headphones";
+    const std::string address = firstLine(directory + "/device");
     if (address.empty())
         out["headphones"] = json::Value();
     else
     {
         json::Value headphones = json::Value::makeObject();
         headphones["address"] = json::Value(address);
-        headphones["name"] = json::Value(firstLine(std::string(directory) + "/name"));
+        headphones["name"] = json::Value(firstLine(directory + "/name"));
         headphones["playing"] = json::Value(exists("/run/bluetooth-headphones"));
         out["headphones"] = headphones;
     }

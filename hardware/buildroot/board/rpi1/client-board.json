@@ -8,5 +8,7 @@
   "dacControls": true,
   "selectedCardDacControls": true,
   "resetHardwareVolume": false,
-  "requireConfiguredAudioDevice": true
+  "requireConfiguredAudioDevice": true,
+  "bluetooth": true,
+  "bluetoothUsb": true
 }

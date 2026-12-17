@@ -1,0 +1,33 @@
+#!/bin/sh
+# Bluetooth from a USB adapter: btusb hands it to the kernel when it is
+# plugged in; galdrun-bluetooth's watcher runs BlueZ and bluez-alsa while it is.
+pidfile=/run/galdrun-bluetooth-watch.pid
+
+start() {
+    if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then return 0; fi
+    modprobe btusb || return 1
+    start-stop-daemon -S -b -m -p "$pidfile" -x /bin/sh -- -c \
+        'exec /usr/sbin/galdrun-bluetooth watch >>/run/bluetooth-start.log 2>&1'
+}
+
+stop() {
+    if [ -f "$pidfile" ]; then
+        pid=$(cat "$pidfile")
+        kill "$pid" 2>/dev/null
+        # It leaves after its current step, so nothing starts after the stop below.
+        for attempt in $(seq 1 50); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.2
+        done
+        rm -f "$pidfile"
+    fi
+    /usr/sbin/galdrun-bluetooth stop
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop ;;
+    restart) stop; start ;;
+    status) [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null ;;
+    *) echo "Usage: $0 {start|stop|restart|status}" >&2; exit 1 ;;
+esac
