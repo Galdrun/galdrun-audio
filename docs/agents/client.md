@@ -188,10 +188,11 @@ underruns rarely. BlueZ, pairing and bluez-alsa are image services
 `src/app/SelfUpdate.cpp` with the shipped updaters
 `release/galdrun-update.sh` (BusyBox sh) and `release/galdrun-update.ps1`.
 The server uploads a release package to `POST /api/update` on the control
-port (`X-Galdrun-Sha256`; `ControlHttp.cpp` buffers up to 32 MiB for this
-path only) and the `update` command schedules the hand-over; `getUpdate`
-reports `version`, `target`, `supported`/`reason` and `trial`. After the main
-loop has shut everything down, Linux `exec()`s the script, which checks the
+port (`X-Galdrun-Sha256`, at most 32 MiB; `ControlHttp.cpp` hands the body to
+`self_update::writePackagePart` as it arrives and never holds it whole) and
+the `update` command schedules the hand-over; `getUpdate` reports `version`,
+`target`, `supported`/`reason`, `trial` and, on the ESP32, `image`. After
+the main loop has shut everything down, Linux `exec()`s the script, which checks the
 hash, unpacks to `.update/staged`, runs the new binary with `--version`, moves
 the replaced entries to `.update/previous` and `exec()`s the client with the
 same arguments: the PID never changes, so systemd and `S95galdrun-client`'s
@@ -212,6 +213,17 @@ refused while any client's trial is in the folder (`trialPending()`, rechecked
 by both scripts at install), because the folder has one rollback copy. The script frees
 the last rollback copy (`.update/previous`) only after the checksum passed,
 before unpacking, so small volumes need room for only one extra copy.
+
+ESP32: `target` is the board (`esp32-a1s`), `image` `galdrun-client.bin`,
+which the server takes out of the board's release `.zip`. The upload goes
+straight into the free OTA slot (`esp_ota_*`, sequential erase), its SHA-256
+and image (chip, project name) are checked at the end, and the hand-over sets
+the boot slot and restarts. The trial is the bootloader's rollback
+(`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): pending verify until confirmed,
+any restart before that boots the previous slot, and the 180 s timeout calls
+`esp_ota_mark_app_invalid_rollback_and_reboot`. Partition table
+`client/esp32/partitions.csv` (two 1.875 MB slots, storage at 0x3D0000); a
+board with the older single-slot table needs one USB flash.
 
 Invariant: the appliances never contact the Internet themselves. Time
 comes from the router, else from the core's SNTP answer on UDP 4721

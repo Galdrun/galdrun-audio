@@ -637,6 +637,8 @@ json::Value ClientCommandHandler::handle(const ControlRequest& request)
         const std::string reason = self_update::unsupportedReason();
         response["version"] = json::Value(versionString());
         response["target"] = json::Value(self_update::releaseTarget());
+        if (*self_update::releaseImage() != '\0')
+            response["image"] = json::Value(self_update::releaseImage());
         response["supported"] = json::Value(reason.empty());
         if (!reason.empty())
             response["reason"] = json::Value(reason);
@@ -660,7 +662,7 @@ json::Value ClientCommandHandler::handle(const ControlRequest& request)
         if (runtime_.updateTrial || self_update::trialPending())
             return makeControlError(request, control_error::kUnavailable,
                                     "the last update is still on trial");
-        if (!fileutil::exists(self_update::packagePath()))
+        if (!self_update::packageReady())
             return makeControlError(request, control_error::kInvalidArgument,
                                     "no package: upload it with POST /api/update");
         if (runtime_.updateAction.empty())

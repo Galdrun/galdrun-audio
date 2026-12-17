@@ -260,7 +260,9 @@ Keep ownership straight when changing settings:
   downloads the asset for the client's `target`, checks GitHub's published
   SHA-256, and uploads it to the client's control port (`POST /api/update`,
   found through the core's `discovery.clients`), never through the core.
-  Clients never reach the Internet; client side: [client.md](client.md),
+  A client whose `getUpdate` names an `image` (ESP32 boards:
+  `galdrun-client.bin`, target = board name) gets only that entry of the
+  `.zip`, with the entry's own SHA-256. Clients never reach the Internet; client side: [client.md](client.md),
   Self update. Version comparison uses the release tag against the client's
   CMake `project(VERSION)`, so bump that for every release. The release list,
   local packages and checked downloads are `Web/Updates/ReleasePackages.cs`,

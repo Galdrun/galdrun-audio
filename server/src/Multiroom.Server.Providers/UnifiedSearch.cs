@@ -69,7 +69,7 @@ public sealed class UnifiedSearch(ProviderRegistry providers, TimeSpan timeout,
             if (!provider.IsSuccess)
                 asked.Add(Task.FromResult(new SearchAnswer(id, null, Failed(id, provider.Failure))));
             else if (provider.Value is ISearchProvider searcher)
-                asked.Add(SearchBoundedAsync(id, searcher, text, kinds, offset, limit, cancellationToken));
+                asked.Add(SearchBoundedAsync(id, provider.Value, searcher, text, kinds, offset, limit, cancellationToken));
         }
         var answers = await Task.WhenAll(asked).ConfigureAwait(false);
 
@@ -84,7 +84,8 @@ public sealed class UnifiedSearch(ProviderRegistry providers, TimeSpan timeout,
         {
             if (items is null)
             {
-                failures.Add(failure!);
+                if (failure is not null)
+                    failures.Add(failure);
                 continue;
             }
             tracks.AddRange(items.Tracks);
@@ -149,14 +150,19 @@ public sealed class UnifiedSearch(ProviderRegistry providers, TimeSpan timeout,
         }
     }
 
-    // A provider that ignores its cancellation is not waited for either.
-    private async Task<SearchAnswer> SearchBoundedAsync(string id, ISearchProvider searcher, string text,
-        SearchKinds kinds, int offset, int limit, CancellationToken cancellationToken)
+    // A provider that ignores its cancellation is not waited for either. One
+    // still waiting for its owner to sign in is not asked, and is no failure.
+    private async Task<SearchAnswer> SearchBoundedAsync(string id, IProvider provider, ISearchProvider searcher,
+        string text, SearchKinds kinds, int offset, int limit, CancellationToken cancellationToken)
     {
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         bounded.CancelAfter(timeout);
         try
         {
+            var status = await provider.GetStatusAsync(bounded.Token)
+                .WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+            if (status.State == ProviderState.AuthRequired)
+                return new SearchAnswer(id, null, null);
             var answer = await searcher.SearchAsync(text, kinds, offset, limit, bounded.Token)
                 .WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
             return answer.IsSuccess
@@ -180,6 +186,6 @@ public sealed class UnifiedSearch(ProviderRegistry providers, TimeSpan timeout,
     private static SearchFailure Failed(string id, Failure<ProviderError> failure) =>
         new(id, ApiError.From(failure).Error, failure.Detail);
 
-    // Items or a failure, never both.
+    // Items or a failure, never both; neither for a provider not asked.
     private sealed record SearchAnswer(string Id, CatalogItems? Items, SearchFailure? Failure);
 }

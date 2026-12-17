@@ -233,10 +233,9 @@ public sealed partial class ApiTests : IAsyncDisposable
         var fake = result["sources"]!.AsArray().Single(s => s!["provider"]!.GetValue<string>() == "fake")!;
         Assert.Equal((1, 1), (fake["tracks"]!.GetValue<int>(), fake["stations"]!.GetValue<int>()));
         var failures = result["failures"]!.AsArray();
-        // Tidal is registered without a client id, and says so.
-        Assert.Equal(["tidal", "slow"], failures.Select(f => f!["provider"]!.GetValue<string>()));
-        Assert.Equal("unavailable", failures[0]!["error"]!.GetValue<string>());
-        var failure = failures[1]!;
+        // Tidal is not signed in: it is not asked, and is no failure.
+        var failure = Assert.Single(failures)!;
+        Assert.Equal("slow", failure["provider"]!.GetValue<string>());
         Assert.Equal("timeout", failure["error"]!.GetValue<string>());
         Assert.Equal("no answer within 300 ms", failure["message"]!.GetValue<string>());
 

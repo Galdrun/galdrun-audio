@@ -10,7 +10,14 @@ tags:
 ---
 # ESP32 Client Boards (`client/esp32/`)
 
-Doc: `client/esp32/README.md`. Same client code; ESP-specific: `client/src/audio/esp32/` (`I2sBackend`, `Es8388`), `client/esp32/main/` (`app_main.cpp`, `WebUi`, `CaptiveDns`, `WifiSettings`). Status (confirmed by user 2026-12-08): ESP32-A1S runs on hardware; Wi-Fi is the bottleneck (max ~96 kHz/24 bit in good conditions), accepted limitation. ESP32-S31 + PCM5122 prototypes listed, untested. See [[Device Testbench]]. Not Buildroot; no self-update.
+Doc: `client/esp32/README.md`. Same client code; ESP-specific: `client/src/audio/esp32/` (`I2sBackend`, `Es8388`), `client/esp32/main/` (`app_main.cpp`, `WebUi`, `CaptiveDns`, `WifiSettings`). Status (confirmed by user 2026-12-08): ESP32-A1S runs on hardware; Wi-Fi is the bottleneck (max ~96 kHz/24 bit in good conditions), accepted limitation. ESP32-S31 + PCM5122 prototypes listed, untested. See [[Device Testbench]]. Not Buildroot.
+
+## OTA update (added 2026-12-17, verified on A1S COM6, 8 MB flash)
+- [update] Server-driven like other clients: `getUpdate` gives `target`=board (`esp32-a1s`), `image`=`galdrun-client.bin`; server (`ClientUpdates.cs`) extracts that entry from `galdrun-client-v<ver>-<board>.zip` and uploads it with the entry's SHA-256
+- [update] `ControlHttp.cpp` streams `/api/update` body into `self_update::writePackagePart` (all platforms; no 32 MiB in-memory buffer). ESP: `esp_ota_begin(OTA_WITH_SEQUENTIAL_WRITES)`, SHA-256 + image + project-name check at finish; hand-over = `esp_ota_set_boot_partition` + restart. 1.77 MB upload ~11 s
+- [update] Trial = bootloader rollback (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): restart before confirm boots previous slot (tested by reset during trial); 180 s without session -> `esp_ota_mark_app_invalid_rollback_and_reboot`
+- [layout] `partitions.csv`: nvs 0x9000/16K, otadata 0xd000, phy 0xf000, ota_0 0x10000 + ota_1 0x1F0000 (0x1E0000 each, app ~0x1B0DF0 = 10% free), storage 0x3D0000/192K. Pre-OTA boards (factory slot, storage 0x290000) need one USB flash and lose settings unless migrated (littlefs superblock: block 4096, name_max 255, attr_max 1022)
+- [pitfall] App growing past ~1.9 MB no longer fits two slots on 4 MB A1S modules
 
 ## Boards (`client/esp32/boards/<board>.defaults` + optional `.inputs.json`)
 - [board] `esp32-a1s`: AI-Thinker ESP32 Audio Kit v2.2, ES8388 codec, KEY1 setup, KEY3–6; KEY2 (GPIO13) shares SD DIP line

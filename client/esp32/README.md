@@ -60,6 +60,21 @@ Each build also copies the flash images to `releases/client/<board>`, which can
 be flashed from there with esptool alone (see the README it contains). The
 images of one chip do not boot on another.
 
+## Updates
+
+Once flashed by USB, a board is updated by the server like any other client
+(`../include/app/SelfUpdate.h`): it takes `galdrun-client.bin` out of the
+board's release archive (`galdrun-client-v<version>-<board>.zip`) and uploads
+it. The board writes it into its other app slot while it keeps running, checks
+it, and restarts into it. The new image runs on trial until it reaches the
+server; a restart before that boots the previous one again, as does no
+session within 180 s.
+
+`partitions.csv` has the two app slots (1.875 MB each; the app is about
+1.7 MB) and a 192 KB `storage` at its end. A board flashed before the slots
+existed has its `storage` elsewhere: one USB flash of the full image set moves
+it to the new layout, and the board starts in setup mode with no settings.
+
 ## Wi-Fi and the settings page
 
 A board without `/data/wifi.json` starts in setup mode: it opens an access

@@ -40,15 +40,25 @@ bool isTrustedHost(const std::string& hostHeader);
 // True when the buffered bytes start an HTTP request rather than a line.
 bool looksLikeHttpRequest(const std::string& inbox);
 
-// How many bytes a request starting like `inbox` may buffer: lineLimit, or
-// more for POST /api/update, the server's upload of a client release.
-size_t httpRequestLimit(const std::string& inbox, size_t lineLimit);
+// The body of POST /api/update while it comes in, one per connection: each
+// piece goes to the package (self_update) and leaves the inbox, so the
+// package is never held in memory whole.
+struct HttpUpload
+{
+    bool active = false;  // the inbox holds body bytes, not a request
+    size_t remaining = 0; // body bytes still to come
+    unsigned package = 0; // self_update's number; 0: the body is read and dropped
+    std::string sha256;   // X-Galdrun-Sha256, for the update command
+    std::string refusal;  // the answer once a dropped body is in
+};
 
 // Consumes one complete request from `inbox` and puts the whole response,
 // headers and body, in `response`. False while the request is incomplete;
-// then nothing is consumed. The caller closes the connection after sending,
-// except GET /api/input-events: inputEvents is set and SSE continues on it.
+// then nothing is consumed, except the body of POST /api/update, which
+// `upload` takes piece by piece. The caller closes the connection after
+// sending, except GET /api/input-events: inputEvents is set and SSE
+// continues on it.
 bool serveHttpRequest(std::string& inbox, IControlHandler& handler, std::string& response,
-                      bool* inputEvents = nullptr);
+                      HttpUpload& upload, bool* inputEvents = nullptr);
 
 } // namespace multiroom

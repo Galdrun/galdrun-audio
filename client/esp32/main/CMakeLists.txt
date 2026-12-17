@@ -46,7 +46,7 @@ idf_component_register(
         "${shared}/discovery/include"
     PRIV_REQUIRES
         esp_driver_gpio esp_driver_i2c esp_driver_pcnt esp_driver_i2s esp_event esp_http_server esp_netif esp_timer
-        esp_wifi nvs_flash pthread littlefs)
+        esp_wifi nvs_flash pthread littlefs app_update mbedtls)
 
 # The ESP-IDF build already runs -Wall -Werror=all; these are the rest of what
 # cmake/MultiroomWarnings.cmake applies on the other platforms.

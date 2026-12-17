@@ -135,6 +135,32 @@ MULTIROOM_TEST(update_reports_its_target_and_is_refused_without_an_updater)
     CHECK(fixture.runtime.updateAction.empty());
 }
 
+MULTIROOM_TEST(an_update_package_is_written_piece_by_piece_and_a_newer_upload_wins)
+{
+    const std::string package = self_update::packagePath();
+    fileutil::removeFile(package);
+    std::string error;
+    const unsigned first = self_update::beginPackage(6, std::string(64, 'a'), error);
+    CHECK(first != 0);
+    CHECK(self_update::writePackagePart(first, "abc", 3, error));
+    CHECK(!self_update::packageReady()); // not before all of it is in
+
+    // A second upload drops the first, whose pieces are refused from then on.
+    const unsigned second = self_update::beginPackage(6, std::string(64, 'b'), error);
+    CHECK(second != 0 && second != first);
+    CHECK(!self_update::writePackagePart(first, "def", 3, error));
+    CHECK(self_update::writePackagePart(second, "uvw", 3, error));
+    CHECK(self_update::writePackagePart(second, "xyz", 3, error));
+    CHECK(!self_update::finishPackage(first, error));
+    CHECK(self_update::finishPackage(second, error));
+    CHECK(self_update::packageReady());
+    std::string text;
+    CHECK(fileutil::readTextFile(package, text, error));
+    CHECK_EQ(text, std::string("uvwxyz"));
+    CHECK(!fileutil::exists(package + ".part"));
+    fileutil::removeFile(package);
+}
+
 MULTIROOM_TEST(another_clients_update_trial_is_reported_for_the_whole_folder)
 {
     // The trial marker beside this test binary, as the updater writes it.

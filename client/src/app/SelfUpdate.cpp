@@ -3,10 +3,17 @@
 #include "util/FileUtil.h"
 
 #include <cstdio>
+#include <mutex>
 
-#if defined(_WIN32)
+#if defined(ESP_PLATFORM)
+#include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
+#include "mbedtls/sha256.h"
+#include <cstring>
+#elif defined(_WIN32)
 #include <windows.h>
-#elif defined(__linux__) && !defined(ESP_PLATFORM)
+#elif defined(__linux__)
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -70,6 +77,66 @@ std::string& trialOwner()
 }
 #endif
 
+// The upload being received, written by the control server's thread; the
+// update command and the hand-over read what it left from the main loop.
+struct Upload
+{
+    unsigned number = 0; // 0: none
+#if defined(ESP_PLATFORM)
+    esp_ota_handle_t handle = 0;
+    const esp_partition_t* slot = nullptr;
+    mbedtls_sha256_context sha;
+    std::string expected;
+#else
+    std::FILE* file = nullptr;
+#endif
+};
+
+std::mutex g_packageMutex;
+Upload g_upload;
+unsigned g_lastPackage = 0;
+#if defined(ESP_PLATFORM)
+const char* const kTag = MULTIROOM_BRAND_SLUG;
+// The slot holding a complete, checked image, and that image's SHA-256.
+const esp_partition_t* g_readySlot = nullptr;
+std::string g_readySha256;
+
+bool runningOnTrial()
+{
+    esp_ota_img_states_t state;
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    return running != nullptr && esp_ota_get_state_partition(running, &state) == ESP_OK &&
+           state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+std::string hex(const unsigned char* data, size_t size)
+{
+    static const char kDigits[] = "0123456789abcdef";
+    std::string out;
+    for (size_t i = 0; i < size; ++i)
+    {
+        out += kDigits[data[i] >> 4];
+        out += kDigits[data[i] & 15];
+    }
+    return out;
+}
+#endif
+
+// With g_packageMutex held.
+void dropUpload()
+{
+    if (g_upload.number == 0)
+        return;
+#if defined(ESP_PLATFORM)
+    esp_ota_abort(g_upload.handle);
+    mbedtls_sha256_free(&g_upload.sha);
+#else
+    std::fclose(g_upload.file);
+    fileutil::removeFile(packagePath() + ".part");
+#endif
+    g_upload = Upload();
+}
+
 #if defined(_WIN32)
 std::string base64(const std::string& text)
 {
@@ -121,7 +188,7 @@ std::string argumentTail()
 const char* releaseTarget()
 {
 #if defined(ESP_PLATFORM)
-    return "";
+    return MULTIROOM_BOARD; // an image only plays through its own board's wiring
 #elif defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
     return "windows-x64";
 #elif defined(__linux__) && defined(__x86_64__)
@@ -141,10 +208,21 @@ const char* releaseTarget()
 #endif
 }
 
+const char* releaseImage()
+{
+#if defined(ESP_PLATFORM)
+    return MULTIROOM_BRAND_SLUG "-client.bin";
+#else
+    return "";
+#endif
+}
+
 std::string unsupportedReason()
 {
 #if defined(ESP_PLATFORM)
-    return "ESP32 boards are updated by flashing them";
+    if (esp_ota_get_next_update_partition(nullptr) == nullptr)
+        return "this board's flash has no second app slot; flash it once by USB";
+    return {};
 #else
     if (*releaseTarget() == '\0')
         return "there is no release for this architecture";
@@ -185,30 +263,135 @@ std::string packagePath()
 #endif
 }
 
-bool writePackage(const char* data, size_t size, std::string& error)
+unsigned beginPackage(size_t size, const std::string& sha256, std::string& error)
 {
+    std::lock_guard<std::mutex> lock(g_packageMutex);
+    dropUpload();
 #if defined(ESP_PLATFORM)
-    (void)data;
-    (void)size;
-    error = "unsupported";
-    return false;
+    const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
+    if (slot == nullptr)
+    {
+        error = "no app slot to write";
+        return 0;
+    }
+    if (size > slot->size)
+    {
+        error = "the image (" + std::to_string(size) + " bytes) is larger than the app slot (" +
+                std::to_string(slot->size) + " bytes)";
+        return 0;
+    }
+    // Written over from here on, so no longer what the update command boots.
+    if (g_readySlot == slot)
+        g_readySlot = nullptr;
+    // Erased as it is written, not all at once up front: one sector at a time
+    // keeps the flash cache, and with it Wi-Fi and the audio, running.
+    const esp_err_t result = esp_ota_begin(slot, OTA_WITH_SEQUENTIAL_WRITES, &g_upload.handle);
+    if (result != ESP_OK)
+    {
+        error = std::string("cannot write the app slot: ") + esp_err_to_name(result);
+        g_upload = Upload();
+        return 0;
+    }
+    g_upload.slot = slot;
+    g_upload.expected = sha256;
+    mbedtls_sha256_init(&g_upload.sha);
+    mbedtls_sha256_starts(&g_upload.sha, 0);
 #else
+    (void)size;
+    (void)sha256; // the updater script checks it
     if (!fileutil::createDirectories(workDirectory()))
     {
         error = "cannot create " + workDirectory();
-        return false;
+        return 0;
     }
-    const std::string target = packagePath();
-    const std::string part = target + ".part";
-    std::FILE* file = fileutil::openFile(part, "wb");
-    if (file == nullptr)
+    const std::string part = packagePath() + ".part";
+    g_upload.file = fileutil::openFile(part, "wb");
+    if (g_upload.file == nullptr)
     {
         error = "cannot write " + part;
+        return 0;
+    }
+#endif
+    if (++g_lastPackage == 0)
+        ++g_lastPackage;
+    g_upload.number = g_lastPackage;
+    return g_upload.number;
+}
+
+bool writePackagePart(unsigned package, const char* data, size_t size, std::string& error)
+{
+    std::lock_guard<std::mutex> lock(g_packageMutex);
+    if (package == 0 || package != g_upload.number)
+    {
+        error = "another upload replaced this one";
         return false;
     }
-    const bool written = std::fwrite(data, 1, size, file) == size;
-    const bool closed = std::fclose(file) == 0;
-    if (!written || !closed || !fileutil::renameFile(part, target))
+#if defined(ESP_PLATFORM)
+    const esp_err_t result = esp_ota_write(g_upload.handle, data, size);
+    if (result != ESP_OK)
+    {
+        error = std::string("cannot write the app slot: ") + esp_err_to_name(result);
+        dropUpload();
+        return false;
+    }
+    mbedtls_sha256_update(&g_upload.sha, reinterpret_cast<const unsigned char*>(data), size);
+#else
+    if (std::fwrite(data, 1, size, g_upload.file) != size)
+    {
+        error = "cannot write " + packagePath() + ".part";
+        dropUpload();
+        return false;
+    }
+#endif
+    return true;
+}
+
+bool finishPackage(unsigned package, std::string& error)
+{
+    std::lock_guard<std::mutex> lock(g_packageMutex);
+    if (package == 0 || package != g_upload.number)
+    {
+        error = "another upload replaced this one";
+        return false;
+    }
+#if defined(ESP_PLATFORM)
+    unsigned char digest[32];
+    mbedtls_sha256_finish(&g_upload.sha, digest);
+    mbedtls_sha256_free(&g_upload.sha);
+    const std::string actual = hex(digest, sizeof(digest));
+    const esp_partition_t* slot = g_upload.slot;
+    const std::string expected = g_upload.expected;
+    // esp_ota_end releases the handle whatever it answers.
+    const esp_err_t result = esp_ota_end(g_upload.handle);
+    g_upload = Upload();
+    if (actual != expected)
+    {
+        error = "the image's SHA-256 is " + actual + ", not " + expected;
+        return false;
+    }
+    // Checks the image's header, segments and chip.
+    if (result != ESP_OK)
+    {
+        error = std::string("not an image for this chip: ") + esp_err_to_name(result);
+        return false;
+    }
+    esp_app_desc_t description;
+    if (esp_ota_get_partition_description(slot, &description) != ESP_OK ||
+        std::strcmp(description.project_name, MULTIROOM_BRAND_SLUG "-client") != 0)
+    {
+        error = "not a " MULTIROOM_BRAND_SLUG "-client image";
+        return false;
+    }
+    g_readySlot = slot;
+    g_readySha256 = actual;
+    ESP_LOGI(kTag, "update image %s written to %s", description.version, slot->label);
+    return true;
+#else
+    const std::string target = packagePath();
+    const std::string part = target + ".part";
+    const bool closed = std::fclose(g_upload.file) == 0;
+    g_upload = Upload();
+    if (!closed || !fileutil::renameFile(part, target))
     {
         fileutil::removeFile(part);
         error = "cannot write " + target;
@@ -218,11 +401,30 @@ bool writePackage(const char* data, size_t size, std::string& error)
 #endif
 }
 
+void abortPackage(unsigned package)
+{
+    std::lock_guard<std::mutex> lock(g_packageMutex);
+    if (package != 0 && package == g_upload.number)
+        dropUpload();
+}
+
+bool packageReady()
+{
+#if defined(ESP_PLATFORM)
+    std::lock_guard<std::mutex> lock(g_packageMutex);
+    return g_readySlot != nullptr;
+#else
+    return fileutil::exists(packagePath());
+#endif
+}
+
 Trial beginTrial(const std::string& configPath)
 {
 #if defined(ESP_PLATFORM)
+    // A trial that restarted before confirming never gets here: the bootloader
+    // has booted the previous slot instead.
     (void)configPath;
-    return Trial::None;
+    return runningOnTrial() ? Trial::Running : Trial::None;
 #else
     // "pending <config>" or "running <config>"; no config names any client.
     std::string text;
@@ -247,7 +449,7 @@ Trial beginTrial(const std::string& configPath)
 bool trialPending()
 {
 #if defined(ESP_PLATFORM)
-    return false;
+    return runningOnTrial();
 #else
     return fileutil::exists(trialPath());
 #endif
@@ -255,13 +457,16 @@ bool trialPending()
 
 void confirmTrial()
 {
-#if !defined(ESP_PLATFORM)
+#if defined(ESP_PLATFORM)
+    esp_ota_mark_app_valid_cancel_rollback();
+#else
     fileutil::removeFile(trialPath());
 #endif
 }
 
 void deferTrial()
 {
+    // The ESP32 has no normal stop: any restart during the trial rolls back.
 #if !defined(ESP_PLATFORM)
     std::string error;
     fileutil::writeTextFileAtomic(trialPath(), "pending " + trialOwner() + "\n", error);
@@ -272,13 +477,36 @@ bool handOver(const std::string& action, const std::string& sha256,
               const std::string& configPath, int argc, char** argv, std::string& error)
 {
 #if defined(ESP_PLATFORM)
-    (void)action;
-    (void)sha256;
     (void)configPath;
     (void)argc;
     (void)argv;
-    error = "unsupported";
-    return false;
+    if (action == "rollback")
+    {
+        // Returns only when there is no previous slot to go back to.
+        const esp_err_t result = esp_ota_mark_app_invalid_rollback_and_reboot();
+        error = std::string("cannot roll back: ") + esp_err_to_name(result);
+    }
+    else
+    {
+        std::lock_guard<std::mutex> lock(g_packageMutex);
+        if (g_readySlot == nullptr)
+            error = "no package: upload it with POST /api/update";
+        else if (sha256 != g_readySha256)
+            error = "the uploaded image's SHA-256 is " + g_readySha256 + ", not " + sha256;
+        else
+        {
+            const esp_err_t result = esp_ota_set_boot_partition(g_readySlot);
+            if (result == ESP_OK)
+            {
+                ESP_LOGI(kTag, "restarting into %s", g_readySlot->label);
+                esp_restart();
+            }
+            error = std::string("cannot boot the new slot: ") + esp_err_to_name(result);
+        }
+    }
+    // Nothing else would start the client again.
+    ESP_LOGE(kTag, "%s; restarting", error.c_str());
+    esp_restart();
 #elif defined(_WIN32)
     (void)argc;
     (void)argv;

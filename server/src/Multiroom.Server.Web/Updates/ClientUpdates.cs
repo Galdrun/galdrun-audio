@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -31,8 +33,10 @@ public sealed record ClientUpdateView(
 // Client updates without the clients ever reaching the Internet: this server
 // fetches the release package and uploads it to the client's control port
 // (POST /api/update), which hands it to the updater shipped with the client
-// (client/include/app/SelfUpdate.h). The client is found by its beacon,
-// through the core, like its other settings.
+// (client/include/app/SelfUpdate.h). A client that names an image in getUpdate
+// (the ESP32's galdrun-client.bin) gets that file out of the .zip instead,
+// with its own hash. The client is found by its beacon, through the core,
+// like its other settings.
 public sealed partial class ClientUpdates : IDisposable
 {
     // What a client answered, for the clients list; asked again sooner when
@@ -165,7 +169,22 @@ public sealed partial class ClientUpdates : IDisposable
             var file = await _packages.DownloadAsync(latest, ct).ConfigureAwait(false);
             if (!file.IsSuccess)
                 return file.Failure;
-            var sent = await UploadAsync(found.Value, file.Value.Path, file.Value.Sha256, ct).ConfigureAwait(false);
+            Result<bool, UpdateError> sent;
+            if (info.Value.Image is { } image)
+            {
+                var extracted = await ImageOfAsync(file.Value.Path, latest.Name, image, ct).ConfigureAwait(false);
+                if (!extracted.IsSuccess)
+                    return extracted.Failure;
+                using var bytes = new MemoryStream(extracted.Value, writable: false);
+                sent = await UploadAsync(found.Value, bytes, Convert.ToHexStringLower(SHA256.HashData(extracted.Value)), ct)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                var stream = File.OpenRead(file.Value.Path);
+                await using (stream.ConfigureAwait(false))
+                    sent = await UploadAsync(found.Value, stream, file.Value.Sha256, ct).ConfigureAwait(false);
+            }
             if (!sent.IsSuccess)
                 return sent.Failure;
         }
@@ -186,8 +205,10 @@ public sealed partial class ClientUpdates : IDisposable
 
     private sealed record Target(string Address, int Port);
 
+    // Image: the file of the release archive the client takes instead of the
+    // archive (the ESP32's app image), null for the whole archive.
     private sealed record ClientInfo(string Version, string Target, bool Supported, string? Reason, bool Trial,
-        bool Updating);
+        bool Updating, string? Image);
 
     private async Task<Result<Target, UpdateError>> FindAsync(string client, CancellationToken ct)
     {
@@ -223,33 +244,59 @@ public sealed partial class ClientUpdates : IDisposable
             root.TryGetProperty("supported", out var s) && s.ValueKind == JsonValueKind.True,
             String(root, "reason"),
             root.TryGetProperty("trial", out var t) && t.ValueKind == JsonValueKind.True,
-            root.TryGetProperty("updating", out var u) && u.ValueKind == JsonValueKind.True));
+            root.TryGetProperty("updating", out var u) && u.ValueKind == JsonValueKind.True,
+            String(root, "image")));
     }
 
-    private async Task<Result<bool, UpdateError>> UploadAsync(Target target, string path, string sha256,
+    // The entry of that name in a .zip release archive, wherever in it.
+    private static async Task<Result<byte[], UpdateError>> ImageOfAsync(string path, string package, string image,
         CancellationToken ct)
     {
-        var stream = File.OpenRead(path);
-        await using (stream.ConfigureAwait(false))
+        if (!package.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            return Result.Fail(UpdateError.Failed, $"{package}: not a .zip, so {image} cannot be taken out of it");
+        try
         {
-            using var body = new StreamContent(stream);
-            body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            body.Headers.Add("X-Galdrun-Sha256", sha256);
-            try
+            var archive = await ZipFile.OpenReadAsync(path, ct).ConfigureAwait(false);
+            await using (archive.ConfigureAwait(false))
             {
-                using var response = await _clients.PostAsync(ApiOf(target, "/api/update"), body, ct)
-                    .ConfigureAwait(false);
-                var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                // Refused before the update command: a plain-text reason.
-                if (!response.IsSuccessStatusCode)
-                    return Result.Fail(response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable
-                        ? UpdateError.Unavailable : UpdateError.Failed, text.Trim());
-                return ParseAnswer(text, _ => true);
+                var entry = archive.Entries.FirstOrDefault(e => e.Name == image);
+                if (entry is null)
+                    return Result.Fail(UpdateError.Failed, $"{package} has no {image}");
+                var stream = await entry.OpenAsync(ct).ConfigureAwait(false);
+                await using (stream.ConfigureAwait(false))
+                {
+                    using var copy = new MemoryStream();
+                    await stream.CopyToAsync(copy, ct).ConfigureAwait(false);
+                    return copy.ToArray();
+                }
             }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
-            {
-                return Result.Fail(UpdateError.Unreachable, $"{target.Address}:{target.Port}: {e.Message}");
-            }
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return Result.Fail(UpdateError.Failed, $"{package}: {e.Message}");
+        }
+    }
+
+    private async Task<Result<bool, UpdateError>> UploadAsync(Target target, Stream package, string sha256,
+        CancellationToken ct)
+    {
+        using var body = new StreamContent(package);
+        body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        body.Headers.Add("X-Galdrun-Sha256", sha256);
+        try
+        {
+            using var response = await _clients.PostAsync(ApiOf(target, "/api/update"), body, ct)
+                .ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            // Refused before the update command: a plain-text reason.
+            if (!response.IsSuccessStatusCode)
+                return Result.Fail(response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable
+                    ? UpdateError.Unavailable : UpdateError.Failed, text.Trim());
+            return ParseAnswer(text, _ => true);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return Result.Fail(UpdateError.Unreachable, $"{target.Address}:{target.Port}: {e.Message}");
         }
     }
 

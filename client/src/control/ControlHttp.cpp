@@ -17,9 +17,8 @@ namespace {
 // so that cap never answers an HTTP request with a JSON line.
 const size_t kMaxHeaderBytes = 8 * 1024;
 const size_t kMaxBodyBytes = 32 * 1024;
-// A client release package (a few MB); kept in memory until it is complete.
+// A client release package (a few MB); written as it arrives.
 const size_t kMaxUpdateBytes = 32 * 1024 * 1024;
-const char kUpdateRequest[] = "POST /api/update ";
 
 std::string trim(const std::string& text)
 {
@@ -44,6 +43,43 @@ std::string makeResponse(const char* status, const char* contentType, const std:
 std::string textResponse(const char* status, const std::string& message)
 {
     return makeResponse(status, "text/plain; charset=utf-8", message);
+}
+
+// The next piece of an upload's body; once all of it is in, the answer: the
+// refusal, or the update command's.
+bool continueUpload(std::string& inbox, IControlHandler& handler, std::string& response,
+                    HttpUpload& upload)
+{
+    const size_t take = inbox.size() < upload.remaining ? inbox.size() : upload.remaining;
+    std::string reason;
+    if (upload.package != 0 && take > 0 &&
+        !self_update::writePackagePart(upload.package, inbox.data(), take, reason))
+    {
+        self_update::abortPackage(upload.package);
+        upload.package = 0;
+        upload.refusal = textResponse("500 Internal Server Error", reason);
+    }
+    upload.remaining -= take;
+    inbox.clear(); // one request per connection; anything after it is dropped
+    if (upload.remaining > 0)
+        return false;
+
+    const HttpUpload done = upload;
+    upload = HttpUpload();
+    if (done.package == 0)
+        response = done.refusal;
+    else if (!self_update::finishPackage(done.package, reason))
+        response = textResponse("500 Internal Server Error", reason);
+    else
+    {
+        json::Value request = json::Value::makeObject();
+        request["command"] = json::Value("update");
+        request["params"] = json::Value::makeObject();
+        request["params"]["sha256"] = json::Value(done.sha256);
+        response = makeResponse("200 OK", "application/json",
+                                dispatchControlLine(json::serialize(request), handler));
+    }
+    return true;
 }
 
 } // namespace
@@ -86,18 +122,13 @@ bool looksLikeHttpRequest(const std::string& inbox)
     return false;
 }
 
-size_t httpRequestLimit(const std::string& inbox, size_t lineLimit)
-{
-    if (inbox.compare(0, sizeof(kUpdateRequest) - 1, kUpdateRequest) == 0)
-        return kMaxHeaderBytes + kMaxUpdateBytes;
-    return lineLimit;
-}
-
 bool serveHttpRequest(std::string& inbox, IControlHandler& handler, std::string& response,
-                      bool* inputEvents)
+                      HttpUpload& upload, bool* inputEvents)
 {
     if (inputEvents != nullptr)
         *inputEvents = false;
+    if (upload.active)
+        return continueUpload(inbox, handler, response, upload);
     const size_t headerEnd = inbox.find("\r\n\r\n");
     if (headerEnd == std::string::npos)
     {
@@ -155,36 +186,33 @@ bool serveHttpRequest(std::string& inbox, IControlHandler& handler, std::string&
     }
 
     const size_t bodyStart = headerEnd + 4;
-    if (inbox.size() < bodyStart + contentLength)
-        return false;
 
     // The server's upload of a client release (app/SelfUpdate.h). Not a
-    // browser's: application/octet-stream needs a preflight cross-site.
+    // browser's: application/octet-stream needs a preflight cross-site. A
+    // refused body is still read before the answer, which would otherwise race
+    // the rest of it and lose to a reset.
     if (target == "/api/update")
     {
         std::string reason;
+        upload = HttpUpload();
+        upload.active = true;
+        upload.remaining = contentLength;
+        upload.sha256 = sha256;
         if (method != "POST")
-            response = textResponse("405 Method Not Allowed", "use POST");
+            upload.refusal = textResponse("405 Method Not Allowed", "use POST");
         else if (contentType.compare(0, 24, "application/octet-stream") != 0)
-            response = textResponse("415 Unsupported Media Type", "the body must be application/octet-stream");
+            upload.refusal = textResponse("415 Unsupported Media Type", "the body must be application/octet-stream");
         else if (!isTrustedHost(host))
-            response = textResponse("403 Forbidden", "open this page by the client's address");
+            upload.refusal = textResponse("403 Forbidden", "open this page by the client's address");
         else if (!(reason = self_update::unsupportedReason()).empty())
-            response = textResponse("503 Service Unavailable", reason);
-        else if (!self_update::writePackage(inbox.data() + bodyStart, contentLength, reason))
-            response = textResponse("500 Internal Server Error", reason);
-        else
-        {
-            json::Value request = json::Value::makeObject();
-            request["command"] = json::Value("update");
-            request["params"] = json::Value::makeObject();
-            request["params"]["sha256"] = json::Value(sha256);
-            response = makeResponse("200 OK", "application/json",
-                                    dispatchControlLine(json::serialize(request), handler));
-        }
-        inbox.clear();
-        return true;
+            upload.refusal = textResponse("503 Service Unavailable", reason);
+        else if ((upload.package = self_update::beginPackage(contentLength, sha256, reason)) == 0)
+            upload.refusal = textResponse("500 Internal Server Error", reason);
+        inbox.erase(0, bodyStart);
+        return continueUpload(inbox, handler, response, upload);
     }
+    if (inbox.size() < bodyStart + contentLength)
+        return false;
     const std::string body = inbox.substr(bodyStart, contentLength);
     inbox.clear(); // one request per connection; anything after it is dropped
 

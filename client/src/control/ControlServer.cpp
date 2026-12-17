@@ -93,6 +93,7 @@ struct Connection
     bool closing = false; // flush the outbox, then drop the connection
     bool inputEvents = false;
     uint64_t inputSequence = 0;
+    HttpUpload upload;
     std::chrono::steady_clock::time_point lastActivity = std::chrono::steady_clock::now();
 };
 
@@ -611,7 +612,7 @@ bool ControlServer::Impl::serviceRead(Connection& connection)
     connection.inbox.append(readBuffer, static_cast<size_t>(received));
     processLines(connection);
 
-    if (connection.inbox.size() > httpRequestLimit(connection.inbox, kMaxRequestBytes))
+    if (connection.inbox.size() > kMaxRequestBytes)
     {
         json::Value response = json::Value::makeObject();
         response["ok"] = json::Value(false);
@@ -665,11 +666,12 @@ void ControlServer::Impl::processLines(Connection& connection)
         return;
     }
     // A browser instead of a line client: one request, then the connection
-    // closes once the response is out.
-    if (looksLikeHttpRequest(connection.inbox))
+    // closes once the response is out. An upload's body is no request.
+    if (connection.upload.active || looksLikeHttpRequest(connection.inbox))
     {
         bool inputStream = false;
-        if (serveHttpRequest(connection.inbox, *handler, connection.outbox, &inputStream))
+        if (serveHttpRequest(connection.inbox, *handler, connection.outbox, connection.upload,
+                             &inputStream))
         {
             connection.closing = !inputStream;
             if (inputStream)

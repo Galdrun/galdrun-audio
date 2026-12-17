@@ -16,3 +16,8 @@ Replace `COM5` with the board's port (`/dev/ttyUSB0` on Linux). The `storage`
 partition is not flashed; the client formats it on first start and writes the
 board's buttons to `client.json` there. Wi-Fi setup and settings are described
 in `client/esp32/README.md`.
+
+After this, the server updates the board over the network with
+`galdrun-client.bin` alone; USB is only needed again to recover a board. A
+board last flashed before the two app slots existed loses its settings with
+this flash (its `storage` moves) and starts in setup mode.

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -86,6 +87,34 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_client_that_names_an_image_gets_only_that_file_of_the_zip()
+    {
+        await _link.StartAsync(Ct);
+        await _events.Done.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        _client.Target = "esp32-a1s";
+        _client.Image = "galdrun-client.bin";
+        var image = Encoding.UTF8.GetBytes("not really an app image");
+        using (var zip = ZipFile.Open(Path.Combine(_directory, "galdrun-client-v0.2.0-esp32-a1s.zip"), ZipArchiveMode.Create))
+        {
+            foreach (var (name, bytes) in new[]
+                     {
+                         ("galdrun-client-v0.2.0-esp32-a1s/bootloader/bootloader.bin", "boot"u8.ToArray()),
+                         ("galdrun-client-v0.2.0-esp32-a1s/galdrun-client.bin", image),
+                     })
+            {
+                using var entry = zip.CreateEntry(name).Open();
+                entry.Write(bytes);
+            }
+        }
+
+        var updated = await _updates.UpdateAsync("kitchen", Ct);
+        Assert.True(updated.IsSuccess, updated.ToString());
+        var upload = Assert.Single(_client.Uploads);
+        Assert.Equal(image, upload.Body);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(image)), upload.Sha256);
+    }
+
+    [Fact]
     public async Task Nothing_newer_or_an_unsupported_client_is_refused_without_an_upload()
     {
         await StartWithPackageAsync("galdrun-client-v0.1.0-linux-armv7.tar.gz");
@@ -125,6 +154,10 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
         public List<Upload> Uploads { get; } = [];
 
         public bool Supported { get; set; } = true;
+
+        public string Target { get; set; } = "linux-armv7";
+
+        public string? Image { get; set; }
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -190,9 +223,18 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
             {
                 "/releases" => "[]",
                 "/api/update" => Record(body, Header("X-Galdrun-Sha256")),
-                _ => Supported
-                    ? """{"ok":true,"command":"getUpdate","version":"0.1.0","target":"linux-armv7","supported":true,"trial":false,"updating":false}"""
-                    : """{"ok":true,"command":"getUpdate","version":"0.1.0","target":"linux-armv7","supported":false,"reason":"the client runs from RAM"}""",
+                _ => new JsonObject
+                {
+                    ["ok"] = true,
+                    ["command"] = "getUpdate",
+                    ["version"] = "0.1.0",
+                    ["target"] = Target,
+                    ["image"] = Image,
+                    ["supported"] = Supported,
+                    ["reason"] = Supported ? null : "the client runs from RAM",
+                    ["trial"] = false,
+                    ["updating"] = false,
+                }.ToJsonString(),
             };
             var bytes = Encoding.UTF8.GetBytes(answer);
             await stream.WriteAsync(Encoding.ASCII.GetBytes(

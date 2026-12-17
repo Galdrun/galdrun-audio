@@ -39,6 +39,11 @@ idf_build_set_property(MULTIROOM_BOARD "${MULTIROOM_BOARD}")
 idf_build_set_property(MULTIROOM_BOARD_INPUTS "${CMAKE_BINARY_DIR}/board_inputs.json")
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../shared/branding/Branding.cmake")
+# The image header's version (esp_app_desc_t) is the client's, not whatever
+# tag git describe finds.
+file(READ "${CMAKE_CURRENT_LIST_DIR}/../CMakeLists.txt" client_cmake)
+string(REGEX MATCH "VERSION ([0-9]+\\.[0-9]+\\.[0-9]+)" unused "${client_cmake}")
+set(PROJECT_VER "${CMAKE_MATCH_1}")
 project(${MULTIROOM_BRAND_SLUG}-client)
 
 # Every build copies the flash images to releases/client/<board>, laid out as
@@ -51,6 +56,7 @@ add_custom_target(export-client ALL
             "${release_dir}/bootloader" "${release_dir}/partition_table"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}.bin"
+            "${CMAKE_BINARY_DIR}/ota_data_initial.bin"
             "${CMAKE_BINARY_DIR}/flash_args"
             "${CMAKE_BINARY_DIR}/flasher_args.json"
             "${CMAKE_BINARY_DIR}/release/README.md"
@@ -59,6 +65,6 @@ add_custom_target(export-client ALL
             "${CMAKE_BINARY_DIR}/bootloader/bootloader.bin" "${release_dir}/bootloader"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_BINARY_DIR}/partition_table/partition-table.bin" "${release_dir}/partition_table"
-    DEPENDS app bootloader partition_table_bin
+    DEPENDS app bootloader partition_table_bin blank_ota_data
     COMMENT "Exporting client to releases/client/${MULTIROOM_BOARD}"
     VERBATIM)

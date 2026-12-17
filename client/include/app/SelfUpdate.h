@@ -16,7 +16,15 @@
 // server session is established. A trial run that ends before confirming --
 // a crash, or no session within kTrialTimeoutNs -- is rolled back by the next
 // start, through the same script.
+//
+// ESP32: there is no script and no file. The upload is the app image alone
+// (releaseImage(), which the server takes out of the release archive), written
+// straight into the free OTA slot as it arrives and checked against its
+// SHA-256 at the end. The hand-over makes that slot the boot slot and
+// restarts. The trial is the bootloader's rollback (pending verify): a restart
+// before confirmTrial() boots the previous slot again.
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -26,19 +34,33 @@ namespace self_update {
 // How long a new version has to reach an established session.
 constexpr uint64_t kTrialTimeoutNs = 180ULL * 1000000000ULL;
 
-// The release archive this build matches ("linux-armv7", "windows-x64"), or
-// empty where there is none (ESP32, an unknown architecture).
+// The release archive this build matches ("linux-armv7", "windows-x64", the
+// ESP32 board "esp32-a1s"), or empty where there is none (an unknown
+// architecture).
 const char* releaseTarget();
+
+// The file of the release archive this client takes instead of the whole
+// archive ("galdrun-client.bin" on the ESP32), or empty.
+const char* releaseImage();
 
 // Why this install cannot update itself, empty when it can.
 std::string unsupportedReason();
 
 // Where an uploaded package is stored: <install dir>/.update/package.tar.gz
-// (Linux) or package.zip (Windows).
+// (Linux) or package.zip (Windows); empty on the ESP32, which has no file.
 std::string packagePath();
 
-// Writes the uploaded package to packagePath(), replacing an older one.
-bool writePackage(const char* data, size_t size, std::string& error);
+// Receiving an upload of `size` bytes with the given SHA-256, piece by piece.
+// beginPackage drops an unfinished upload and returns this one's number (0 on
+// failure); the others refuse a number that is no longer the current one.
+// finishPackage keeps the package once all of it is in; abortPackage drops it.
+unsigned beginPackage(size_t size, const std::string& sha256, std::string& error);
+bool writePackagePart(unsigned package, const char* data, size_t size, std::string& error);
+bool finishPackage(unsigned package, std::string& error);
+void abortPackage(unsigned package);
+
+// A complete package is waiting for the update command.
+bool packageReady();
 
 enum class Trial
 {
@@ -66,7 +88,9 @@ void confirmTrial();
 void deferTrial();
 
 // Replaces this process with the updater (Linux; returns only on failure) or
-// starts it to run after this process exits (Windows; returns true). action is
+// starts it to run after this process exits (Windows; returns true); on the
+// ESP32 boots the new slot (install) or the previous one (rollback) and never
+// returns, restarting the current one when that fails. action is
 // "install" (with the package's sha256) or "rollback". configPath is the
 // config beginTrial is given; the updater records it as the trial's owner.
 // argv is this process's own command line, which the updater starts the client
