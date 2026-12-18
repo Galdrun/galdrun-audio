@@ -91,6 +91,8 @@ for board in "$@"; do
     printf '%s\n' "$kmod_inputs" >"$output/.raumfeld-kmod-inputs"
     printf '%s\n' "$firmware_inputs" >"$output/.raumfeld-firmware-inputs"
     mkdir -p "$project/output/$board"
+    # A kernel bundle from an earlier kernel revision would be exported again.
+    rm -f "$project/output/$board/galdrun-kernel-v"*.tar.gz
     cp -a "$output/images/." "$project/output/$board/"
     if [[ $board == connector2 ]]; then
         python3 "$project/scripts/build-usb-installer.py" "$work" "$jobs"

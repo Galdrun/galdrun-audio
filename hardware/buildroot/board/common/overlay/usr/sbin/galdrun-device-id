@@ -1,6 +1,6 @@
 #!/bin/sh
 # The device's short id, in each of its default names: hostname
-# galdrun-rpi4-a1b2c3, setup Wi-Fi Galdrun-Setup-a1b2c3, room "Raspberry Pi 4
+# galdrun-rpi4-a1b2c3, setup Wi-Fi Galdrun-RPi4-a1b2c3, room "Raspberry Pi 4
 # a1b2c3". The last three bytes of its Ethernet MAC (else Wi-Fi's), lowercase.
 # Kept in /etc after the first call, so a Wi-Fi stick plugged in later or a
 # board with a random MAC keeps its names.

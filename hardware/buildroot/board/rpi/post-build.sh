@@ -14,6 +14,8 @@ rm -f "$target/etc/init.d/S02raumfeld-led-boot" "$target/etc/init.d/S40raumfeld-
     "$target/etc/init.d/S96raumfeld-status-leds" "$target/usr/sbin/raumfeld-hardware-check" \
     "$target/etc/asound.conf" "$target/usr/sbin/raumfeld-suspend" "$target/etc/galdrun-cpu.conf"
 mkdir -p "$target/boot"
+# Setup Wi-Fi by model: Galdrun-RPi4-<id> (raumfeld-network adds the id).
+sed -i "s/^AP_SSID=.*/AP_SSID=Galdrun-RPi${RAUMFELD_BOARD#rpi}/" "$target/etc/raumfeld-network.conf"
 install -m 0755 "$project/board/rpi/galdrun-audio-profile" "$target/usr/sbin/galdrun-audio-profile"
 cc=arm-linux-gcc
 [[ $GALDRUN_CLIENT_TARGET != linux-armv8 ]] || cc=aarch64-linux-gcc

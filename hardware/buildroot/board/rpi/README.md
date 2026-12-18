@@ -71,7 +71,7 @@ including the README that ships with them.
 4. Connect Ethernet where available and a reliable supply. Boot, find
    `galdrun-rpi<N>-<id>` in DHCP (`<id>`: the last three bytes of the MAC), and open `http://<address>:4720/`.
    Pi 3 A+, Zero 2 W and Zero W/WH have no onboard Ethernet: join the
-   **Galdrun-Setup-<id>** setup hotspot and configure station Wi-Fi as described below.
+   **Galdrun-RPi<N>-<id>** setup hotspot and configure station Wi-Fi as described below.
    Pi 1 A/A+ and the original Zero have neither Ethernet nor onboard Wi-Fi:
    attach a supported USB Ethernet or Wi-Fi adapter. AP fallback needs an
    AP-capable radio. Pi 2 has Ethernet and needs a USB adapter for Wi-Fi.
@@ -118,7 +118,7 @@ The existing 10/100 Mbps selectors limit advertisement only when selected.
 Boards without Ethernet skip Ethernet setup and use the same Wi-Fi supervisor.
 
 Without an Ethernet lease or usable station connection, an AP-capable radio
-opens **Galdrun-Setup-<id>**, password **galdrun-pi**, at **192.168.77.1**. Open the
+opens **Galdrun-RPi<N>-<id>** (e.g. `Galdrun-RPi4-a1b2c3`), password **galdrun-setup**, at **192.168.77.1**. Open the
 captive settings page or `http://192.168.77.1:4720/`. A saved station is retried
 after the setup interval.
 The AP is local setup access and does not forward Internet traffic.

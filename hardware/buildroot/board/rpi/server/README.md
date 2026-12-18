@@ -30,8 +30,8 @@ image but are too slow or have too little memory (512 MB) to run the server.
 | `http://<address>:4723/` | The Galdrun web interface: library, rooms, queues |
 | `http://<address>:4720/` | This device's settings: network, Wi-Fi, SSH, its own audio output |
 
-Without Ethernet or Wi-Fi, the device opens the **Galdrun-Setup-<id>** setup hotspot
-(password **galdrun-pi**) at `http://192.168.77.1:4720/`, as the client images do.
+Without Ethernet or Wi-Fi, the device opens the **Galdrun-Server-RPi<N>-<id>** setup hotspot
+(password **galdrun-setup**) at `http://192.168.77.1:4720/`, as the client images do.
 
 The Pi also plays as a room when an audio output is selected on its settings
 page. To use it as a server only, set **In the system** to **Deactivated** on

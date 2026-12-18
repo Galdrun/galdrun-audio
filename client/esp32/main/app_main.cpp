@@ -31,6 +31,7 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -320,9 +321,12 @@ void startWifi(const WifiSettings& settings)
 void startSetupAccessPoint()
 {
     wifi_config_t config = {};
+    // By model, as the other devices: Galdrun-ESP32A1S-<id>.
+    std::string model = CONFIG_MULTIROOM_DEVICE_NAME;
+    model.erase(std::remove(model.begin(), model.end(), '-'), model.end());
     const int length = std::snprintf(reinterpret_cast<char*>(config.ap.ssid),
-                                     sizeof(config.ap.ssid), MULTIROOM_BRAND_NAME "-Setup-%s",
-                                     deviceId().c_str());
+                                     sizeof(config.ap.ssid), MULTIROOM_BRAND_NAME "-%s-%s",
+                                     model.c_str(), deviceId().c_str());
     config.ap.ssid_len = static_cast<uint8_t>(length);
     config.ap.channel = 1;
     config.ap.max_connection = 2;

@@ -87,7 +87,7 @@ half the Wi-Fi transmit buffers. The ESP32-S3 has no Classic Bluetooth at all.
 ## Wi-Fi and the settings page
 
 A board without `/data/wifi.json` starts in setup mode: it opens an access
-point `Galdrun-Setup-<id>` (open, no password; `<id>` is the last three bytes
+point `Galdrun-<board>-<id>` (`Galdrun-ESP32A1S-…`, `Galdrun-ESP32S3-…`; open, no password; `<id>` is the last three bytes
 of the station MAC, as in the device's other default names). Join it with a phone and the
 settings page opens by itself (captive portal); otherwise browse to
 `http://192.168.4.1/`. Pick the network, enter its password, optionally the

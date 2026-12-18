@@ -1,7 +1,7 @@
 #!/bin/sh
 set -u
 . /etc/raumfeld-network.conf
-# Defaults name the device by its id (galdrun-device-id): Galdrun-Setup-a1b2c3.
+# Defaults name the device by its model and id (galdrun-device-id): Galdrun-Connector2-a1b2c3.
 device_id=$(/usr/sbin/galdrun-device-id)
 AP_SSID=$AP_SSID-$device_id
 mkdir -p /run/raumfeld-network

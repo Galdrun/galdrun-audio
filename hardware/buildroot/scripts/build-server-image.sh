@@ -70,6 +70,8 @@ chown -R 0:0 "$root/opt/galdrun-server" "$root/opt/galdrun-core" "$root/var/lib/
 chmod 0755 "$root/opt/galdrun-server/galdrun-server" "$root/opt/galdrun-core/galdrun-core"
 chmod 0700 "$root/var/lib/galdrun"
 echo "galdrun-server-$board" > "$root/etc/hostname"
+sed -i "s/^AP_SSID=.*/AP_SSID=Galdrun-Server-RPi${board#rpi}/" "$root/etc/raumfeld-network.conf"
+grep -qx "AP_SSID=Galdrun-Server-RPi${board#rpi}" "$root/etc/raumfeld-network.conf"
 # Three services log to RAM now, each rotating at 1 MiB.
 sed -i 's/size=4m,/size=16m,/' "$root/etc/init.d/S00logram"
 grep -q 'size=16m,' "$root/etc/init.d/S00logram"

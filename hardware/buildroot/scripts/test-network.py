@@ -139,7 +139,7 @@ elif name=='sleep':
                                  "address=/#/192.168.77.1", "dhcp-option=option:router,192.168.77.1",
                                  "dhcp-option=option:dns-server,192.168.77.1"):
                     assert expected in dns.splitlines(), dns
-                assert "ssid=Galdrun-Setup-a1b2c3" in (root / "run/hostapd.conf").read_text().splitlines()
+                assert "ssid=Galdrun-Connector2-a1b2c3" in (root / "run/hostapd.conf").read_text().splitlines()
             else:
                 assert not any(e.startswith("raumfeld-captive-portal ") for e in events), events
             # The image's model name gets the device's id once, and keeps it.

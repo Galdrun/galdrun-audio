@@ -23,7 +23,7 @@ Doc: `hardware/buildroot/board/rpi/README.md`. Shared files `board/rpi/` (`audio
 - [audio] Output never auto-selected; missing output doesn't redirect. HAT catalogue in `audio-profiles.json` (32 profiles: HiFiBerry, IQaudio, JustBoom, Allo, INNO-MAKER as BossDAC...); profile change reboots and invalidates device cache (`S41galdrun-audio-profile`); 26-pin Pi 1 A/B rejected
 - [audio] DAC mixer volumes need dB metadata, capped 0 dB; settings stored per ALSA card id
 - [gpio] `/dev/galdrun-gpio` resolved from controller label each boot (`S42galdrun-gpio`), never fixed gpiochip number; inputs seeded only when `/etc/galdrun/client.json` absent (`S94galdrun-inputs`); 3.3 V only
-- [network] No Ethernet on Pi 3 A+, Zero 2 W, Zero W: setup AP `Galdrun-Setup-<id>` + captive portal; Pi 1 A/A+/Zero need USB adapter
+- [network] No Ethernet on Pi 3 A+, Zero 2 W, Zero W: setup AP `Galdrun-RPi<N>-<id>` (password `galdrun-setup`) + captive portal; Pi 1 A/A+/Zero need USB adapter
 - [zero] Zero family: no analogue out; USB DAC via OTG adapter on "USB" port
 
 ## Pitfalls

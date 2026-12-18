@@ -49,8 +49,8 @@ Your Galdrun settings are removed.
   your router usually automatically (DHCP) and shows up in Galdrun.
 - **With Wi-Fi:** without a network cable, the Connector 2 opens its own Wi-Fi
   network:
-  1. On your phone or computer, join the Wi-Fi network **`Connector2`**,
-     password **`connector2`**.
+  1. On your phone or computer, join the Wi-Fi network **`Galdrun-Connector2-<id>`**
+     (`<id>`: six letters/digits of the device), password **`galdrun-setup`**.
   2. Open the setup page when prompted, or tap the phone's **Sign in to Wi-Fi**
      notification. If no prompt appears, open **http://192.168.77.1:4720/**.
      If that does not work, temporarily disable mobile internet and try again.
