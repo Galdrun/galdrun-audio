@@ -31,7 +31,7 @@ Doc: `client/esp32/README.md`. Same client code; ESP-specific: `client/src/audio
 - [build] ESP-IDF 5.5.1; `scripts/build-client.ps1 -Target esp32` (or per board); manual `idf.py -B build-<board> -DMULTIROOM_BOARD=<board> build`; flash `scripts/upload/esp32.*` (keeps storage partition); images of one chip don't boot on another
 
 ## Behaviour
-- [setup] No `/data/wifi.json` -> open AP `Galdrun-Setup-XXXXXX`, captive portal 192.168.4.1; also on held setup button or 60 s join failure
+- [setup] No `/data/wifi.json` -> open AP `Galdrun-Setup-<id>` (lowercase STA-MAC id, see [[Device Naming]]), captive portal 192.168.4.1; also on held setup button or 60 s join failure
 - [config] `/data/client.json` created at first boot from board inputs; afterwards the file wins (new firmware doesn't restore buttons). Keys: `audioDeviceId` (`es8388`/`i2s`), `i2sClockMode` master/slave, `i2sExternalFormats`, `bufferMs` 1000–11000 (default 2500)
 - [audio] Stereo only; 24-in-32 left-justified bitperfect; packed 24-bit not offered (server repacks). ES8388 88.2/96 kHz only in master (double speed)
 - [memory] Offered formats limited by ring buffer fitting PSRAM − 1 MB (~3 MB usable on ESP32, ~7 MB on S3 8 MB); at 2500 ms ESP32 drops 176.4/192 kHz 32-bit

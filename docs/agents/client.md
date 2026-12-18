@@ -148,7 +148,7 @@ Bluetooth headphones/speakers (A2DP source) are a **second client process**
 started by the image helper (`galdrun-bluetooth headphones|headphones-on
 ADDRESS|headphones-off`): its own `client.json`, control port 4730 on
 `127.0.0.1` only (the main room's page has the device's settings), the main
-room's name plus ` (BT-Client)` (rewritten at start; the helper's `alias`,
+room's name plus ` (Bluetooth)` (rewritten at start; the helper's `alias`,
 which the main client runs on a rename, passes it on through `setName`), and
 `--board-file` containing only `{"bluetoothOutput": true}` (so it claims no
 board feature and reports `bluetoothOutput` in AUDIO_CAPABILITIES), and a

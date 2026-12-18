@@ -165,7 +165,7 @@ scan_list() {
 
 # The headphone room's name is the main room's with this suffix; the main
 # client passes renames on through "alias" below.
-hp_suffix=" (BT-Client)"
+hp_suffix=" (Bluetooth)"
 hp_api=http://127.0.0.1:4730/api
 
 # The headphone room: a second client whose "default" sound card is the
@@ -428,9 +428,9 @@ quality)
     high|medium|low) [ "$2" = "$(sbc_quality)" ] || { echo "$2" >"$quality" && stop && start; } ;;
     *) echo "Usage: $0 quality high|medium|low" >&2; exit 2 ;;
     esac ;;
-# The name phones see: the client passes its room name, and tries again
-# while this fails (bluetoothd not up yet, or no adapter plugged in).
-alias) [ -e /sys/class/bluetooth/hci0 ] && adapter Alias "string:$2" || exit 1
+# The name phones see, "Galdrun <room>": the client passes its room name, and
+# tries again while this fails (bluetoothd not up yet, or no adapter plugged in).
+alias) [ -e /sys/class/bluetooth/hci0 ] && adapter Alias "string:Galdrun $2" || exit 1
     # A running headphone room follows the rename; one started later reads the
     # name from the main config.
     if [ -f "$headphones" ]; then

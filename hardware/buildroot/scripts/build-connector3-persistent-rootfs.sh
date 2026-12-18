@@ -95,7 +95,7 @@ data['name']='Connector 3'
 defaults.write_text(json.dumps(data,indent=2)+'\n')
 # The RAM test image's name is not the installed device's (default device
 # name: /etc/hostname, used by raumfeld-network and the settings page).
-(root/'etc/hostname').write_text('connector3\n')
+(root/'etc/hostname').write_text('galdrun-connector3\n')
 board=root/'etc/galdrun-board.json'
 data=json.loads(board.read_text());data['board']='connector3';data['sshSettings']=True
 data['statusLeds']=True

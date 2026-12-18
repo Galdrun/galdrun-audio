@@ -87,14 +87,17 @@ half the Wi-Fi transmit buffers. The ESP32-S3 has no Classic Bluetooth at all.
 ## Wi-Fi and the settings page
 
 A board without `/data/wifi.json` starts in setup mode: it opens an access
-point `Galdrun-Setup-XXXXXX` (open, no password). Join it with a phone and the
+point `Galdrun-Setup-<id>` (open, no password; `<id>` is the last three bytes
+of the station MAC, as in the device's other default names). Join it with a phone and the
 settings page opens by itself (captive portal); otherwise browse to
 `http://192.168.4.1/`. Pick the network, enter its password, optionally the
 server address, output and I2S clock, and press *Save and restart*.
 
 The page also names the room (`clientId`, how the server lists it; empty: a
 generated id) and the device itself (`deviceName`, its DHCP host name on the
-network, kept in `wifi.json`; empty: the `esp32-<mac>` default). The device
+network, kept in `wifi.json`; empty: the `galdrun-esp32a1s-<id>` or
+`galdrun-esp32s3-<id>` default). A new board's room is named `ESP32-A1S <id>`
+or `ESP32-S3 <id>`. The device
 name is 1 to 31 letters, digits and hyphens; whether typing it reaches the
 board depends on the router forwarding DHCP names to its DNS.
 

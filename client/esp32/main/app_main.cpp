@@ -145,19 +145,31 @@ bool initStorage()
     return true;
 }
 
+// The station MAC's last three bytes: the device's id in its default names,
+// the host (discovery::hostName), the setup Wi-Fi and the room.
+std::string deviceId()
+{
+    uint8_t mac[6] = {};
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    char id[8];
+    std::snprintf(id, sizeof(id), "%02x%02x%02x", mac[3], mac[4], mac[5]);
+    return id;
+}
+
 // The first start writes client.json with the board's own buttons, before the
 // settings page or the client could write one without them. From then on the
 // file is what counts: the server changes the bindings there, and a button
-// taken out of it stays out.
+// taken out of it stays out. The room's first name is the board's and the id.
 void seedClientConfig()
 {
     if (multiroom::fileutil::exists(web_ui::kClientConfigPath))
         return;
     multiroom::ClientConfig config;
     std::string error;
-    if (!multiroom::client_config::deserialize(std::string("{\"inputs\":") + kBoardInputs + "}",
-                                            config, error) ||
-        !multiroom::client_config::save(web_ui::kClientConfigPath, config, error))
+    const bool parsed = multiroom::client_config::deserialize(
+        std::string("{\"inputs\":") + kBoardInputs + "}", config, error);
+    config.name = CONFIG_MULTIROOM_DEVICE_NAME " " + deviceId();
+    if (!parsed || !multiroom::client_config::save(web_ui::kClientConfigPath, config, error))
     {
         ESP_LOGE(kTag, "board inputs for %s: %s", MULTIROOM_BOARD, error.c_str());
         return;
@@ -243,9 +255,9 @@ void startWifi(const WifiSettings& settings)
     g_station = esp_netif_create_default_wifi_sta();
     g_accessPoint = esp_netif_create_default_wifi_ap();
     // The name a router shows and, with its DNS, the one to type in a
-    // browser: wifi.json's deviceName, or the esp32-<mac> default a
-    // generated client id is also built from. An invalid stored name (an
-    // edited file) falls back to the default rather than failing the boot.
+    // browser: wifi.json's deviceName, or the galdrun-<model>-<id> default
+    // (discovery::hostName). An invalid stored name (an edited file) falls
+    // back to the default rather than failing the boot.
     std::string host = settings.deviceName;
     if (!multiroom::text_util::isValidHostName(host))
         host = multiroom::discovery::hostName();
@@ -307,12 +319,10 @@ void startWifi(const WifiSettings& settings)
 // network (when there is one) and serves the page's network scan.
 void startSetupAccessPoint()
 {
-    uint8_t mac[6] = {};
-    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
     wifi_config_t config = {};
     const int length = std::snprintf(reinterpret_cast<char*>(config.ap.ssid),
-                                     sizeof(config.ap.ssid), MULTIROOM_BRAND_NAME "-Setup-%02X%02X%02X",
-                                     mac[3], mac[4], mac[5]);
+                                     sizeof(config.ap.ssid), MULTIROOM_BRAND_NAME "-Setup-%s",
+                                     deviceId().c_str());
     config.ap.ssid_len = static_cast<uint8_t>(length);
     config.ap.channel = 1;
     config.ap.max_connection = 2;

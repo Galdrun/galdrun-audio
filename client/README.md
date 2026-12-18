@@ -50,7 +50,7 @@ does not run on a 32-bit Raspberry Pi OS. Linux clients need ALSA
 |---|---|
 | Windows | Copy `releases\client\windows-x64` anywhere and run `galdrun-client.exe`. |
 | Linux / Raspberry Pi | `scripts/upload/linux.sh` installs it as a service that starts at boot. By hand: see [release/README.md](release/README.md). |
-| ESP32 | Flash it with `scripts/upload/esp32.sh`. The board then opens the Wi-Fi `Galdrun-Setup-XXXXXX`; join it and pick your network at `http://192.168.4.1/`. See [esp32/README.md](esp32/README.md). |
+| ESP32 | Flash it with `scripts/upload/esp32.sh`. The board then opens the Wi-Fi `Galdrun-Setup-<id>`; join it and pick your network at `http://192.168.4.1/`. See [esp32/README.md](esp32/README.md). |
 | Raumfeld Connector 2 | Install the firmware with a USB stick: [releases/client/raumfeld/connector2/README.md](../releases/client/raumfeld/connector2/README.md). Without Ethernet it opens the Wi-Fi `Connector2` (password `connector2`) for setup. |
 
 ## Build

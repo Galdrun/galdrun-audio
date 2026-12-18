@@ -25,7 +25,7 @@ def check(scenario="baseline"):
         (root / "step").write_text("0")
         config = root / "network.conf"
         config.write_text((source / "etc/raumfeld-network.conf").read_text())
-        (root / "hostname").write_text("connector2\n")
+        (root / "hostname").write_text("galdrun-connector2\n")
         user_config = root / "galdrun-network.conf"
         user_config.write_text((source / "etc/galdrun-network.conf").read_text())
         if scenario == "wifi-radio-hotplug":
@@ -58,6 +58,7 @@ def check(scenario="baseline"):
         for original, replacement in (("/etc/raumfeld-network.conf", str(config)),
                                       ("/etc/galdrun-network.conf", str(user_config)),
                                       ("/etc/hostname", str(root / "hostname")),
+                                      ("/usr/sbin/galdrun-device-id", str(root / "bin/galdrun-device-id")),
                                       ("/etc/resolv.conf", str(root / "resolv.conf")),
                                       ("/usr/sbin/raumfeld-captive-portal", str(root / "bin/raumfeld-captive-portal")),
                                       ("/sys/class/net", str(root / "sys")),
@@ -119,6 +120,9 @@ elif name=='sleep':
  time.sleep(0.05)
 ''')
         mock.chmod(0o755)
+        device_id = binary / "galdrun-device-id"
+        device_id.write_text("#!/bin/sh\necho a1b2c3\n")
+        device_id.chmod(0o755)
         for name in ("ip", "iw", "ethtool", "logger", "hostapd", "dnsmasq", "udhcpc", "sleep", "wpa_supplicant", "wpa_passphrase", "hostname", "raumfeld-captive-portal"):
             (binary / name).symlink_to(mock)
         try:
@@ -135,13 +139,17 @@ elif name=='sleep':
                                  "address=/#/192.168.77.1", "dhcp-option=option:router,192.168.77.1",
                                  "dhcp-option=option:dns-server,192.168.77.1"):
                     assert expected in dns.splitlines(), dns
+                assert "ssid=Galdrun-Setup-a1b2c3" in (root / "run/hostapd.conf").read_text().splitlines()
             else:
                 assert not any(e.startswith("raumfeld-captive-portal ") for e in events), events
-            expected_name = "kitchen-connector" if scenario in ("wifi-dhcp", "reload") else "connector2"
+            # The image's model name gets the device's id once, and keeps it.
+            assert (root / "hostname").read_text() == ("galdrun-connector2\n" if scenario == "wifi-dhcp"
+                                                       else "galdrun-connector2-a1b2c3\n")
+            expected_name = "kitchen-connector" if scenario in ("wifi-dhcp", "reload") else "galdrun-connector2-a1b2c3"
             assert f"hostname {expected_name}" in events, events
             assert all(f"-x hostname:{expected_name}" in e for e in events if e.startswith("udhcpc ")), events
             if scenario == "reload":
-                assert (root / "current-hostname").read_text() == "connector2", events
+                assert (root / "current-hostname").read_text() == "galdrun-connector2-a1b2c3", events
             if no_ethernet:
                 assert not any(e.startswith('ethtool ') or 'eth0' in e for e in events), events
             elif scenario in ("ethernet-10", "ethernet-100"):

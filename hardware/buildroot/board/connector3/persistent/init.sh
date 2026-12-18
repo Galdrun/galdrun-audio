@@ -42,18 +42,20 @@ if [ ! -d /settings/etc ]; then
     mv /settings/etc.new /settings/etc || failed 'settings seed commit failed'
     sync
 fi
+# Settings seeded by earlier images kept an old default name; raumfeld-network
+# adds the device's id (galdrun-connector3-a1b2c3).
+case "$(cat /settings/etc/hostname 2>/dev/null)" in
+    connector3|connector3-ram) echo galdrun-connector3 >/settings/etc/hostname ;;
+esac
+mount --bind /settings/etc /etc || failed 'settings bind failed'
+# After the bind: the device's id is kept in /etc (galdrun-device-id).
 if [ ! -s /settings/client.json ]; then
-    cp /opt/galdrun-client/client-default.json /settings/client.json.new || failed 'client seed failed'
-    mv /settings/client.json.new /settings/client.json || failed 'client seed commit failed'
+    /usr/sbin/galdrun-device-id seed /opt/galdrun-client/client-default.json /settings/client.json ||
+        failed 'client seed failed'
     sync
 fi
-# Settings seeded by earlier images kept the RAM test image's name.
-if [ "$(cat /settings/etc/hostname 2>/dev/null)" = connector3-ram ]; then
-    echo connector3 >/settings/etc/hostname
-fi
-mount --bind /settings/etc /etc || failed 'settings bind failed'
 
-hostname connector3
+hostname -F /etc/hostname
 ip link set lo up
 syslogd -O /run/system.log
 # LAN time like Connector 2 (chrony.conf, galdrun-time-sources): before the

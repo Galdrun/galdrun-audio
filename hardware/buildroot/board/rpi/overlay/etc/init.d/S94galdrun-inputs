@@ -18,8 +18,7 @@ case "${1:-}" in
             *) exit 0 ;;
         esac
         mkdir -p /etc/galdrun
-        cp "/opt/galdrun-client/client-default-${header}pin.json" /etc/galdrun/client.json.next
-        mv /etc/galdrun/client.json.next /etc/galdrun/client.json
+        /usr/sbin/galdrun-device-id seed "/opt/galdrun-client/client-default-${header}pin.json" /etc/galdrun/client.json
         ;;
     stop) : ;;
     *) echo "Usage: $0 {start|stop}" >&2; exit 1 ;;

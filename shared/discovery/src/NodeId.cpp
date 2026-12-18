@@ -10,6 +10,7 @@
 #  include <windows.h>
 #elif defined(ESP_PLATFORM)
 #  include "esp_mac.h"
+#  include "sdkconfig.h"
 #else
 #  include <unistd.h>
 #endif
@@ -95,12 +96,14 @@ std::string hostName()
     return std::string(buffer, length);
 #elif defined(ESP_PLATFORM)
     // lwIP has no gethostname, and every board would otherwise be called
-    // "espressif". The station MAC's last three bytes tell rooms apart.
+    // "espressif": galdrun-<board model>-<id>. The id, the station MAC's last
+    // three bytes, tells rooms apart (app_main's deviceId).
     uint8_t mac[6] = {};
     if (esp_read_mac(mac, ESP_MAC_WIFI_STA) != ESP_OK)
         return std::string();
-    char buffer[16];
-    std::snprintf(buffer, sizeof(buffer), "esp32-%02x%02x%02x", mac[3], mac[4], mac[5]);
+    char buffer[40];
+    std::snprintf(buffer, sizeof(buffer), MULTIROOM_BRAND_SLUG "-" CONFIG_MULTIROOM_DEVICE_MODEL "-%02x%02x%02x",
+                  mac[3], mac[4], mac[5]);
     return std::string(buffer);
 #else
     char buffer[256];

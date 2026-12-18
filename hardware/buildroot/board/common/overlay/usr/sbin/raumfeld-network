@@ -1,6 +1,9 @@
 #!/bin/sh
 set -u
 . /etc/raumfeld-network.conf
+# Defaults name the device by its id (galdrun-device-id): Galdrun-Setup-a1b2c3.
+device_id=$(/usr/sbin/galdrun-device-id)
+AP_SSID=$AP_SSID-$device_id
 mkdir -p /run/raumfeld-network
 state=/run/raumfeld-network
 ap_running=0
@@ -44,7 +47,16 @@ load_settings() {
 }
 apply_device_name() {
     name=$DEVICE_NAME
-    [ -n "$name" ] || name=$(cat /etc/hostname)
+    if [ -z "$name" ]; then
+        # The image's hostname is the model's (galdrun-rpi4); the device's
+        # default adds its id once (galdrun-rpi4-a1b2c3). A household's one
+        # server keeps its documented name (galdrun-server-rpi4).
+        name=$(cat /etc/hostname)
+        case "$name" in
+            *-"$device_id"|galdrun-server-*) ;;
+            *) name=$name-$device_id; echo "$name" >/etc/hostname || log 'Failed to save device name' ;;
+        esac
+    fi
     hostname "$name" || log 'Failed to apply device name'
 }
 apply_eth_speed() {

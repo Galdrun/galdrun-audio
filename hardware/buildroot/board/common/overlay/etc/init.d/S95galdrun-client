@@ -10,7 +10,7 @@ start() {
     if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then return 0; fi
     mkdir -p /etc/galdrun
     if [ ! -f /etc/galdrun/client.json ]; then
-        cp /opt/galdrun-client/client-default.json /etc/galdrun/client.json
+        /usr/sbin/galdrun-device-id seed /opt/galdrun-client/client-default.json /etc/galdrun/client.json
     fi
     set --
     if grep -q ' /run/log tmpfs ' /proc/mounts; then

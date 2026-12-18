@@ -1,7 +1,7 @@
 {
   "server": "",
   "clientId": "",
-  "name": "Raumfeld Connector 2",
+  "name": "Connector 2",
   "audioDeviceId": "hw:CARD=Connector2,DEV=0",
   "audioAccessMode": "exclusive-only",
   "preferredSampleRate": 48000,

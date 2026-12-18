@@ -166,10 +166,15 @@ bootm 0x80200000 - 0x82000000
 
 ## Connect
 
+- **Default names** carry the device's id, the last three bytes of its Ethernet
+  MAC (else Wi-Fi's), kept in `/etc/galdrun-device-id` (`galdrun-device-id`):
+  hostname `galdrun-connector2-<id>` (`galdrun-connector3-…`, `galdrun-rpi4-…`),
+  setup Wi-Fi `Galdrun-Setup-<id>`, room `Connector 2 <id>` (`Raspberry Pi 4 <id>`),
+  Bluetooth name `Galdrun <room>`. Server images keep `galdrun-server-rpi<N>`.
 - **Ethernet** requests DHCP and retries while linked; the hostname is the device
-  name (default `connector2`).
+  name (default `galdrun-connector2-<id>`).
 - **Setup Wi-Fi:** without Ethernet carrier (or with carrier but no lease after about
-  30 s) the device opens the access point **`Connector2`**, password **`connector2`**,
+  30 s) the device opens the access point **`Galdrun-Setup-<id>`**, password **`connector2`**,
   address **`192.168.77.1`**, DHCP `192.168.77.10–100`, country AT, channel 1,
   WPA2/CCMP. Its captive DNS and port-80 redirect open the settings page on phones.
   The AP does not route to Ethernet or the Internet. An Ethernet lease stops it.

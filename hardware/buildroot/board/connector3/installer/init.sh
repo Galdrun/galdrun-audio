@@ -7,7 +7,7 @@ mount -t sysfs sysfs /sys
 mount -t tmpfs tmpfs /run
 mount -t tmpfs tmpfs /tmp
 exec 0</dev/console 1>/dev/console 2>/dev/console
-hostname connector3-installer
+hostname galdrun-connector3-installer
 ip link set lo up
 echo 'GALDRUN CONNECTOR 3 USB INSTALLER - a write image installs itself after the preflight'
 # Front lights through the MCU (best effort, like Connector 2's installer
@@ -17,7 +17,7 @@ lights 4 &
 (
     while :; do
         ip link set eth0 up
-        udhcpc -f -n -q -t 5 -T 3 -i eth0 -x hostname:connector3-installer \
+        udhcpc -f -n -q -t 5 -T 3 -i eth0 -x hostname:galdrun-connector3-installer \
             -s /usr/share/udhcpc/default.script && exit
         sleep 5
     done

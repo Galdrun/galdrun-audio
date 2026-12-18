@@ -3,6 +3,13 @@ menu "Galdrun audio client"
     comment "Wi-Fi is set on the board's own settings page (setup mode), not here."
     comment "Each board in boards/ sets these; the defaults are the ESP32-A1S's."
 
+    config MULTIROOM_DEVICE_MODEL
+        string "Model in the default host name: galdrun-<model>-<id>"
+        default "esp32a1s"
+    config MULTIROOM_DEVICE_NAME
+        string "Model in the default room name: <name> <id>"
+        default "ESP32-A1S"
+
     config MULTIROOM_SETUP_BUTTON_GPIO
         int "Setup button GPIO, held at reset for setup mode (-1: none)"
         default 36

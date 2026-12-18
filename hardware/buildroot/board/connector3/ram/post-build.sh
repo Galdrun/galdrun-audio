@@ -26,7 +26,8 @@ install -m 0755 "$board/galdrun-bluetooth" "$target/usr/sbin/galdrun-bluetooth"
 install -D -m 0644 "$board/bluetooth-main.conf" "$target/etc/bluetooth/main.conf"
 common="$project/board/common/overlay"
 install -m 0755 "$common/usr/sbin/raumfeld-network" "$common/usr/sbin/raumfeld-wifi-scan" \
-    "$common/usr/sbin/galdrun-restart" "$common/usr/sbin/galdrun-time-sources" "$target/usr/sbin/"
+    "$common/usr/sbin/galdrun-restart" "$common/usr/sbin/galdrun-time-sources" \
+    "$common/usr/sbin/galdrun-device-id" "$target/usr/sbin/"
 install -D -m 0755 "$common/usr/share/udhcpc/default.script.d/galdrun-time" \
     "$target/usr/share/udhcpc/default.script.d/galdrun-time"
 install -m 0644 "$common/etc/chrony.conf" "$target/etc/chrony.conf"

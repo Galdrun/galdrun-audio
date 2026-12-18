@@ -8,7 +8,7 @@ mount -t tmpfs tmpfs /tmp
 mkdir -p /dev/pts
 mount -t devpts devpts /dev/pts
 exec 0</dev/console 1>/dev/console 2>/dev/console
-hostname connector3-ram
+hostname galdrun-connector3-ram
 echo 'GALDRUN CONNECTOR 3 RAM TEST - no persistent storage drivers' >/dev/kmsg
 ip link set lo up
 

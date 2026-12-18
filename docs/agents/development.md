@@ -185,10 +185,10 @@ connector3`) runs the chain below and exports `connect3.img`,
 (its `README.md` there is maintained by hand), builds the GPL source bundle
 `hardware/buildroot/output/connector3-sources/connector3-sources-<hash>.tar` <!-- path-check: ignore -->
 (`scripts/source-bundle-connector3.py`; the hash follows its content, including
-a working-tree snapshot) and writes `licenses/SOURCE.txt` naming it. Publish <!-- path-check: ignore -->
-that tar as its own GitHub pre-release `connector3-sources-<hash>` together
-with the firmware release (as `connector2-sources-*`), and fill
-`{{C3_SOURCES_TAG}}` in `scripts/release/notes.md`. Not part of `all`: it needs
+a working-tree snapshot) and writes `licenses/SOURCE.txt` naming it. The release <!-- path-check: ignore -->
+script publishes that tar (never a new one: the snapshot cannot be made again) as
+its own GitHub pre-release `connector3-sources-<hash>`, as `connector2-sources-*`,
+and fills `{{C3_SOURCES_TAG}}` in `scripts/release/notes.md`. Not part of `all`: it needs
 the private inputs under `hardware/buildroot/private/connector3/`. The steps, in WSL
 from the repository root:
 
@@ -236,6 +236,11 @@ Read the hardware guide for the preflight, recovery limits and current runtime.
 
 Pi image builds are `scripts/build-client.sh rpi1 rpi3 rpi4 rpi5` (Windows: the equivalent
 PowerShell targets). See [the Pi guide](../../hardware/buildroot/board/rpi/README.md).
+Their GPL/LGPL source bundle is `rpi-sources-<hash>` (`hardware/buildroot/scripts/source-bundle.py
+<build-cache> --tag|--write <tar> rpi`), one for all Pi client and server images: the
+hash covers the `rpi1`/`rpi3`/`rpi4`/`rpi5` trees, so the release script writes each Pi
+image's `licenses/SOURCE.txt` (`--note rpi`) after the full build, publishes the bundle <!-- path-check: ignore -->
+like `connector2-sources-*` and fills `{{RPI_SOURCES_TAG}}` in `scripts/release/notes.md`.
 Firmware host checks live in `hardware/buildroot/scripts/test-*.py`; in particular
 `test-connector3-content.py` checks OEM-runtime rejection and the approved
 Connector 3 radio's required manufacturer notice/source record. Both generic

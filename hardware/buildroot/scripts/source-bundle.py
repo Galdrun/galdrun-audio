@@ -1,12 +1,15 @@
-"""The source of the GPL and LGPL software in connect2.img, as one release asset.
+"""The source of the GPL and LGPL software in an image family, as one release asset.
 
 GPLv2 section 3(a): the source is offered from the same place as the image, so the
-GitHub release that publishes connect2.img points to a release holding this tar.
+GitHub release that publishes the images points to a release holding this tar.
 The tag is a hash of the bundled sources, so one bundle serves every Galdrun release
-until Buildroot, a package or a kernel patch changes.
+until Buildroot, a package or a kernel patch changes. Families: connector2
+(connect2.img, the default) and rpi (the Raspberry Pi client and server images; the
+server images add only non-GPL software to the client image of their board).
 
-Usage: source-bundle.py <work directory> --tag
-       source-bundle.py <work directory> --write <file.tar>
+Usage: source-bundle.py <work directory> --tag [connector2|rpi]
+       source-bundle.py <work directory> --write <file.tar> [connector2|rpi]
+       source-bundle.py <work directory> --note rpi <licenses folder>...
 """
 from pathlib import Path
 import csv
@@ -18,9 +21,18 @@ import urllib.request
 
 project = Path(__file__).resolve().parents[1]
 REPOSITORY = "https://github.com/Galdrun/galdrun-audio"
-TREES = ("connector2", "connector2-installer")
-# The Bootlin toolchain's glibc ships in the image (LGPL); Buildroot's legal-info only
-# saves the binary toolchain, so its source comes from Bootlin's own source mirror.
+FAMILIES = {
+    "connector2": {"trees": ("connector2", "connector2-installer"), "images": "connect2.img", "noun": "image",
+                   "toolchain": "the Bootlin armv7-eabihf 2024.05-1 toolchain"},
+    "rpi": {"trees": ("rpi1", "rpi3", "rpi4", "rpi5"),
+            "images": "Raspberry Pi images (galdrun-rpi<N>-sdcard.img.gz, galdrun-server-rpi<N>-sdcard.img.gz)",
+            "noun": "images",
+            "toolchain": "the Bootlin armv6-eabihf, armv7-eabihf and aarch64 2024.05-1 toolchains"},
+}
+TREES = FAMILIES["connector2"]["trees"]
+# Every family's Bootlin toolchain (2024.05-1) has this glibc; it ships in the images
+# (LGPL). Buildroot's legal-info only saves the binary toolchain, so its source comes
+# from Bootlin's own source mirror.
 GLIBC = "glibc-2.39-74-g198632a05f6c7b9ab67d3331d8caace9ceabb685"
 GLIBC_URL = f"https://toolchains.bootlin.com/downloads/releases/sources/{GLIBC}/{GLIBC}.tar.gz"
 GLIBC_SHA256 = "2858e8e47c4c0df32b526c56d5590ec939e8178201ee9526bb070999ce4aa1f2"
@@ -72,33 +84,48 @@ def members(work, trees=TREES):
     return result
 
 
-def tag(work):
+def tag(work, family="connector2"):
     digest = hashlib.sha256()
-    for name, path in members(work):
+    for name, path in members(work, FAMILIES[family]["trees"]):
         if not name.startswith("manifest/"):
             digest.update(name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    return f"connector2-sources-{digest.hexdigest()[:12]}"
+    return f"{family}-sources-{digest.hexdigest()[:12]}"
 
 
-def readme(name):
+def readme(name, family="connector2"):
+    images, noun = FAMILIES[family]["images"], FAMILIES[family]["noun"]
     return (
-        f"{name}: the source of the GPL and LGPL software in Galdrun's connect2.img\n\n"
+        f"{name}: the source of the GPL and LGPL software in Galdrun's {images}\n\n"
         "sources/     each package as Buildroot saved it: upstream archive plus the patches applied\n"
-        f"toolchain/   glibc of the Bootlin armv7-eabihf 2024.05-1 toolchain\n"
-        f"buildroot/   Buildroot itself, which builds the image\n"
-        "manifest/    every package in the image with its version and license\n\n"
+        f"toolchain/   glibc of {FAMILIES[family]['toolchain']}\n"
+        f"buildroot/   Buildroot itself, which builds the {noun}\n"
+        f"manifest/    every package in the {noun} with its version and license\n\n"
         f"Galdrun's own parts (board files, device tree, kernel driver, configs) are in\n{REPOSITORY}\n"
-        "under hardware/buildroot/ at the tag of the firmware release; its README builds the image.\n")
+        f"under hardware/buildroot/ at the tag of the firmware release; its README builds the {noun}.\n")
 
 
-def write(work, path):
-    name = tag(work)
+def note(work, family, folders):
+    """SOURCE.txt in each image's licenses folder: where the bundle of its sources is."""
+    name = tag(work, family)
+    for folder in folders:
+        (Path(folder) / "SOURCE.txt").write_text(
+            "This image contains GPL and other open-source software. The source of its GPL and\n"
+            "LGPL packages, in exactly the versions and with the patches built into it, is\n"
+            f"  {REPOSITORY}/releases/download/{name}/{name}.tar\n"
+            "Galdrun's own parts (board files, device tree, configs) are the Galdrun repository\n"
+            "at the tag of this release; hardware/buildroot/board/rpi/README.md builds the image.\n"
+            "manifest.csv lists every package with its version, license and source archive.\n", newline="\n")
+    return name
+
+
+def write(work, path, family="connector2"):
+    name = tag(work, family)
     with tarfile.open(path, "w", format=tarfile.PAX_FORMAT) as archive:
-        text = readme(name).encode()
+        text = readme(name, family).encode()
         info = tarfile.TarInfo(f"{name}/README.txt")
         info.size, info.mode = len(text), 0o644
         archive.addfile(info, io.BytesIO(text))
-        for member, source in members(work):
+        for member, source in members(work, FAMILIES[family]["trees"]):
             info = archive.gettarinfo(source, f"{name}/{member}")
             info.mode, info.uid, info.gid, info.uname, info.gname = 0o644, 0, 0, "root", "root"
             with open(source, "rb") as data:
@@ -107,9 +134,12 @@ def write(work, path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[2] == "--tag":
-        print(tag(Path(sys.argv[1])))
-    elif len(sys.argv) == 4 and sys.argv[2] == "--write":
-        print(write(Path(sys.argv[1]), Path(sys.argv[3])))
+    args = sys.argv[1:]
+    if len(args) in (2, 3) and args[1] == "--tag" and args[2:3] in ([], ["connector2"], ["rpi"]):
+        print(tag(Path(args[0]), *args[2:]))
+    elif len(args) in (3, 4) and args[1] == "--write" and args[3:4] in ([], ["connector2"], ["rpi"]):
+        print(write(Path(args[0]), Path(args[2]), *args[3:]))
+    elif len(args) >= 4 and args[1:3] == ["--note", "rpi"]:
+        print(note(Path(args[0]), "rpi", args[3:]))
     else:
         sys.exit(__doc__)

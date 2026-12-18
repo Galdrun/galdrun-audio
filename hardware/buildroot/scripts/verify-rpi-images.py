@@ -151,7 +151,7 @@ def verify(images, board, target):
     require(not board_config.get('hardwareClockControl'), 'Uncertified sample-clock control')
     network = dict(line.split('=', 1) for line in (target / 'etc/raumfeld-network.conf').read_text().splitlines()
                    if line and not line.startswith('#'))
-    require(network.get('AP_SSID') == 'Galdrun-Pi' and len(network.get('AP_PASSWORD', '')) >= 8, 'Missing Pi setup hotspot defaults')
+    require(network.get('AP_SSID') == 'Galdrun-Setup' and len(network.get('AP_PASSWORD', '')) >= 8, 'Missing Pi setup hotspot defaults')
     require(board_config.get('sshSettings') and board_config.get('networkSettings'), 'Missing web SSH/network capabilities')
     # Bluetooth from a USB adapter only (galdrun-bluetooth, RADIO=usb).
     kernel = (images / 'linux.config').read_text()

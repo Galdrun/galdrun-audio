@@ -27,7 +27,7 @@ Docs (large, grep headings): `docs/hardware/connector3.md` (top notice first; "R
 - [install] Build `scripts/build-client.ps1 -Target connector3` (needs private inputs; not in `all`). USB: copy `connect3.img` to FAT32, hold Reset at power-on; self-installs (no backup), writes `galdrun-install.log`, reboots. Clean install by default (`KEEP_SETTINGS` in `installer/install-usb.sh`)
 - [install] Recovery = factory bootloader in MTD0 (never written). Each reinstall creates new SSH host key
 - [boot] Boot ~8 s to first light: mostly factory U-Boot FIT read + sig check, ~3 s XZ decompression. User decision: keep XZ (gzip kernel too close to 8 MiB limit)
-- [release] Each firmware release needs GPL source bundle published as pre-release `connector3-sources-<hash>` (`scripts/source-bundle-connector3.py`)
+- [release] Each firmware release needs GPL source bundle published as pre-release `connector3-sources-<hash>` (`scripts/source-bundle-connector3.py`). `release.ps1` publishes the build's tar from `output/connector3-sources/` (named in the release's `licenses/SOURCE.txt`; never regenerated, it holds a working-tree snapshot) and fills `{{C3_SOURCES_TAG}}`; needs a prior `build-client.ps1 -Target connector3`
 
 ## Qualified vs open (per remaining-work table, 2026-11-08/16)
 - [done] RCA 44.1 kHz audio, MCU rate/volume/mute, standby + deep sleep (Ethernet magic packet + touch wake), Wi-Fi fallback + 10 min WLAN playback, chrony time, client self-update, BT phone receive + headphone room

@@ -4,6 +4,10 @@
 # with quad PSRAM (N8R2, N4R2) needs CONFIG_SPIRAM_MODE_QUAD=y instead, or it
 # stops at boot.
 CONFIG_IDF_TARGET="esp32s3"
+
+# Default names: host galdrun-esp32s3-<id>, room "ESP32-S3 <id>".
+CONFIG_MULTIROOM_DEVICE_MODEL="esp32s3"
+CONFIG_MULTIROOM_DEVICE_NAME="ESP32-S3"
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 

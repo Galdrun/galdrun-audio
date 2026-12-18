@@ -1,0 +1,40 @@
+#!/bin/sh
+# The device's short id, in each of its default names: hostname
+# galdrun-rpi4-a1b2c3, setup Wi-Fi Galdrun-Setup-a1b2c3, room "Raspberry Pi 4
+# a1b2c3". The last three bytes of its Ethernet MAC (else Wi-Fi's), lowercase.
+# Kept in /etc after the first call, so a Wi-Fi stick plugged in later or a
+# board with a random MAC keeps its names.
+#   galdrun-device-id                prints the id
+#   galdrun-device-id seed SRC DST   copies client defaults SRC to DST, the
+#                                    room name followed by the id
+set -u
+file=/etc/galdrun-device-id
+
+mac_id() {
+    for interface in eth0 wlan0 /sys/class/net/*; do
+        mac=$(cat "/sys/class/net/${interface##*/}/address" 2>/dev/null) || continue
+        case "$mac" in ''|00:00:00:00:00:00) continue ;; esac
+        [ "${interface##*/}" != lo ] || continue
+        echo "$mac" | tr -d : | tr 'A-F' 'a-f' | tail -c 7
+        return 0
+    done
+    return 1
+}
+
+id=$(cat "$file" 2>/dev/null)
+if [ -z "$id" ]; then
+    # Wi-Fi-only boards: the radio's driver may still be loading.
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        id=$(mac_id) && break
+        sleep 1
+    done
+    [ -n "$id" ] || id=$(tr -d '-' </proc/sys/kernel/random/uuid | cut -c 1-6)
+    printf '%s\n' "$id" >"$file.new" && mv "$file.new" "$file"
+fi
+
+case "${1:-}" in
+    '') echo "$id" ;;
+    # client-default.json's own "name" is its only top-level one (two spaces).
+    seed) sed "s/^\(  \"name\": \".\{1,\}\)\",\$/\1 $id\",/" "$2" >"$3.new" && mv "$3.new" "$3" ;;
+    *) echo "Usage: $0 [seed SRC DST]" >&2; exit 2 ;;
+esac
