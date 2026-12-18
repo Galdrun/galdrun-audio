@@ -401,10 +401,12 @@ function needTarget() {
 // --- rendering helpers ---------------------------------------------------------
 
 // Re-rendering a container under an input the user is in, or under a drag,
-// would take it away; that render waits until focus leaves.
+// would take it away; that render waits until focus leaves. A range is not
+// typed into (a drag of it is pointerDown): one keeps focus after it is moved,
+// and the player bar's volume would otherwise hold the bar on the old track.
 function render(key, container, build) {
   const active = document.activeElement;
-  if (S.dragging || pointerDown || (container.contains(active) && active.matches('input, select, textarea'))) {
+  if (S.dragging || pointerDown || (container.contains(active) && active.matches('input:not([type=range]), select, textarea'))) {
     S.dirty.add(key);
     return;
   }
