@@ -493,6 +493,25 @@ public sealed class CoreLinkTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_new_room_starts_at_half_volume_and_a_known_room_keeps_its_own()
+    {
+        await StartAsync();
+        Assert.True((await _link.SendAsync(new ClientSetVolume("roomA", 0.8), Ct)).IsSuccess);
+        var before = _core.On(1).Count;
+
+        await _core.EmitAsync("""{"event":"room.name","client":"roomA","name":"Kitchen"}""");
+        await _core.EmitAsync("""{"event":"room.name","client":"roomNew","name":"Office"}""");
+        await _events.WaitForAsync<CoreSynchronised>(s => !s.Reconnected);
+
+        Assert.Equal(0.8, _link.Desired.Rooms["roomA"].Volume);
+        Assert.Equal(DesiredState.NewRoomVolume, _link.Desired.Rooms["roomNew"].Volume);
+        Assert.Contains(_core.On(1).Skip(before), r => r.Command == "client.setVolume" &&
+            r.Params == """{"client":"roomNew","value":0.5}""");
+        Assert.DoesNotContain(_core.On(1).Skip(before), r => r.Command == "client.setVolume" &&
+            r.Params == """{"client":"roomA","value":0.5}""");
+    }
+
+    [Fact]
     public async Task A_command_sent_while_disconnected_is_asserted_on_connect()
     {
         var result = await _link.SendAsync(new ClientSetVolume("roomA", 0.3), Ct);

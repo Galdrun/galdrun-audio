@@ -193,15 +193,40 @@ MULTIROOM_TEST(bluetooth_playback_plays_the_room_volume_on_the_hardware_control)
     CHECK(!phone.stub->hardwareVolume.muted);
 }
 
-MULTIROOM_TEST(bluetooth_playback_leaves_an_unset_hardware_control_alone)
+MULTIROOM_TEST(bluetooth_playback_puts_a_new_room_s_half_volume_on_an_unset_hardware_control)
 {
     Phone phone;
     phone.cache.devices[0].hardwareVolume.available = true;
     phone.stub->hardwareVolume.offered = true;
     phone.runtime.volumePath.effective = matp::VolumeControlMode::Hardware;
     CHECK(phone.takeOver());
-    CHECK_EQ(phone.stub->hardwareVolume.sets, 0);
-    CHECK_EQ(phone.play(1000), 1000);
+    CHECK_EQ(phone.stub->hardwareVolume.sets, 1);
+    CHECK(std::fabs(phone.stub->hardwareVolume.gain - hardware_volume::gainForPosition(0.5)) < 1e-9);
+    CHECK_EQ(phone.play(1000), 1000); // the control attenuates, not the samples
+}
+
+MULTIROOM_TEST(bluetooth_playback_plays_a_new_room_at_half_volume_until_the_server_sets_one)
+{
+    Phone phone;
+    phone.runtime.volumePath.effective = matp::VolumeControlMode::Software;
+    CHECK(phone.takeOver());
+    const int16_t half = static_cast<int16_t>(1000 * hardware_volume::gainForPosition(0.5));
+    int16_t played = phone.play(1000);
+    CHECK(played >= half - 1 && played <= half + 1);
+    CHECK_EQ(phone.receiver->shown.size(), static_cast<size_t>(1));
+    CHECK(std::fabs(phone.receiver->shown.back() - 0.5) < 1e-9);
+
+    // No server to answer: the phone's own move plays here.
+    phone.receiver->moved = 0.75;
+    const int16_t moved = static_cast<int16_t>(1000 * hardware_volume::gainForPosition(0.75));
+    played = phone.play(1000);
+    CHECK(played >= moved - 1 && played <= moved + 1);
+
+    // The server's volume wins once it has set one.
+    phone.runtime.volumeSet = true;
+    phone.runtime.volumeGain = 0.1;
+    played = phone.play(1000);
+    CHECK(played >= 99 && played <= 101);
 }
 
 MULTIROOM_TEST(bluetooth_playback_resets_the_control_when_the_path_leaves_it)
@@ -244,11 +269,11 @@ MULTIROOM_TEST(bluetooth_playback_puts_a_first_default_room_volume_on_the_contro
     phone.stub->hardwareVolume.gain = 0.2;
     phone.runtime.volumePath.effective = matp::VolumeControlMode::Hardware;
     CHECK(phone.takeOver());
-    CHECK_EQ(phone.stub->hardwareVolume.sets, 0);
+    CHECK_EQ(phone.stub->hardwareVolume.sets, 1); // a new room's half volume
 
     phone.runtime.volumeSet = true; // SET_VOLUME 1.0, unmuted: the defaults
     phone.poll();
-    CHECK_EQ(phone.stub->hardwareVolume.sets, 1);
+    CHECK_EQ(phone.stub->hardwareVolume.sets, 2);
     CHECK_EQ(phone.stub->hardwareVolume.gain, 1.0);
 }
 

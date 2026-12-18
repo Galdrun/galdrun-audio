@@ -200,16 +200,29 @@ public sealed class DesiredState
             RoomVolumeChanged?.Invoke(this, volume.Client);
     }
 
-    // The name the room said last; unchanged is not a change.
-    public void RememberName(string client, string name)
+    // A room never seen before starts here rather than at full volume, which a
+    // client plays until it is given one: a new device on an amplifier turned
+    // up must not start at its loudest. Half the slider is -30 dB.
+    public const double NewRoomVolume = 0.5;
+
+    // The name the room said last; unchanged is not a change. A room this
+    // table has never held, as a room or as a member, is new and is given
+    // NewRoomVolume: true, for the caller to send it.
+    public bool RememberName(string client, string name)
     {
+        bool isNew;
         lock (_lock)
         {
-            if (_rooms.GetValueOrDefault(client)?.Name == name)
-                return;
-            SetRoom(client, r => r with { Name = name });
+            var room = _rooms.GetValueOrDefault(client);
+            if (room?.Name == name)
+                return false;
+            isNew = room is null && ZoneOfLocked(client) is null;
+            SetRoom(client, r => r with { Name = name, Volume = isNew ? NewRoomVolume : r.Volume });
         }
         Changed?.Invoke(this, EventArgs.Empty);
+        if (isNew)
+            RoomVolumeChanged?.Invoke(this, client);
+        return isNew;
     }
 
     // The MAC a sleeping room is woken at, null once it is back; unchanged is

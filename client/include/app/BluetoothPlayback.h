@@ -67,6 +67,8 @@ private:
     // The room's volume onto its path: the device's control, else the samples.
     // A control that refuses leaves it unapplied, for the poll to try again.
     void applyVolume();
+    // The server's volume for the room once it set one, else localGain_.
+    double roomGain() const;
 
     ClientRuntime& runtime_;
     std::unique_ptr<IBluetoothReceiver> receiver_;
@@ -101,6 +103,11 @@ private:
     bool appliedSet_ = false;
     matp::VolumeControlMode appliedPath_ = matp::VolumeControlMode::Disabled;
     matp::AudioControl appliedAudioControl_ = matp::AudioControl::BitPerfect;
+
+    // The room's volume until the server sets one: a new room's half slider,
+    // as the server gives it, then wherever the phone moves it. A phone that
+    // streams before the server was ever reached must not play at full.
+    double localGain_ = hardware_volume::gainForPosition(0.5);
 
     // The room's volume last shown on the phone, and until when a change is the
     // server answering the phone's own move.

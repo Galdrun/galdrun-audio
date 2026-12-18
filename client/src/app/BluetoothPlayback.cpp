@@ -278,7 +278,7 @@ void BluetoothPlayback::poll(uint64_t nowNs)
             supervisor_.poll(nowNs);
             syncPhoneVolume(nowNs);
             if ((!volumeApplied_ && nowNs >= volumeRetryNs_) ||
-                runtime_.volumeGain != appliedGain_ || runtime_.volumeMuted != appliedMuted_ ||
+                roomGain() != appliedGain_ || runtime_.volumeMuted != appliedMuted_ ||
                 runtime_.volumeSet != appliedSet_ ||
                 runtime_.volumePath.effective != appliedPath_ ||
                 runtime_.audioControl != appliedAudioControl_)
@@ -355,11 +355,13 @@ void BluetoothPlayback::release(bool restorePower)
 // goes to the server as the room's volume (an input's SetVolume, so the server
 // keeps it as it keeps a knob's), and a change from the server is shown on the
 // phone. The room's volume stays where the phone left it when it stops.
+// Until the server set a volume, the phone's moves play here as well.
 void BluetoothPlayback::syncPhoneVolume(uint64_t nowNs)
 {
     double position = 0.0;
     if (receiver_->takeRemoteVolume(position))
     {
+        localGain_ = hardware_volume::gainForPosition(position);
         matp::InputActionEvent event;
         event.inputId = "bluetooth";
         event.binding.action = matp::InputAction::SetVolume;
@@ -369,12 +371,17 @@ void BluetoothPlayback::syncPhoneVolume(uint64_t nowNs)
             MULTIROOM_INFO("bluetooth: the phone set the room's volume to %.0f %%", position * 100.0);
         phoneEchoUntilNs_ = nowNs + kPhoneEchoNs;
     }
-    if (runtime_.volumeSet && runtime_.volumeGain != phoneGain_)
+    if (roomGain() != phoneGain_)
     {
-        phoneGain_ = runtime_.volumeGain;
+        phoneGain_ = roomGain();
         if (nowNs >= phoneEchoUntilNs_)
-            receiver_->setRemoteVolume(hardware_volume::positionForGain(runtime_.volumeGain));
+            receiver_->setRemoteVolume(hardware_volume::positionForGain(phoneGain_));
     }
+}
+
+double BluetoothPlayback::roomGain() const
+{
+    return runtime_.volumeSet ? runtime_.volumeGain : localGain_;
 }
 
 void BluetoothPlayback::applyVolume()
@@ -383,22 +390,22 @@ void BluetoothPlayback::applyVolume()
     volumeApplied_ = false;
     if (!deviceOpen_)
         return;
-    const double gain = hardware_volume::clampGain(runtime_.volumeGain);
+    const double gain = hardware_volume::clampGain(roomGain());
     const bool muted = runtime_.volumeMuted;
     const matp::VolumeControlMode path = runtime_.volumePath.effective;
-    appliedGain_ = runtime_.volumeGain;
+    appliedGain_ = roomGain();
     appliedMuted_ = muted;
     appliedSet_ = runtime_.volumeSet;
     appliedPath_ = path;
     appliedAudioControl_ = runtime_.audioControl;
 
     // The paths StreamPlayback::applyVolume() plays it on: Hardware sets the
-    // device's control, Disabled only its mute switch. A control the server
-    // never set is left where it was.
+    // device's control, Disabled only its mute switch. A mute switch the server
+    // never set is left where it was; a level takes the room's volume.
     const bool level = hardwareVolume_ && path == matp::VolumeControlMode::Hardware;
     const bool muteSwitch =
         hardwareVolume_ && hardwareMute_ && path == matp::VolumeControlMode::Disabled;
-    if ((level || muteSwitch) && !runtime_.volumeSet)
+    if (muteSwitch && !runtime_.volumeSet)
     {
         volume_.set(1.0, false);
         volumeApplied_ = true;

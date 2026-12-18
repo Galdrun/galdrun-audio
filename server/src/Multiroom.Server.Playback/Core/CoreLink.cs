@@ -622,13 +622,14 @@ public sealed partial class CoreLink : BackgroundService
 
     // A room's name outlives its connection and the core (phase 39): what the
     // core said last is kept in the desired state, and so in playback.json.
-    // So is a deep sleep's wake address, until the room is back.
+    // So is a deep sleep's wake address, until the room is back. A new room's
+    // starting volume goes to the core by a resync: Diff sends it.
     private void RememberRooms()
     {
         foreach (var room in Model.Current.Rooms.Values)
         {
-            if (room.Name is { } name)
-                Desired.RememberName(room.Client, name);
+            if (room.Name is { } name && Desired.RememberName(room.Client, name))
+                _resyncRequests.Writer.TryWrite(true);
             if (room is { PowerState: "sleep", WakeOnLan: { } mac })
                 Desired.RememberWake(room.Client, mac);
             else if (room.Connected)
