@@ -15,6 +15,9 @@ rm -f "$target/etc/init.d/S02raumfeld-led-boot" "$target/etc/init.d/S40raumfeld-
     "$target/etc/asound.conf" "$target/usr/sbin/raumfeld-suspend" "$target/etc/galdrun-cpu.conf"
 mkdir -p "$target/boot"
 install -m 0755 "$project/board/rpi/galdrun-audio-profile" "$target/usr/sbin/galdrun-audio-profile"
+cc=arm-linux-gcc
+[[ $GALDRUN_CLIENT_TARGET != linux-armv8 ]] || cc=aarch64-linux-gcc
+"$HOST_DIR/bin/$cc" -Os -Wall -Wextra -Werror "$project/board/rpi/galdrun-tryboot.c" -o "$target/usr/sbin/galdrun-tryboot"
 install -m 0644 "$project/board/rpi/audio-profiles.json" "$target/usr/share/galdrun-audio-profiles.json"
 python3 - "$target/opt/galdrun-client" "$project/board/rpi/inputs.json" "$target/etc/galdrun-board.json" "$target/usr/share/galdrun-inputs.json" <<'PY'
 import json, sys

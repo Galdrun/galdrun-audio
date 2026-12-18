@@ -12,6 +12,15 @@ while IFS= read -r applet; do
             ln -sfn /bin/busybox "$target$applet" ;;
     esac
 done < "$BUILD_DIR/busybox-1.37.0/busybox.links"
+# A new kernel release (kernel-revision) leaves the old one's modules in an
+# incremental build's target; ship only the built kernel's.
+for release in "$BUILD_DIR"/linux-custom/include/config/kernel.release "$BUILD_DIR"/linux-6.12.112/include/config/kernel.release; do
+    [[ -f $release ]] || continue
+    release=$(<"$release")
+    for dir in "$target/lib/modules/"*; do
+        if [[ -d $dir && ${dir##*/} != "$release" ]]; then rm -rf "$dir"; fi
+    done
+done
 # Target Python/GDB is not shipped; discard toolchain debugger helpers and host paths.
 rm -f "$target"/usr/lib/libstdc++*-gdb.py
 project=${RAUMFELD_PROJECT_DIR:?Run build.sh to supply project location}
@@ -50,7 +59,7 @@ chmod 0700 "$target/root"
 find "$target/etc/init.d" -type f -name 'S*' -exec chmod 0755 {} +
 chmod 0755 "$target/usr/sbin/raumfeld-network" "$target/usr/sbin/raumfeld-hardware-check"
 chmod 0755 "$target/usr/sbin/raumfeld-wifi-scan" "$target/usr/sbin/raumfeld-ssh" "$target/etc/init.d/S50sshd"
-chmod 0755 "$target/usr/sbin/galdrun-restart" "$target/usr/sbin/galdrun-device-id"
+chmod 0755 "$target/usr/sbin/galdrun-restart" "$target/usr/sbin/galdrun-device-id" "$target/usr/sbin/galdrun-kernel-update"
 # Bluetooth from a USB adapter (S41galdrun-bluetooth), with Connector 3's helper.
 install -m 0755 "$project/board/connector3/ram/galdrun-bluetooth" "$target/usr/sbin/galdrun-bluetooth"
 printf 'RADIO=usb\n' > "$target/etc/galdrun-bluetooth.conf"

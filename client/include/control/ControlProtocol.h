@@ -84,7 +84,8 @@ enum class ControlCommand
     PairBluetooth,
     SetBluetoothQuality,
     GetUpdate,
-    Update
+    Update,
+    UpdateKernel
 };
 
 const char* controlCommandName(ControlCommand command);

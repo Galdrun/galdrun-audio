@@ -27,6 +27,10 @@ namespace multiroom {
 namespace self_update {
 namespace {
 
+#if defined(__linux__) && !defined(ESP_PLATFORM)
+const char* const kKernelTool = "/usr/sbin/galdrun-kernel-update";
+#endif
+
 #if defined(_WIN32)
 const char* const kScript = "galdrun-update.ps1";
 const char* const kPackage = "package.zip";
@@ -546,9 +550,36 @@ bool handOver(const std::string& action, const std::string& sha256,
     ::CloseHandle(process.hProcess);
     return true;
 #else
-    const std::string script = scriptPath();
     std::vector<char*> args;
     args.push_back(const_cast<char*>("sh"));
+#if defined(__linux__)
+    if (action == "kernel")
+    {
+        // galdrun-kernel-update install PACKAGE SHA256 CLIENT [ARGUMENTS...]:
+        // the client to start again when the kernel cannot be written.
+        const std::string package = packagePath();
+        char self[PATH_MAX];
+        const ssize_t length = ::readlink("/proc/self/exe", self, sizeof(self) - 1);
+        if (length <= 0)
+        {
+            error = "the client's own path is unknown";
+            return false;
+        }
+        self[length] = '\0';
+        args.push_back(const_cast<char*>(kKernelTool));
+        args.push_back(const_cast<char*>("install"));
+        args.push_back(const_cast<char*>(package.c_str()));
+        args.push_back(const_cast<char*>(sha256.c_str()));
+        args.push_back(self);
+        for (int i = 1; i < argc; ++i)
+            args.push_back(argv[i]);
+        args.push_back(nullptr);
+        ::execv("/bin/sh", args.data());
+        error = std::string("cannot run the kernel updater: ") + std::strerror(errno);
+        return false;
+    }
+#endif
+    const std::string script = scriptPath();
     args.push_back(const_cast<char*>(script.c_str()));
     args.push_back(const_cast<char*>(action.c_str()));
     if (!sha256.empty())
@@ -563,6 +594,57 @@ bool handOver(const std::string& action, const std::string& sha256,
     ::unsetenv("GALDRUN_TRIAL_OWNER");
     error = std::string("cannot run the updater: ") + std::strerror(errno);
     return false;
+#endif
+}
+
+KernelStatus kernelStatus()
+{
+    KernelStatus status;
+#if defined(__linux__) && !defined(ESP_PLATFORM)
+    if (::access(kKernelTool, X_OK) != 0)
+        return status;
+    std::FILE* pipe = ::popen((std::string(kKernelTool) + " status 2>/dev/null").c_str(), "r");
+    if (pipe == nullptr)
+        return status;
+    char line[512];
+    while (std::fgets(line, sizeof(line), pipe) != nullptr)
+    {
+        std::string text(line);
+        while (!text.empty() && (text.back() == '\n' || text.back() == '\r'))
+            text.pop_back();
+        const size_t equals = text.find('=');
+        if (equals == std::string::npos)
+            continue;
+        const std::string key = text.substr(0, equals);
+        const std::string value = text.substr(equals + 1);
+        if (key == "target")
+            status.target = value;
+        else if (key == "version")
+            status.version = value;
+        else if (key == "supported")
+            status.supported = value == "1";
+        else if (key == "reason")
+            status.reason = value;
+        else if (key == "trial")
+            status.trial = value == "1";
+        else if (key == "error")
+            status.error = value;
+    }
+    status.present = ::pclose(pipe) == 0;
+    if (!status.present)
+        status = KernelStatus();
+#endif
+    return status;
+}
+
+void confirmKernel()
+{
+#if defined(__linux__) && !defined(ESP_PLATFORM)
+    if (::access(kKernelTool, X_OK) != 0)
+        return;
+    // In the background: a Pi rewrites its config.txt.
+    if (std::system((std::string(kKernelTool) + " confirm >/dev/null 2>&1 &").c_str()) != 0)
+        std::fprintf(stderr, "cannot start %s confirm\n", kKernelTool);
 #endif
 }
 

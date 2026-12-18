@@ -18,7 +18,8 @@ public sealed record ClientUpdatesOptions(string Directory, Uri ReleasesUrl);
 
 // One room's client as an update sees it. Latest is the newest package for its
 // target, Available whether that is newer and the client can take it. Trial:
-// the client runs an update that has not confirmed yet.
+// the client runs an update that has not confirmed yet. Kernel: the device's
+// own kernel, for the Buildroot appliances only.
 public sealed record ClientUpdateView(
     string Client,
     string Version,
@@ -28,12 +29,28 @@ public sealed record ClientUpdateView(
     string? Latest,
     bool Available,
     bool Trial,
-    bool Updating);
+    bool Updating,
+    KernelUpdateView? Kernel = null);
+
+// An appliance's kernel (hardware/buildroot galdrun-kernel-update): Target is
+// its board, Version <linux version>.<Galdrun revision>, Latest the newest
+// kernel bundle (galdrun-kernel-v6.12.112.1-<board>.tar.gz). Trial: a new
+// kernel that has not confirmed yet; Error why the last kernel update failed.
+public sealed record KernelUpdateView(
+    string Version,
+    string Target,
+    bool Supported,
+    string? Reason,
+    string? Latest,
+    bool Available,
+    bool Trial,
+    string? Error);
 
 // Client updates without the clients ever reaching the Internet: this server
 // fetches the release package and uploads it to the client's control port
 // (POST /api/update), which hands it to the updater shipped with the client
-// (client/include/app/SelfUpdate.h). A client that names an image in getUpdate
+// (client/include/app/SelfUpdate.h). A Buildroot appliance's kernel bundle
+// goes the same way (POST /api/kernel-update) to the firmware's kernel updater. A client that names an image in getUpdate
 // (the ESP32's galdrun-client.bin) gets that file out of the .zip instead,
 // with its own hash. The client is found by its beacon, through the core,
 // like its other settings.
@@ -51,6 +68,7 @@ public sealed partial class ClientUpdates : IDisposable
     private readonly HttpClient _clients;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly ReleasePackages _packages;
+    private readonly ReleasePackages _kernels;
     private readonly Dictionary<string, Kept> _kept = [];
 
     // View is null for a client that could not say (too old, unreachable).
@@ -67,6 +85,7 @@ public sealed partial class ClientUpdates : IDisposable
         };
         _internet.DefaultRequestHeaders.UserAgent.ParseAdd("Galdrun-Server");
         _packages = new ReleasePackages("client", options.Directory, options.ReleasesUrl, _internet, log);
+        _kernels = new ReleasePackages("kernel", options.Directory, options.ReleasesUrl, _internet, log);
         // The clients are on the LAN: never through a proxy.
         _clients = new HttpClient(new SocketsHttpHandler
         {
@@ -94,7 +113,9 @@ public sealed partial class ClientUpdates : IDisposable
         var listed = await _link.SendAsync(new GetDiscoveredClients(), ct).ConfigureAwait(false);
         if (!listed.IsSuccess)
             return Result.Fail(UpdateError.Unavailable, listed.Failure.ToString());
-        await _packages.ReleasedAsync(ct).ConfigureAwait(false); // once, before the clients ask for it
+        // Once, before the clients ask for them.
+        await _packages.ReleasedAsync(ct).ConfigureAwait(false);
+        await _kernels.ReleasedAsync(ct).ConfigureAwait(false);
         var views = await Task.WhenAll(listed.Value.Clients.Where(c => c.Present)
             .Select(c => KeptAsync(c, ct))).ConfigureAwait(false);
         return views.OfType<ClientUpdateView>().ToList();
@@ -116,8 +137,8 @@ public sealed partial class ClientUpdates : IDisposable
             var info = await CallAsync(new Target(client.Address, client.ControlPort), "getUpdate", patience.Token)
                 .ConfigureAwait(false);
             if (info.IsSuccess)
-                view = ViewOf(client.Client, info.Value,
-                    await LatestAsync(info.Value.Target, patience.Token).ConfigureAwait(false), info.Value.Updating);
+                view = await ViewOfAsync(client.Client, info.Value, info.Value.Updating, patience.Token)
+                    .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -143,8 +164,7 @@ public sealed partial class ClientUpdates : IDisposable
         var info = await CallAsync(found.Value, "getUpdate", ct).ConfigureAwait(false);
         if (!info.IsSuccess)
             return info.Failure;
-        var latest = await LatestAsync(info.Value.Target, ct).ConfigureAwait(false);
-        return ViewOf(client, info.Value, latest, info.Value.Updating);
+        return await ViewOfAsync(client, info.Value, info.Value.Updating, ct).ConfigureAwait(false);
     }
 
     public async Task<Result<ClientUpdateView, UpdateError>> UpdateAsync(string client, CancellationToken ct)
@@ -176,14 +196,15 @@ public sealed partial class ClientUpdates : IDisposable
                 if (!extracted.IsSuccess)
                     return extracted.Failure;
                 using var bytes = new MemoryStream(extracted.Value, writable: false);
-                sent = await UploadAsync(found.Value, bytes, Convert.ToHexStringLower(SHA256.HashData(extracted.Value)), ct)
-                    .ConfigureAwait(false);
+                sent = await UploadAsync(found.Value, "/api/update", bytes,
+                    Convert.ToHexStringLower(SHA256.HashData(extracted.Value)), ct).ConfigureAwait(false);
             }
             else
             {
                 var stream = File.OpenRead(file.Value.Path);
                 await using (stream.ConfigureAwait(false))
-                    sent = await UploadAsync(found.Value, stream, file.Value.Sha256, ct).ConfigureAwait(false);
+                    sent = await UploadAsync(found.Value, "/api/update", stream, file.Value.Sha256, ct)
+                        .ConfigureAwait(false);
             }
             if (!sent.IsSuccess)
                 return sent.Failure;
@@ -194,21 +215,82 @@ public sealed partial class ClientUpdates : IDisposable
         }
         Forget(client);
         LogUpdating(_log, client, info.Value.Version, latest.Tag);
-        return ViewOf(client, info.Value, latest, updating: true);
+        return await ViewOfAsync(client, info.Value, updating: true, ct).ConfigureAwait(false);
     }
 
-    private static ClientUpdateView ViewOf(string client, ClientInfo info, ReleasePackage? latest, bool updating) =>
-        new(client, info.Version, info.Target, info.Supported, info.Reason, latest?.Tag,
-            info.Supported && latest is not null && ReleasePackages.IsNewer(latest.Version, info.Version), info.Trial, updating);
+    // The newest kernel bundle for the appliance's board goes to the client,
+    // which hands it to the firmware: it writes the kernel and reboots.
+    public async Task<Result<ClientUpdateView, UpdateError>> UpdateKernelAsync(string client, CancellationToken ct)
+    {
+        var found = await FindAsync(client, ct).ConfigureAwait(false);
+        if (!found.IsSuccess)
+            return found.Failure;
+        var info = await CallAsync(found.Value, "getUpdate", ct).ConfigureAwait(false);
+        if (!info.IsSuccess)
+            return info.Failure;
+        if (info.Value.Kernel is not { } kernel)
+            return Result.Fail(UpdateError.Unavailable, $"{client} has no OTA kernel updates");
+        if (!kernel.Supported)
+            return Result.Fail(UpdateError.Unavailable, $"{client}: {kernel.Reason}");
+        if (kernel.Trial)
+            return Result.Fail(UpdateError.Conflict, $"{client}: the last kernel update is still on trial");
+        var latest = await _kernels.LatestAsync(kernel.Target, ct).ConfigureAwait(false);
+        if (latest is null || !ReleasePackages.IsNewer(latest.Version, kernel.Version))
+            return Result.Fail(UpdateError.Conflict,
+                $"{client} runs kernel {kernel.Version}; there is no newer kernel for {kernel.Target}");
+
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var file = await _kernels.DownloadAsync(latest, ct).ConfigureAwait(false);
+            if (!file.IsSuccess)
+                return file.Failure;
+            var stream = File.OpenRead(file.Value.Path);
+            await using (stream.ConfigureAwait(false))
+            {
+                var sent = await UploadAsync(found.Value, "/api/kernel-update", stream, file.Value.Sha256, ct)
+                    .ConfigureAwait(false);
+                if (!sent.IsSuccess)
+                    return sent.Failure;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        Forget(client);
+        LogUpdatingKernel(_log, client, kernel.Version, latest.Tag);
+        return await ViewOfAsync(client, info.Value, updating: true, ct).ConfigureAwait(false);
+    }
+
+    private async Task<ClientUpdateView> ViewOfAsync(string client, ClientInfo info, bool updating, CancellationToken ct)
+    {
+        var latest = await LatestAsync(info.Target, ct).ConfigureAwait(false);
+        KernelUpdateView? kernel = null;
+        if (info.Kernel is { } k)
+        {
+            var newest = await _kernels.LatestAsync(k.Target, ct).ConfigureAwait(false);
+            kernel = new KernelUpdateView(k.Version, k.Target, k.Supported, k.Reason, newest?.Tag,
+                k.Supported && !k.Trial && newest is not null && ReleasePackages.IsNewer(newest.Version, k.Version),
+                k.Trial, k.Error);
+        }
+        return new ClientUpdateView(client, info.Version, info.Target, info.Supported, info.Reason, latest?.Tag,
+            info.Supported && latest is not null && ReleasePackages.IsNewer(latest.Version, info.Version), info.Trial,
+            updating, kernel);
+    }
 
     // --- the client --------------------------------------------------------
 
     private sealed record Target(string Address, int Port);
 
     // Image: the file of the release archive the client takes instead of the
-    // archive (the ESP32's app image), null for the whole archive.
+    // archive (the ESP32's app image), null for the whole archive. Kernel:
+    // what the firmware's kernel updater said, null when there is none.
     private sealed record ClientInfo(string Version, string Target, bool Supported, string? Reason, bool Trial,
-        bool Updating, string? Image);
+        bool Updating, string? Image, KernelInfo? Kernel);
+
+    private sealed record KernelInfo(string Version, string Target, bool Supported, string? Reason, bool Trial,
+        string? Error);
 
     private async Task<Result<Target, UpdateError>> FindAsync(string client, CancellationToken ct)
     {
@@ -245,7 +327,14 @@ public sealed partial class ClientUpdates : IDisposable
             String(root, "reason"),
             root.TryGetProperty("trial", out var t) && t.ValueKind == JsonValueKind.True,
             root.TryGetProperty("updating", out var u) && u.ValueKind == JsonValueKind.True,
-            String(root, "image")));
+            String(root, "image"),
+            root.TryGetProperty("kernel", out var k) && k.ValueKind == JsonValueKind.Object
+                ? new KernelInfo(String(k, "version") ?? "unknown", String(k, "target") ?? "",
+                    k.TryGetProperty("supported", out var ks) && ks.ValueKind == JsonValueKind.True,
+                    String(k, "reason"),
+                    k.TryGetProperty("trial", out var kt) && kt.ValueKind == JsonValueKind.True,
+                    String(k, "error"))
+                : null));
     }
 
     // The entry of that name in a .zip release archive, wherever in it.
@@ -277,15 +366,15 @@ public sealed partial class ClientUpdates : IDisposable
         }
     }
 
-    private async Task<Result<bool, UpdateError>> UploadAsync(Target target, Stream package, string sha256,
-        CancellationToken ct)
+    private async Task<Result<bool, UpdateError>> UploadAsync(Target target, string path, Stream package,
+        string sha256, CancellationToken ct)
     {
         using var body = new StreamContent(package);
         body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         body.Headers.Add("X-Galdrun-Sha256", sha256);
         try
         {
-            using var response = await _clients.PostAsync(ApiOf(target, "/api/update"), body, ct)
+            using var response = await _clients.PostAsync(ApiOf(target, path), body, ct)
                 .ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             // Refused before the update command: a plain-text reason.
@@ -331,4 +420,7 @@ public sealed partial class ClientUpdates : IDisposable
 
     [LoggerMessage(Level = LogLevel.Information, Message = "client update: {Client} from {Version} to {Tag}")]
     private static partial void LogUpdating(ILogger logger, string client, string version, string tag);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "kernel update: {Client} from {Version} to {Tag}")]
+    private static partial void LogUpdatingKernel(ILogger logger, string client, string version, string tag);
 }

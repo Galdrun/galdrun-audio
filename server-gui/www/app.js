@@ -2294,6 +2294,9 @@ let discovered = null, discoveredError = ''; // GET clients/discovered, or why n
 // GET clients/updates by client id: each asks its client, so read when the
 // page opens and once a minute, not with every discovery tick.
 let clientUpdates = new Map(), clientUpdatesAt = 0;
+// What a client's row offers: its own update, else its device's kernel; null for neither.
+const updateTitle = (u) => u?.available ? tt('clients.updateAvailable', { version: u.latest })
+  : u?.kernel?.available ? tt('clients.kernelUpdateAvailable', { version: u.kernel.latest }) : null;
 let roomOpen = null; // the client the settings page shows (#/client/<id>)
 
 function renderRooms() {
@@ -2444,10 +2447,10 @@ function clientRow(row) {
     h('td', { class: f.eqInfo[1] ?? '', title: f.eqInfo[2] ?? '' }, f.eqInfo[0]),
     h('td', { class: 'icon-col' }, clientLink(f)),
     h('td', { class: 'client-ip' }, f.ip),
-    h('td', { class: 'client-version' }, f.version, clientUpdates.get(f.id)?.available &&
+    h('td', { class: 'client-version' }, f.version, updateTitle(clientUpdates.get(f.id)) &&
       h('button', { type: 'button', class: 'client-update-mark', disabled: !f.r,
-        title: tt('clients.updateAvailable', { version: clientUpdates.get(f.id).latest }),
-        'aria-label': tt('clients.updateAvailable', { version: clientUpdates.get(f.id).latest }),
+        title: updateTitle(clientUpdates.get(f.id)),
+        'aria-label': updateTitle(clientUpdates.get(f.id)),
         onclick: () => openRoom(f.id) }, icon('update'))),
     h('td', { class: 'client-vol' }, clientVolume(f)),
     h('td', { class: 'client-spare' }),
@@ -2816,6 +2819,15 @@ function deviceSettingsEditor(client, path) {
       setTimeout(reload, 30000);
     } finally { state.loading = false; renderRooms(); }
   }, 'room.updateStarted');
+  // The device writes the kernel and reboots: read again once it is back.
+  const updateKernel = async () => await confirmBox({ icon: 'update', title: tt('room.updateTo', { version: state.update.kernel.latest }),
+    text: tt('room.kernelUpdateConfirm', { name: client, version: state.update.kernel.latest }), ok: tt('room.updateTo', { version: state.update.kernel.latest }) }) && act(async () => {
+    state.loading = true; renderRooms();
+    try {
+      state.update = await api('POST', `${path}/kernel-update`);
+      setTimeout(reload, 90000);
+    } finally { state.loading = false; renderRooms(); }
+  }, 'room.kernelUpdateStarted');
   const u = state.update;
   const minutes = (seconds) => String(Math.round((seconds ?? 0) / 60));
   // Read once each time the settings page opens (showPage forgets the last read).
@@ -2875,6 +2887,16 @@ function deviceSettingsEditor(client, path) {
           : u.trial ? tt('room.updateOnTrial')
             : !u.supported ? u.reason
               : u.available ? '' : u.latest ? tt('room.updateCurrent') : tt('room.updateNoPackage', { target: u.target }))),
+    // Buildroot appliances only: the device's own kernel.
+    state.loaded && u?.kernel && field('room.kernelUpdate',
+      h('span', { class: 'pill' }, u.kernel.version),
+      u.kernel.available && h('button', { type: 'button', class: 'primary', disabled: state.loading || u.updating, onclick: updateKernel },
+        tt('room.updateTo', { version: u.kernel.latest })),
+      h('span', { class: 'small muted' }, u.updating ? tt('room.updateRunning')
+        : u.kernel.trial ? tt('room.kernelOnTrial')
+          : !u.kernel.supported ? u.kernel.reason
+            : u.kernel.error ? tt('room.kernelFailed', { error: u.kernel.error })
+              : u.kernel.available ? '' : u.kernel.latest ? tt('room.updateCurrent') : tt('room.kernelNoPackage', { target: u.kernel.target }))),
   ];
 }
 
@@ -6031,7 +6053,7 @@ async function loadServerUpdate() {
   renderUpdates();
 }
 function renderUpdates() {
-  const s = serverUpdate, clients = [...clientUpdates.values()].filter((u) => u.available).length;
+  const s = serverUpdate, clients = [...clientUpdates.values()].filter((u) => updateTitle(u)).length;
   render('updates', $('#updates'), () => [
     s?.updating ? h('span', { class: 'update-mark muted' }, icon('update'), h('span', null, tt('header.serverUpdating')))
       : s?.available && h('button', { type: 'button', class: s.supported ? 'update-mark' : 'update-mark muted',

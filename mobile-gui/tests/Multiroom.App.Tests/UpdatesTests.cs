@@ -39,4 +39,33 @@ public sealed class UpdatesTests
         Assert.True(kitchen.Updating); Assert.False(kitchen.CanUpdate); Assert.Equal("Updating…", kitchen.State);
         Assert.Equal(0, updates.Available); Assert.False(updates.HasAvailable);
     }
+
+    [Fact]
+    public async Task An_appliance_shows_its_kernel_as_its_own_row_and_updates_it_through_kernel_update()
+    {
+        var sent = new List<string>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            if (r.Method == HttpMethod.Post) { sent.Add($"POST {path}"); return Task.FromResult(FakeHttp.Json("""{"client":"c2","version":"0.2.0","target":"linux-armv6","supported":true,"available":false,"updating":true,"kernel":{"version":"6.12.112","target":"raumfeld-connector2","supported":true,"latest":"v6.12.112.1","available":true,"trial":false}}""")); }
+            return Task.FromResult(path switch
+            {
+                "/api/v1/clients/updates" => FakeHttp.Json("""[{"client":"c2","version":"0.2.0","target":"linux-armv6","supported":true,"latest":"v0.2.0","available":false,"trial":false,"updating":false,"kernel":{"version":"6.12.112","target":"raumfeld-connector2","supported":true,"latest":"v6.12.112.1","available":true,"trial":false,"error":null}}]"""),
+                _ => FakeHttp.Json("""{"error":"notFound","message":"no"}""", HttpStatusCode.NotFound),
+            });
+        }));
+        var updates = new UpdatesViewModel(a => a(api, Ct), () => api, id => id == "c2" ? "Living room" : id);
+        await updates.LoadAsync();
+        Assert.Equal(["Living room", "Living room kernel"], updates.Rows.Select(r => r.Title));
+        var kernel = updates.Rows[1];
+        Assert.Equal("raumfeld-connector2 · kernel 6.12.112", kernel.Detail);
+        Assert.Equal("v6.12.112.1 available", kernel.State); Assert.True(kernel.CanUpdate);
+        Assert.Equal("Up to date", updates.Rows[0].State);
+        Assert.Equal(1, updates.Available);
+
+        await kernel.UpdateCommand.ExecuteAsync(null);
+        await kernel.UpdateCommand.ExecuteAsync(null);
+        Assert.Equal(["POST /api/v1/rooms/c2/kernel-update"], sent);
+        Assert.True(kernel.Updating); Assert.Equal("Updating…", kernel.State);
+    }
 }

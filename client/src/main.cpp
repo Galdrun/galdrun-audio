@@ -179,6 +179,7 @@ int main(int argc, char** argv)
 
     MULTIROOM_INFO(MULTIROOM_BRAND_SLUG "-client %s starting", versionString());
     const uint64_t startedAtNs = monotonicNowNs();
+    bool kernelConfirmed = false;
 
     const std::string configPath =
         options.configPath.empty() ? client_config::defaultPath() : options.configPath;
@@ -463,9 +464,15 @@ int main(int argc, char** argv)
 
                 // A session proves the update; a client with no server to
                 // reach has nothing more to prove.
-                if (runtime.updateTrial &&
-                    (session.state() == matp::SessionState::Established ||
-                     config.server.empty() || !config.active))
+                const bool proven = session.state() == matp::SessionState::Established ||
+                                    config.server.empty() || !config.active;
+                // The same proof keeps a new kernel (galdrun-kernel-update).
+                if (proven && !kernelConfirmed)
+                {
+                    self_update::confirmKernel();
+                    kernelConfirmed = true;
+                }
+                if (runtime.updateTrial && proven)
                 {
                     self_update::confirmTrial();
                     runtime.updateTrial = false;

@@ -266,7 +266,12 @@ Keep ownership straight when changing settings:
   Self update. Version comparison uses the release tag against the client's
   CMake `project(VERSION)`, so bump that for every release. The release list,
   local packages and checked downloads are `Web/Updates/ReleasePackages.cs`,
-  shared with the server update.
+  shared with the server update. A Buildroot appliance's `getUpdate` also
+  names its `kernel`; the view's `kernel` compares it with the newest
+  `galdrun-kernel-v<x.y.z.revision>-<board>.tar.gz` (releases or the same
+  local folder), and `POST /api/v1/rooms/{client}/kernel-update` uploads that
+  bundle to the client's `POST /api/kernel-update`
+  (`ClientUpdates.UpdateKernelAsync`); the device writes it and reboots.
 - Server updates: `Web/Updates/ServerUpdates.cs` behind
   `GET/POST /api/v1/server/update`. Server and core always update together
   from the release's `galdrun-server-bundle-<tag>-<target>` archive (local

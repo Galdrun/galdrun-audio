@@ -133,6 +133,13 @@ MULTIROOM_TEST(update_reports_its_target_and_is_refused_without_an_updater)
     request.params["sha256"] = json::Value(std::string(64, 'a'));
     CHECK_EQ(fieldString(handler.handle(request), "error"), std::string(control_error::kUnavailable));
     CHECK(fixture.runtime.updateAction.empty());
+
+    // No firmware kernel updater on a test host: no kernel to report or update.
+    CHECK(info.find("kernel") == nullptr);
+    auto kernel = makeRequest("updateKernel", ControlCommand::UpdateKernel);
+    kernel.params["sha256"] = json::Value(std::string(64, 'a'));
+    CHECK_EQ(fieldString(handler.handle(kernel), "error"), std::string(control_error::kUnavailable));
+    CHECK(fixture.runtime.updateAction.empty());
 }
 
 MULTIROOM_TEST(an_update_package_is_written_piece_by_piece_and_a_newer_upload_wins)

@@ -138,6 +138,9 @@ def verify(directory):
         path = root / name
         data = path.read_bytes()
         require(0 < len(data) <= maximum, f"{name} exceeds its size budget")
+        if name == "uImage":
+            # Kernel updates replace mtd6 in place: keep room for later kernels.
+            require(len(data) <= maximum * 9 // 10, f"uImage uses more than 90% of mtd6 ({len(data)} bytes)")
         manifest["files"][name] = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         if name in ("uImage", "uInitrd"):
             magic, header_crc, _, size, load, entry, crc, os_, arch, type_, compression, _ = struct.unpack_from(">7I4B32s", data)

@@ -72,7 +72,7 @@ struct ClientRuntime
     int timeSourcesProcess = 0;
     bool timeSourcesAgain = false;
 
-    // Self update (app/SelfUpdate.h): "install" or "rollback" once the main
+    // Self update (app/SelfUpdate.h): "install", "rollback" or "kernel" once the main
     // loop is to end at updateAtNs and hand over to the updater; empty while
     // none is due. updateTrial while a new version has not yet confirmed.
     std::string updateAction;

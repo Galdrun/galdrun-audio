@@ -28,7 +28,8 @@ from pathlib import Path
 import hashlib,json,sys,tarfile
 persistent,rootfs,inputs,project=map(Path,sys.argv[1:5]);mode=sys.argv[5]
 report=json.loads((persistent/'persistent-verification.json').read_text())
-if not report['signature_verified'] or report['protected_mtd']!=[0,1,2,3,4]:
+# Factory MTD0-3 stay protected; MTD4 (FIT) is writable for OTA kernel updates.
+if not report['signature_verified'] or report['protected_mtd']!=[0,1,2,3]:
     raise ValueError('Verified persistent image and factory protection required')
 if hashlib.sha256((persistent/'galdrun.itb').read_bytes()).hexdigest()!=report['fit_sha256']:
     raise ValueError('Persistent FIT changed after verification')

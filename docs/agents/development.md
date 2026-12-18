@@ -189,11 +189,18 @@ a working-tree snapshot) and writes `licenses/SOURCE.txt` naming it. The release
 script publishes that tar (never a new one: the snapshot cannot be made again) as
 its own GitHub pre-release `connector3-sources-<hash>`, as `connector2-sources-*`,
 and fills `{{C3_SOURCES_TAG}}` in `scripts/release/notes.md`. Not part of `all`: it needs
-the private inputs under `hardware/buildroot/private/connector3/`. The steps, in WSL
-from the repository root:
+the private inputs under `hardware/buildroot/private/connector3/`, never committed or
+shipped on their own. `scripts/fetch-connector3-inputs.py` (run first by the build)
+fills in what can be fetched and checks each file's pinned SHA-256: the approved
+radio firmware from Teufel's official `connect3.img` (stock, else beta; e2fsprogs'
+`debugfs` reads its recovery ext2), and an SSH key of the builder's own. Teufel's FIT
+signing key (`fit-signing/verified-boot.{key,crt}`) cannot be fetched: Teufel's GPL
+archive lost the `uboot-signed-b1065599341` member on 2026-11-23, so only holders of an
+older copy can build Connector 3 images. The steps, in WSL from the repository root:
 
 ```bash
 p=hardware/buildroot
+python3 -I $p/scripts/fetch-connector3-inputs.py
 bash $p/scripts/build-connector3-ram.sh $p/private/connector3/id_ed25519.pub $p/private/connector3/pcie8897-working-reference.bin
 bash $p/scripts/build-connector3-persistent.sh $p/private/connector3/fit-signing
 bash $p/scripts/build-connector3-installer.sh $p/private/connector3/id_ed25519.pub $p/private/connector3/fit-signing --write

@@ -1,0 +1,8 @@
+#!/bin/sh
+# OTA kernel updates: settle a kernel on trial before anything else starts
+# (galdrun-kernel-update boot).
+case "${1:-}" in
+    start) exec /usr/sbin/galdrun-kernel-update boot ;;
+    stop|restart|reload) exit 0 ;;
+    *) echo "Usage: $0 {start|stop|restart|reload}" >&2; exit 1 ;;
+esac

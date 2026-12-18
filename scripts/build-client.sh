@@ -15,8 +15,9 @@
 #   esp32          esp32-a1s esp32-s3-devkitc
 #   connector2     Raumfeld Connector 2 firmware with the linux-armv6 client
 #   connector3     Raumfeld Connector 3 / Teufel Streamer firmware with the linux-armv7
-#                  client; not in "all": needs the private inputs under
-#                  hardware/buildroot/private/connector3 (SSH key, radio firmware, FIT key)
+#                  client; not in "all": needs hardware/buildroot/private/connector3.
+#                  fetch-connector3-inputs.py fills in the radio firmware and an SSH
+#                  key; Teufel's FIT signing key cannot be fetched any more
 #   rpi1 rpi3 rpi4 rpi5  Raspberry Pi SD images (ARMv6 / ARMv7 / ARM64)
 # windows-x64 needs Windows: use scripts\build-client.ps1 there.
 #
@@ -104,6 +105,14 @@ build_esp32() {
     )
 }
 
+# The board's OTA kernel bundle (hardware/buildroot/scripts/kernel-bundle.py),
+# published as it is by scripts/release/package.py.
+export_kernel() {
+    mkdir -p "$root/releases/kernel"
+    rm -f "$root/releases/kernel/galdrun-kernel-v"*"-$2.tar.gz"
+    cp "$1/galdrun-kernel-v"*"-$2.tar.gz" "$root/releases/kernel/"
+}
+
 build_connector2() {
     # The firmware bundles releases/client/linux-armv6; an up-to-date build only re-exports.
     build_linux linux-armv6
@@ -115,6 +124,7 @@ build_connector2() {
     # The image's license texts and source note travel with it.
     rm -rf "$release/licenses"
     cp -r "$root/hardware/buildroot/output/connector2/usb-install/licenses" "$release/"
+    export_kernel "$root/hardware/buildroot/output/connector2" raumfeld-connector2
 }
 
 build_connector3() {
@@ -122,6 +132,9 @@ build_connector3() {
     # self-installing USB installer; see docs/agents/development.md.
     local buildroot="$root/hardware/buildroot"
     local private="$buildroot/private/connector3"
+    # Radio firmware from Teufel's official image, this builder's SSH key, and a
+    # check of the FIT signing key (scripts/fetch-connector3-inputs.py).
+    python3 -I "$buildroot/scripts/fetch-connector3-inputs.py"
     bash "$buildroot/scripts/build-connector3-ram.sh" "$private/id_ed25519.pub" \
         "$private/pcie8897-working-reference.bin"
     bash "$buildroot/scripts/build-connector3-persistent.sh" "$private/fit-signing"
@@ -132,6 +145,7 @@ build_connector3() {
     # README.md in the release folder is maintained by hand and left alone.
     cp "$private/installer-write/connect3.img" "$release/"
     cp "$private/installer-write/installer-verification.json" "$release/installer-manifest.json"
+    export_kernel "$buildroot/output/connector3-persistent" connector3
     # The image's license texts travel with it, and SOURCE.txt names the bundle
     # with the source of its GPL/LGPL parts (published as its own GitHub
     # release, connector3-sources-<hash>, together with the firmware release).
@@ -166,6 +180,7 @@ build_rpi() {
     rm -rf "$release/licenses"
     cp -a "$source/licenses" "$release/"
     cp "$root/hardware/buildroot/board/rpi/README.md" "$release/README.md"
+    export_kernel "$source" "raspberrypi-$board"
 }
 
 for target in "${targets[@]}"; do

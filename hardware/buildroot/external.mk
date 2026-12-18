@@ -38,3 +38,16 @@ define RAUMFELD_INSTALLER_INITRAMFS_FIXUP
 endef
 LINUX_KCONFIG_FIXUP_CMDS += $(RAUMFELD_INSTALLER_INITRAMFS_FIXUP)
 endif
+
+# OTA kernel updates (scripts/kernel-bundle.py, galdrun-kernel-update) tell
+# kernels apart by their release, <version>-galdrun<revision>: raise
+# kernel-revision for every kernel change that keeps the Linux version.
+GALDRUN_KERNEL_REVISION := $(strip $(shell cat $(BR2_EXTERNAL_RAUMFELD_PATH)/kernel-revision))
+# The blank first line keeps these commands off the last line of a fixup
+# appended before (the installer's): += joins with a space.
+define GALDRUN_KERNEL_RELEASE_FIXUP
+
+	$(call KCONFIG_SET_OPT,CONFIG_LOCALVERSION,"-galdrun$(GALDRUN_KERNEL_REVISION)")
+	$(call KCONFIG_DISABLE_OPT,CONFIG_LOCALVERSION_AUTO)
+endef
+LINUX_KCONFIG_FIXUP_CMDS += $(GALDRUN_KERNEL_RELEASE_FIXUP)

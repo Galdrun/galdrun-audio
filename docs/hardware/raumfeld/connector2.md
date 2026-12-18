@@ -279,29 +279,47 @@ and Ctrl-C repeatedly as soon as `Hit any key` appears.
 - **U-Boot's NAND view is incomplete.** It decodes 64-byte OOB and scans for bad
   blocks only in the first 4 MiB. See "NAND notes" in the hardware README.
 
-## Checklist for a new model (Connector 3 or others)
+## Checklist for a new model
 
-For Connector 3, first read the [offline findings and experimental RAM SSH
-image](connector3.md). Its i.MX7D signed FIT boot path differs from Connector 2;
-physical boot remains unqualified. Other models have not been verified. Start here:
+Two devices are done: Connector 2 (AM335x, unsigned uImage) and Connector 3 / Teufel
+Streamer (i.MX7D, signed FIT; [its guide](../connector3.md)). Treat every value below as
+a hypothesis for the next model and verify it on that hardware.
 
-1. **Find a 3.3 V UART** and dump everything read-only, as in test step 1. Note
-   the SoC, RAM, NAND geometry, U-Boot version, the full environment, the
-   `dtb_name` logic and the partition table.
-2. **Look at the USB update path**: the Reset message, which file name, how many
-   bytes are loaded, where the DTB comes from, and whether anything is
-   signature-checked. FIT images or `CONFIG_FIT_SIGNATURE` would rule out
-   replacing the kernel. This works on the Connector 2 only because U-Boot checks
-   nothing beyond the uImage CRC.
-3. **Analyse that model's official image offline**: the uImage header, the
-   container at the DTB offset, the filesystem behind it. Never ship any of it.
-4. **Create a board directory** next to `board/connector2/`: DTS (start from the
-   vendor DTB in the official image and decompile it for reference only),
-   `linux.config`, partition labels, model string, NAND geometry checks in
-   `install-usb.sh`, size limits (kernel partition, DTB slot, USB load size).
-5. **Prove it** with RAM boot, then check mode, then the install. Keep U-Boot and
-   its environment untouched, so the vendor Reset path and Teufel's image remain
-   the way back.
+1. **Find a 3.3 V UART** and dump everything read-only: SoC, RAM, NAND/eMMC geometry,
+   U-Boot version, the full environment, the `dtb_name` logic, the partition table.
+2. **Find the USB/Reset update path**: the Reset message, the file name it loads
+   (`connect2.img`, `connect3.img`, …), how many bytes, where the DTB comes from.
+3. **Check what the bootloader verifies.** A legacy uImage with CRC only (Connector 2):
+   nothing to sign. A FIT with a `sha256,rsa…` configuration signature (Connector 3):
+   it boots only with Teufel's key. Check the official image with `fit_check_sign`
+   against `private/connector3/fit-signing/verified-boot.crt`; if it verifies, the same
+   key signs ours. Teufel's GPL archive no longer carries that key (2026-11-23), so only
+   holders of an older copy can build such images. Read the i.MX HAB fuse state
+   (`hab_status`/`fuse read` in U-Boot) before ever considering another bootloader;
+   never write the factory bootloader or its environment.
+4. **Analyse the official image offline**: FIT or uImage at 0, then Teufel's ext2
+   recovery file system with the system `rootfs.tgz` (`debugfs`). Note the vendor
+   firmware the hardware needs (radio blobs, DSP/MCU images). Never commit or ship
+   vendor bytes on their own: pin each one by SHA-256 and let a fetch script take it
+   from Teufel's official image (`hardware/buildroot/scripts/fetch-connector3-inputs.py`;
+   `updates.raumfeld.com` stock, `testing.raumfeld.com/beta` beta). Device-only files
+   go to `hardware/buildroot/private/<board>/` (ignored).
+5. **Create the board**: `configs/raumfeld_<board>_defconfig` and `board/<board>/`
+   (DTS from the vendor DTB as reference only, kernel config, `client-board.json` with
+   the `board` id that `/etc/galdrun-board.json` reports, `client-default.json`,
+   post-build/image hooks), reusing `board/common/`. Names must match exactly where
+   `external.mk` keys hooks on them (`BR2_LINUX_KERNEL_INTREE_DTS_NAME`): a typo there
+   silently skips the board's kernel sources. Behave like the other appliances:
+   writable root, client in `/opt/galdrun-client`, no per-device install variants.
+6. **Plan for OTA kernel updates** ([README](../../../hardware/buildroot/README.md#ota-kernel-updates)):
+   a kernel partition the running system may write, the kernel release
+   `<version>-galdrun<revision>` (`external.mk`), a bundle from `scripts/kernel-bundle.py`
+   in the image hook, `export_kernel` in `scripts/build-client.sh`, a write branch for
+   the board in `galdrun-kernel-update`, and the 90 % size check against the
+   bootloader's kernel/FIT limits (XZ-compress the kernel for headroom).
+7. **Prove it** with RAM boot, then check mode, then the install, each step writing
+   less than the next. Keep U-Boot and its environment untouched so Teufel's Reset
+   path and image remain the way back.
 
 ## File map
 

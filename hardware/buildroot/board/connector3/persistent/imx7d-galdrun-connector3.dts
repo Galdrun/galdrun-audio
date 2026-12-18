@@ -18,6 +18,8 @@
 &gpmi {
     /delete-property/ galdrun,read-only;
     partitions {
+        /* OTA kernel updates rewrite the signed FIT (galdrun-kernel-update). */
+        partition@8900000 { /delete-property/ read-only; };
         partition@9500000 { /delete-property/ read-only; };
     };
 };

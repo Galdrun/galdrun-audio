@@ -27,7 +27,8 @@ External Buildroot tree producing client appliance firmware. Boards: [[Raumfeld 
 - [pitfall] BusyBox sed rejects `s/\\/\\\\/g`; use `s/[\]/&&/g`
 - [patches] Shared package patches in `board/common/patches/<package>/` apply to C2, Pis and C3 (all `BR2_GLOBAL_PATCH_DIR` list it). Buildroot does not rebuild on a patch-only change: `build.sh` (openssh, bluez5_utils) and `scripts/build-connector3-ram.sh` (bluez5_utils) hash the patches and dirclean
 - [patches] `bluez5_utils` (BlueZ 5.79) for AVRCP absolute volume (phone slider = room volume): 0001 = upstream "avrcp: Fix not marking AVRCP_EVENT_VOLUME_CHANGED as supported" (inverted `avrcp_volume_supported` in `target_init`, BlueZ issue #1007); 0002 = own: volume registration before A2DP transport answered with 127 instead of rejected (upstream later fixed as 121e5ca using API 5.79 lacks). Without them Android sets AbsVol false and scales its own audio. Drop both when Buildroot ships a BlueZ with these fixes. Verified on C2 + Motorola edge 60 neo 2026-12-17
-- [new-board] Add defconfig + `board/<board>/`, reuse `board/common/`; prove via UART dump -> RAM boot -> check mode -> install
+- [new-board] Add defconfig + `board/<board>/`, reuse `board/common/`; prove via UART dump -> RAM boot -> check mode -> install. Full guide: [[Porting a new Raumfeld device]]
+- [private-inputs] C2 needs none. C3: `scripts/fetch-connector3-inputs.py` (run by build-client.sh) fetches radio blob from official connect3.img, generates builder SSH key, checks FIT key (not fetchable since 2026-11-23)
 
 ## Relations
 - part_of [[Project Overview]]

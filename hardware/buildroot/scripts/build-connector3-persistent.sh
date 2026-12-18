@@ -70,7 +70,7 @@ printf '%s  %s\n' b2c5e7f4f88b061b92be8113ddd5ec688da94729c3a5d07bec9e3343354995
     --enable NLS_CODEPAGE_437 --enable NLS_ISO8859_1 \
     --disable NFS_FS --disable NFSD --disable SUNRPC --disable LOCKD \
     --disable FUSE_FS --disable EXT2_FS --disable EXT3_FS --disable EXT4_FS \
-    --set-str INITRAMFS_SOURCE '' --set-str LOCALVERSION '-galdrun-connector3' \
+    --set-str INITRAMFS_SOURCE '' --set-str LOCALVERSION "-galdrun$(cat "$project/kernel-revision")" --disable LOCALVERSION_AUTO \
     --set-str EXTRA_FIRMWARE 'mrvl/pcie8897_uapsta.bin regulatory.db regulatory.db.p7s imx/sdma/sdma-imx7d.bin' \
     --set-str EXTRA_FIRMWARE_DIR "$firmware" \
     --set-str CMDLINE 'console=ttymxc0,115200n8 earlycon=ec_imx6q,0x30860000,115200 clk_ignore_unused maxcpus=1 panic=10 mwifiex.debug_mask=0x7 ubi.mtd=5,4096 root=ubi0:RootFS rootfstype=ubifs rw init=/init'
@@ -83,3 +83,6 @@ if [[ -f "$destination/hardware-verification.json" ]]; then
 fi
 python3 "$project/scripts/verify-connector3-persistent.py" "$linux" "$work/connector3-diagnostic" \
     "$signing" "$destination" "$project/output/connector3-persistent-rootfs"
+# OTA kernel bundle: the signed FIT for MTD4 (no modules: all built in).
+python3 "$project/scripts/kernel-bundle.py" "$destination" connector3 \
+    "$(cat "$linux/include/config/kernel.release")" galdrun.itb="$destination/galdrun.itb"

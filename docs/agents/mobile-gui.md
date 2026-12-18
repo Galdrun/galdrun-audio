@@ -117,7 +117,8 @@ web interface.
   the web interface's page (its port is the server's config, unknown here).
 - Updates (`UpdatesView`/`UpdatesViewModel`): the server (`GET/POST
   server/update`) and every online client (`GET clients/updates`,
-  `POST rooms/{client}/update`) in one list; read when the page opens, and
+  `POST rooms/{client}/update`) in one list, and an appliance's kernel as its
+  own row (`<room> kernel`, `POST rooms/{client}/kernel-update`); read when the page opens, and
   every 5 s only while it shows and one is updating. The menu's Updates
   icon carries the count available (`Available`), read quietly on connect
   and when the menu opens (at most once a minute), never on a timer.

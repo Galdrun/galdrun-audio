@@ -27,5 +27,8 @@ mkfs.cramfs "$images/dtb-store" "$images/dts.cramfs"
 mkimage -A arm -O linux -T ramdisk -C gzip -a 0 -e 0 -n 'Custom Connector2 RAM root' \
     -d "$images/rootfs.cpio.gz" "$images/uInitrd"
 python3 "$board_dir/../../scripts/verify-images.py" "$images"
+release=$(cat "$BUILD_DIR/linux-6.12.112/include/config/kernel.release")
+python3 "$board_dir/../../scripts/kernel-bundle.py" "$images" raumfeld-connector2 "$release" \
+    --modules "$TARGET_DIR/lib/modules/$release" kernel.uImage="$images/uImage" dts.cramfs="$images/dts.cramfs"
 tar -czf "$images/raumfeld-connector2-firmware.tar.gz" -C "$images" \
     uImage am335x-raumfeld-connector2.dtb dts.cramfs rootfs.ubi linux.config firmware-manifest.json

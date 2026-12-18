@@ -72,7 +72,7 @@ def verify(linux, diagnostic, signing, destination, rootfs):
         if prop(node, 'label') != name or list(map(int, prop(node, 'reg', 'u').split())) != [offset, size]:
             raise ValueError(f'Partition layout differs from the qualified device: {name}')
         readonly = prop(node, 'read-only', required=False) is not None
-        if readonly != (number < 5):
+        if readonly != (number < 4):
             raise ValueError(f'Partition protection differs from normal-boot policy: {name}')
     if prop('/', 'galdrun,experimental-suspend', required=False) is not None:
         raise ValueError('Experimental deep sleep must stay disabled')
@@ -113,6 +113,9 @@ def verify(linux, diagnostic, signing, destination, rootfs):
     if not monitor_qualified or not qualified.get('cpu_suspend_timer_frequency_restored'):
         raise ValueError('Deep sleep requires the hardware-qualified timer-fixed monitor')
     image, report = sign_fit(linux / 'arch/arm/boot/zImage', dtb, diagnostic, signing, 'persistent boot', monitor_path)
+    # Kernel updates replace MTD4 in place: keep room under the factory 8 MiB bootm and 12 MiB FIT limits.
+    if (linux / 'arch/arm/boot/zImage').stat().st_size > 0x800000 * 9 // 10 or len(image) > 0xC00000 * 9 // 10:
+        raise ValueError('Kernel or FIT uses more than 90% of its factory limit')
     report['monitor_production_qualified'] = monitor_qualified
     destination.mkdir(parents=True, exist_ok=True)
     (destination / 'galdrun.itb').write_bytes(image)
@@ -120,7 +123,7 @@ def verify(linux, diagnostic, signing, destination, rootfs):
     shutil.copyfile(dtb, destination / 'connector3.dtb')
     shutil.copyfile(rootfs / 'rootfs.ubi', destination / 'rootfs.ubi')
     report.update({'purpose': 'normal NAND-boot candidate with release defaults; not a USB installer',
-                   'protected_mtd': [0, 1, 2, 3, 4], 'writable_mtd': [5],
+                   'protected_mtd': [0, 1, 2, 3], 'writable_mtd': [4, 5],
                    'root_mount_read_only': True, 'rootfs': root_report,
                    'built_in_radio_sha256': DEVICE_RADIO_SHA256, 'wifi_sleep_clock_hz': 32768,
                    'built_in_firmware_sha256': firmware_hashes,

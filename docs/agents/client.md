@@ -225,6 +225,18 @@ any restart before that boots the previous slot, and the 180 s timeout calls
 `client/esp32/partitions.csv` (two 1.875 MB slots, storage at 0x3D0000); a
 board with the older single-slot table needs one USB flash.
 
+Kernel updates (Buildroot appliances): `getUpdate` adds `kernel`
+(`target`, `version`, `supported`/`reason`, `trial`, `error`) from
+`/usr/sbin/galdrun-kernel-update status` when that exists. The server uploads
+a kernel bundle to `POST /api/kernel-update` (at most 96 MiB, same package
+path) and `updateKernel` schedules `handOver("kernel")`, which `exec()`s
+`galdrun-kernel-update install <package> <sha256> <client> <args>`: it writes
+the kernel and reboots, or records the error and `exec()`s the client again.
+Refused while a client update is on trial (the hand-over would end its run
+unconfirmed). The first established session (or no server/inactive) runs
+`galdrun-kernel-update confirm` once, which keeps a Pi's trial kernel. Device
+side: `hardware/buildroot/README.md`, OTA kernel updates.
+
 Invariant: the appliances never contact the Internet themselves. Time
 comes from the router, else from the core's SNTP answer on UDP 4721
 (`hardware/buildroot/board/common/overlay/usr/sbin/galdrun-time-sources`).

@@ -67,6 +67,11 @@ public sealed partial class ApiEndpoint
             Answer(await clientUpdates.ListAsync(c.RequestAborted).ConfigureAwait(false))));
         app.MapPost("/api/v1/rooms/{client}/update", async (string client, HttpContext c) =>
             Answer(await clientUpdates.UpdateAsync(client, c.RequestAborted).ConfigureAwait(false)));
+        // A Buildroot appliance's newest kernel bundle (the "kernel" of the
+        // update view): the device writes it and reboots. 409 when there is
+        // nothing newer or the last one is still on trial.
+        app.MapPost("/api/v1/rooms/{client}/kernel-update", async (string client, HttpContext c) =>
+            Answer(await clientUpdates.UpdateKernelAsync(client, c.RequestAborted).ConfigureAwait(false)));
         // Phase 39: a room that is not connected, gone for good -- a dead
         // device, or one that came back under another id. 409 conflict while
         // it is connected. Its image goes with it.

@@ -49,6 +49,7 @@ struct HttpUpload
     size_t remaining = 0; // body bytes still to come
     unsigned package = 0; // self_update's number; 0: the body is read and dropped
     std::string sha256;   // X-Galdrun-Sha256, for the update command
+    std::string command;  // "update", or "updateKernel" for POST /api/kernel-update
     std::string refusal;  // the answer once a dropped body is in
 };
 

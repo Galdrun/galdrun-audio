@@ -19,6 +19,8 @@ const size_t kMaxHeaderBytes = 8 * 1024;
 const size_t kMaxBodyBytes = 32 * 1024;
 // A client release package (a few MB); written as it arrives.
 const size_t kMaxUpdateBytes = 32 * 1024 * 1024;
+// A kernel bundle: a Pi 4's kernel and modules are about 32 MB.
+const size_t kMaxKernelUpdateBytes = 96 * 1024 * 1024;
 
 std::string trim(const std::string& text)
 {
@@ -73,7 +75,7 @@ bool continueUpload(std::string& inbox, IControlHandler& handler, std::string& r
     else
     {
         json::Value request = json::Value::makeObject();
-        request["command"] = json::Value("update");
+        request["command"] = json::Value(done.command);
         request["params"] = json::Value::makeObject();
         request["params"]["sha256"] = json::Value(done.sha256);
         response = makeResponse("200 OK", "application/json",
@@ -152,7 +154,9 @@ bool serveHttpRequest(std::string& inbox, IControlHandler& handler, std::string&
     std::string origin;
     std::string sha256;
     size_t contentLength = 0;
-    const size_t bodyLimit = target == "/api/update" ? kMaxUpdateBytes : kMaxBodyBytes;
+    const bool kernelUpload = target == "/api/kernel-update";
+    const size_t bodyLimit = kernelUpload ? kMaxKernelUpdateBytes
+                             : target == "/api/update" ? kMaxUpdateBytes : kMaxBodyBytes;
     for (size_t start = lineEnd + 2; start < headerEnd;)
     {
         const size_t end = inbox.find("\r\n", start);
@@ -187,24 +191,32 @@ bool serveHttpRequest(std::string& inbox, IControlHandler& handler, std::string&
 
     const size_t bodyStart = headerEnd + 4;
 
-    // The server's upload of a client release (app/SelfUpdate.h). Not a
-    // browser's: application/octet-stream needs a preflight cross-site. A
-    // refused body is still read before the answer, which would otherwise race
-    // the rest of it and lose to a reset.
-    if (target == "/api/update")
+    // The server's upload of a client release or a kernel bundle
+    // (app/SelfUpdate.h). Not a browser's: application/octet-stream needs a
+    // preflight cross-site. A refused body is still read before the answer,
+    // which would otherwise race the rest of it and lose to a reset.
+    if (target == "/api/update" || kernelUpload)
     {
         std::string reason;
+        if (kernelUpload)
+        {
+            const self_update::KernelStatus kernel = self_update::kernelStatus();
+            reason = !kernel.present ? "this device has no OTA kernel updates" : kernel.reason;
+        }
+        else
+            reason = self_update::unsupportedReason();
         upload = HttpUpload();
         upload.active = true;
         upload.remaining = contentLength;
         upload.sha256 = sha256;
+        upload.command = kernelUpload ? "updateKernel" : "update";
         if (method != "POST")
             upload.refusal = textResponse("405 Method Not Allowed", "use POST");
         else if (contentType.compare(0, 24, "application/octet-stream") != 0)
             upload.refusal = textResponse("415 Unsupported Media Type", "the body must be application/octet-stream");
         else if (!isTrustedHost(host))
             upload.refusal = textResponse("403 Forbidden", "open this page by the client's address");
-        else if (!(reason = self_update::unsupportedReason()).empty())
+        else if (!reason.empty())
             upload.refusal = textResponse("503 Service Unavailable", reason);
         else if ((upload.package = self_update::beginPackage(contentLength, sha256, reason)) == 0)
             upload.refusal = textResponse("500 Internal Server Error", reason);

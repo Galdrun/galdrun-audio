@@ -95,6 +95,7 @@ Results are exported to `output/connector2/`, logs to `logs/`.
 | `uInitrd` | RAM-test root filesystem for U-Boot `bootm` ([RAM test boot](#ram-test-boot)) |
 | `linux.config` | Resolved kernel configuration |
 | `firmware-manifest.json` | Sizes, SHA256 hashes and validation status |
+| `galdrun-kernel-v<version>-raumfeld-connector2.tar.gz` | OTA kernel bundle: kernel, DTB store, modules ([OTA kernel updates](#ota-kernel-updates)) |
 
 `scripts/verify-images.py` runs as part of the build and fails it when required
 drivers disappear, uImage headers/CRCs are wrong, UBI offsets differ or kernel/DTB
@@ -230,6 +231,51 @@ replace the executable and start it:
 scp -i <key> releases/client/linux-armv6/galdrun-client root@<device>:/opt/galdrun-client/galdrun-client.next
 ssh -i <key> root@<device> 'chmod 755 /opt/galdrun-client/galdrun-client.next && /etc/init.d/S95galdrun-client stop && cp -p /opt/galdrun-client/galdrun-client /opt/galdrun-client/galdrun-client.previous && mv /opt/galdrun-client/galdrun-client.next /opt/galdrun-client/galdrun-client && /etc/init.d/S95galdrun-client start'
 ```
+
+## OTA kernel updates
+
+All Buildroot appliances (Connector 2, Connector 3, Raspberry Pi 1/3/4/5) take kernel
+updates over the network, offered and started like client updates (server API, web
+interface, app). The kernel, its device tree and its modules change; the rest of the
+firmware stays. Firmware from before this feature needs one USB/SD install.
+
+- **Versions.** Each kernel's release is `<linux version>-galdrun<revision>`
+  (`external.mk`, revision in `kernel-revision`); the device reports
+  `<linux version>.<revision>`, e.g. `6.12.112.1`. Raise `kernel-revision` for every
+  kernel change that keeps the Linux version. A kernel from before reports `6.12.112`,
+  older than any bundle.
+- **Bundle.** Each board build writes `galdrun-kernel-v<version>-<board>.tar.gz`
+  (`scripts/kernel-bundle.py`): `kernel-manifest`, `SHA256SUMS` and the board's files
+  (C2 `kernel.uImage` + `dts.cramfs`, C3 the signed `galdrun.itb`, Pi `boot/` with
+  kernel, DTBs, `cmdline.txt` and overlays) plus `lib/modules/<release>`.
+  `scripts/build-client.sh` copies it to `releases/kernel/`; releases publish it as an
+  asset. The server also offers bundles dropped into `<dataDirectory>/client-updates/`.
+- **On the device.** The server uploads the bundle to the client
+  (`POST /api/kernel-update`), which hands over to
+  `/usr/sbin/galdrun-kernel-update`: it checks the hash, board and files, installs the
+  modules beside the running ones and writes the kernel, then reboots. A refused or
+  failed install records why (shown in the UI) and starts the client again. Log:
+  `/var/lib/galdrun-kernel/update.log`.
+- **Connector 2/3: one kernel slot, no boot fallback.** The kernel is written in place
+  (C2 mtd6 + mtd7, C3 MTD4; each read back) and kept at the next boot. A kernel that
+  does not start needs the USB installer (the factory bootloader is never written).
+  Ship a kernel to a board only after it passed that board's hardware test. Connector 3
+  needs the firmware with a writable MTD4 (this release) installed from USB once; the
+  factory U-Boot still checks the FIT signature.
+- **Raspberry Pi: two slots with automatic fallback.** The kernel goes into the boot
+  partition's inactive `os_prefix` slot (`a/` or `b/`; its `overlays/README` makes the
+  firmware load the slot's overlays) with a `tryboot.txt` naming it, and the device
+  reboots once into it with the firmware's one-shot tryboot flag (`galdrun-tryboot`).
+  When the client reaches the server, `galdrun-kernel-update confirm` writes the slot
+  into `config.txt`; a crash, reset or 10 minutes without confirmation boot the
+  previous kernel again (`S01galdrun-kernel`). The other slot stays as the previous
+  kernel; the image's original kernel files go at the first confirmation.
+- **Size budget.** `verify-images.py` (C2 uImage, 6 MiB mtd6) and
+  `verify-connector3-persistent.py` (C3 kernel 8 MiB, FIT 12 MiB) fail the build above
+  90 % of the limit. Connector 2's kernel is XZ-compressed for that headroom.
+
+Host check: `scripts/test-kernel-update.py` (C2 NAND writes, Pi slots, confirm,
+fallback and timeout against fakes). Hardware qualification is still open.
 
 ## Device features
 
@@ -415,5 +461,7 @@ python3 hardware/buildroot/scripts/verify-images.py hardware/buildroot/output/co
 
 Add `configs/raumfeld_<board>_defconfig` and `board/<board>/` (DTS, kernel config,
 image hooks), reuse `board/common/` where it fits, and build with
-`build.sh <board>`. Unknown board names fail before building. Other Raumfeld devices
+`build.sh <board>`. Unknown board names fail before building. Follow the
+[checklist for a new model](../../docs/hardware/raumfeld/connector2.md#checklist-for-a-new-model)
+(boot path, signing, vendor firmware, OTA kernel updates). Other Raumfeld devices
 have not been analyzed.

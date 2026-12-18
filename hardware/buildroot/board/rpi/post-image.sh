@@ -40,6 +40,17 @@ trap 'rm -rf "$rootpath"' EXIT
 genimage --rootpath "$rootpath" --tmppath "$BUILD_DIR/genimage.tmp" \
     --inputpath "$images" --outputpath "$images" --config "$images/genimage.cfg"
 python3 "$project/scripts/verify-rpi-images.py" "$images" "$board" "$TARGET_DIR"
+# The OTA kernel bundle: one os_prefix slot of the boot partition (kernel, DTBs,
+# cmdline, overlays; the README makes the firmware take the slot's overlays).
+release=$(cat "$kernel/include/config/kernel.release")
+slot="$images/kernel-boot"
+rm -rf "$slot"
+mkdir -p "$slot/overlays"
+install -m 0644 "$boot/$image" "$boot/cmdline.txt" "$boot/"*.dtb "$slot/"
+install -m 0644 "$boot/overlays/"*.dtbo "$slot/overlays/"
+printf 'Galdrun kernel slot overlays (os_prefix).\n' > "$slot/overlays/README"
+python3 "$project/scripts/kernel-bundle.py" "$images" "raspberrypi-$board" "$release" \
+    --modules "$TARGET_DIR/lib/modules/$release" boot="$slot"
 mkdir -p "$images/licenses"
 cp -a "$BASE_DIR/legal-info/licenses/." "$images/licenses/"
 install -m 0644 "$BASE_DIR/legal-info/manifest.csv" "$images/licenses/manifest.csv"

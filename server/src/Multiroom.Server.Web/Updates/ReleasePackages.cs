@@ -25,7 +25,7 @@ internal sealed record ReleasePackage(Version Version, string Tag, string Target
 internal sealed record DownloadedPackage(string Path, string Sha256);
 
 // The release archives of one kind (galdrun-<kind>-v1.2.3-<target>.tar.gz or
-// .zip): the GitHub releases (listed at most hourly) plus the ones dropped into
+// .zip; a kernel bundle's version has a fourth number, its Galdrun revision): the GitHub releases (listed at most hourly) plus the ones dropped into
 // the directory by hand, which win over a release of the same version. A
 // downloaded archive is kept in the directory, one folder per release tag.
 internal sealed partial class ReleasePackages
@@ -47,7 +47,7 @@ internal sealed partial class ReleasePackages
         _releasesUrl = releasesUrl;
         _internet = internet;
         _log = log;
-        _name = new Regex($@"^galdrun-{Regex.Escape(kind)}-(v?(\d+\.\d+\.\d+))-(.+?)\.(tar\.gz|zip)$",
+        _name = new Regex($@"^galdrun-{Regex.Escape(kind)}-(v?(\d+\.\d+\.\d+(?:\.\d+)?))-(.+?)\.(tar\.gz|zip)$",
             RegexOptions.CultureInvariant);
     }
 

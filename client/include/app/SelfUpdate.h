@@ -94,9 +94,32 @@ void deferTrial();
 // "install" (with the package's sha256) or "rollback". configPath is the
 // config beginTrial is given; the updater records it as the trial's owner.
 // argv is this process's own command line, which the updater starts the client
-// with again.
+// with again. "kernel" (Linux appliances) hands the uploaded package to the
+// firmware's kernel updater instead (kernelStatus()).
 bool handOver(const std::string& action, const std::string& sha256,
               const std::string& configPath, int argc, char** argv, std::string& error);
+
+// OTA kernel updates of the Buildroot appliances: the firmware's
+// galdrun-kernel-update takes a kernel bundle that the server uploads like a
+// client package (POST /api/kernel-update, then handOver("kernel")), writes
+// it and reboots into it; when that fails it starts the client again
+// (hardware/buildroot/board/common/overlay/usr/sbin/galdrun-kernel-update).
+// present is false everywhere else.
+struct KernelStatus
+{
+    bool present = false;
+    std::string target;  // the board, "raumfeld-connector2", "raspberrypi-rpi4"
+    std::string version; // "6.12.112.1", from the running kernel's release
+    bool supported = false;
+    std::string reason;  // why not, when !supported
+    bool trial = false;  // a new kernel waits for confirmKernel
+    std::string error;   // why the last kernel update failed
+};
+KernelStatus kernelStatus();
+
+// The server session is up: a kernel on trial stays (a Pi would otherwise
+// boot the previous one again). Returns at once.
+void confirmKernel();
 
 } // namespace self_update
 } // namespace multiroom

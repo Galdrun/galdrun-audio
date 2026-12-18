@@ -645,30 +645,58 @@ json::Value ClientCommandHandler::handle(const ControlRequest& request)
             response["reason"] = json::Value(reason);
         response["trial"] = json::Value(runtime_.updateTrial || self_update::trialPending());
         response["updating"] = json::Value(!runtime_.updateAction.empty());
+        const self_update::KernelStatus kernel = self_update::kernelStatus();
+        if (kernel.present)
+        {
+            json::Value info = json::Value::makeObject();
+            info["target"] = json::Value(kernel.target);
+            info["version"] = json::Value(kernel.version);
+            info["supported"] = json::Value(kernel.supported);
+            if (!kernel.reason.empty())
+                info["reason"] = json::Value(kernel.reason);
+            info["trial"] = json::Value(kernel.trial);
+            if (!kernel.error.empty())
+                info["error"] = json::Value(kernel.error);
+            response["kernel"] = info;
+        }
         return response;
     }
     case ControlCommand::Update:
+    case ControlCommand::UpdateKernel:
     {
-        // The package is uploaded first (POST /api/update writes it); this
-        // hands over to the updater once the answer is out.
+        // The package is uploaded first (POST /api/update or
+        // /api/kernel-update writes it); this hands over to the updater once
+        // the answer is out.
+        const bool kernelUpdate = request.command == ControlCommand::UpdateKernel;
         std::string sha256;
         if (!json::getString(request.params, "sha256", sha256) || sha256.size() != 64 ||
             sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
             return makeControlError(request, control_error::kInvalidArgument,
                                     "sha256 must be 64 lower-case hex digits");
-        const std::string reason = self_update::unsupportedReason();
+        std::string reason;
+        if (kernelUpdate)
+        {
+            const self_update::KernelStatus kernel = self_update::kernelStatus();
+            reason = !kernel.present ? "this device has no OTA kernel updates"
+                     : kernel.trial  ? "the last kernel update is still on trial"
+                                     : kernel.reason;
+        }
+        else
+            reason = self_update::unsupportedReason();
         if (!reason.empty())
             return makeControlError(request, control_error::kUnavailable, reason);
-        // Also another client's trial in this folder: they share its rollback copy.
+        // Also another client's trial in this folder: they share its rollback
+        // copy. The kernel updater ends this run before it could confirm.
         if (runtime_.updateTrial || self_update::trialPending())
             return makeControlError(request, control_error::kUnavailable,
                                     "the last update is still on trial");
         if (!self_update::packageReady())
             return makeControlError(request, control_error::kInvalidArgument,
-                                    "no package: upload it with POST /api/update");
+                                    kernelUpdate ? "no package: upload it with POST /api/kernel-update"
+                                                 : "no package: upload it with POST /api/update");
         if (runtime_.updateAction.empty())
         {
-            runtime_.updateAction = "install";
+            runtime_.updateAction = kernelUpdate ? "kernel" : "install";
             runtime_.updateSha256 = sha256;
             // Long enough for this answer to leave before the loop ends.
             runtime_.updateAtNs = monotonicNowNs() + 500000000ULL;

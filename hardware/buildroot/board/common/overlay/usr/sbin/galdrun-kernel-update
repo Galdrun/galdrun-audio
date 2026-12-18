@@ -1,0 +1,290 @@
+#!/bin/sh
+# OTA kernel updates for Galdrun Buildroot appliances (BusyBox sh). The server
+# uploads a kernel bundle (scripts/kernel-bundle.py) to the client, which hands
+# over to this script (client/include/app/SelfUpdate.h).
+#
+#   galdrun-kernel-update status
+#       key=value lines: target, version, supported (1/0), reason, trial (1/0),
+#       error (why the last kernel update failed).
+#   galdrun-kernel-update install PACKAGE SHA256 CLIENT [CLIENT ARGUMENTS...]
+#       The client exec()s this. Writes the kernel and reboots into it; when
+#       that fails it records why and exec()s the client again.
+#   galdrun-kernel-update boot       (S01galdrun-kernel, early at boot)
+#   galdrun-kernel-update confirm    (the client, once its server session is up)
+#
+# Connector 2 and 3 have one kernel slot and no boot fallback: their recovery
+# is the USB installer. A Pi writes the inactive os_prefix slot (a/ or b/) of
+# its boot partition and boots it once through the firmware's one-shot tryboot
+# flag; only a confirmed boot writes the slot into config.txt. A reset, a crash
+# or no confirmation within trial_seconds boots the previous kernel again.
+set -u
+state=/var/lib/galdrun-kernel
+boot=/boot
+bootdev=/dev/mmcblk0p1
+modules=/lib/modules
+board_file=/etc/galdrun-board.json
+trial_seconds=600
+
+board=$(sed -n 's/.*"board"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$board_file" 2>/dev/null | head -n 1)
+case $board in
+    raumfeld-connector2) kind=connector2 ;;
+    connector3) kind=connector3 ;;
+    raspberrypi-*) kind=pi ;;
+    *) kind= ;;
+esac
+running=$(uname -r)
+mkdir -p "$state"
+
+say() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$state/update.log"
+    echo "$*" >&2
+}
+
+# The last failure, shown by status until the next update works.
+failed() {
+    say "failed: $*"
+    printf '%s\n' "$*" > "$state/error"
+}
+
+# 6.12.112-galdrun3 -> 6.12.112.3; a kernel from before OTA updates
+# (6.12.112, 6.12.112-galdrun) -> 6.12.112, older than any bundle.
+version_of() {
+    case $1 in
+        *-galdrun[0-9]*)
+            revision=${1#*-galdrun}
+            echo "${1%%-*}.${revision%%[!0-9]*}" ;;
+        *) echo "${1%%-*}" ;;
+    esac
+}
+
+trial_value() {
+    sed -n "s/^$1=//p" "$state/trial" 2>/dev/null | head -n 1
+}
+
+mtd_named() {
+    sed -n "s/^\(mtd[0-9]*\):.*\"$1\"\$/\1/p" /proc/mtd | head -n 1
+}
+
+mtd_writable() {
+    [ -n "$1" ] || return 1
+    flags=$(cat "/sys/class/mtd/$1/flags" 2>/dev/null) || return 1
+    [ $((flags & 0x400)) -ne 0 ]
+}
+
+unsupported() {
+    case $kind in
+        connector2)
+            mtd_writable "$(mtd_named Kernel)" && mtd_writable "$(mtd_named DTB)" ||
+                echo 'the kernel partitions are not writable' ;;
+        connector3)
+            mtd_writable "$(mtd_named fit)" ||
+                echo 'the kernel partition is read-only; install the current firmware from USB once' ;;
+        pi)
+            [ -b "$bootdev" ] || echo "no boot partition $bootdev" ;;
+        *) echo 'this device has no OTA kernel updates' ;;
+    esac
+}
+
+mounted_boot=
+mount_boot() {
+    grep -q " $boot " /proc/mounts && return 0
+    mount -t vfat "$bootdev" "$boot" || return 1
+    mounted_boot=1
+}
+
+unmount_boot() {
+    sync
+    if [ -n "$mounted_boot" ]; then umount "$boot"; mounted_boot=; fi
+}
+
+# Writes a file into the MTD partition of that name and reads it back.
+write_mtd() {
+    dev=$(mtd_named "$1")
+    [ -n "$dev" ] || { failed "no $1 partition"; return 1; }
+    bytes=$(wc -c < "$2")
+    size=$((0x$(sed -n "s/^$dev: \([0-9a-f]*\) .*/\1/p" /proc/mtd)))
+    [ "$bytes" -gt 0 ] && [ "$bytes" -le "$size" ] || { failed "$2 does not fit the $1 partition"; return 1; }
+    for attempt in 1 2; do
+        if flash_erase -q "/dev/$dev" 0 0 && nandwrite -q --pad "/dev/$dev" "$2" &&
+            nanddump -q --omitoob --bb=skipbad -l "$bytes" -f "$state/readback" "/dev/$dev" &&
+            head -c "$bytes" "$state/readback" | cmp -s - "$2"; then
+            rm -f "$state/readback"
+            return 0
+        fi
+        say "writing the $1 partition failed (attempt $attempt)"
+    done
+    rm -f "$state/readback"
+    failed "writing the $1 partition failed; the device may not start again: reinstall it from USB if it does not"
+    return 1
+}
+
+# Puts the slot into a copy of config.txt: tryboot.txt for the trial,
+# config.txt itself once confirmed. First line: before any [filter] section.
+prefixed_config() {
+    { echo "os_prefix=$1"; grep -v '^os_prefix=' "$boot/config.txt"; } > "$2"
+}
+
+write_pi() {
+    mount_boot || { failed "cannot mount $bootdev"; return 1; }
+    current=$(sed -n 's/^os_prefix=//p' "$boot/config.txt" | tail -n 1)
+    slot=a/
+    [ "$current" = a/ ] && slot=b/
+    # The slot not booted holds the kernel before the current one, or an
+    # abandoned try: room for the new one.
+    rm -rf "${boot:?}/$slot" "$boot/tryboot.txt"
+    need=$(du -sk "$stage/boot" | cut -f 1)
+    free=$(df -k "$boot" | awk 'NR == 2 { print $4 }')
+    [ "$free" -gt $((need + 1024)) ] ||
+        { failed "the boot partition has $free KiB free; the kernel needs $need KiB"; return 1; }
+    mkdir "$boot/$slot" && cp -r "$stage/boot/." "$boot/$slot" &&
+        prefixed_config "$slot" "$boot/tryboot.txt" ||
+        { rm -rf "${boot:?}/$slot" "$boot/tryboot.txt"; failed 'cannot write the boot partition'; return 1; }
+    echo "slot=$slot" >> "$state/trial"
+    unmount_boot
+}
+
+# Drops what a trial that will not be confirmed left behind.
+abandon() {
+    release=$(trial_value release)
+    slot=$(trial_value slot)
+    if [ "$kind" = pi ] && mount_boot; then
+        [ -n "$slot" ] && [ "$(sed -n 's/^os_prefix=//p' "$boot/config.txt" | tail -n 1)" != "$slot" ] &&
+            rm -rf "${boot:?}/$slot"
+        rm -f "$boot/tryboot.txt"
+        unmount_boot
+    fi
+    [ -n "$release" ] && [ "$release" != "$running" ] && rm -rf "${modules:?}/$release"
+    rm -f "$state/trial"
+}
+
+# The running kernel is the trial's: it stays.
+commit() {
+    release=$(trial_value release)
+    previous=$(trial_value previous)
+    if [ "$kind" = pi ]; then
+        slot=$(trial_value slot)
+        mount_boot || { failed "cannot mount $bootdev"; return 1; }
+        prefixed_config "$slot" "$boot/config.txt.new" && sync && mv "$boot/config.txt.new" "$boot/config.txt" ||
+            { failed 'cannot write config.txt'; return 1; }
+        rm -f "$boot/tryboot.txt"
+        # The image's own kernel files from before the slots: room for the
+        # next slot. The other slot stays as the previous kernel.
+        kernel=$(sed -n 's/^kernel=//p' "$boot/config.txt" | tail -n 1)
+        [ -n "$kernel" ] && [ -f "$boot/$slot$kernel" ] && rm -f "${boot:?}/$kernel" "$boot/"*.dtb
+        unmount_boot
+    fi
+    # Modules of the running and the previous kernel only.
+    for dir in "$modules"/*; do
+        case ${dir##*/} in
+            "$running"|"$previous") ;;
+            *) rm -rf "$dir" ;;
+        esac
+    done
+    rm -f "$state/trial" "$state/error"
+    sync
+    say "kernel $release confirmed"
+}
+
+install_kernel() {
+    package=$1
+    sha=$2
+    stage=$state/stage
+    reason=$(unsupported)
+    [ -z "$reason" ] || { failed "$reason"; return 1; }
+    [ ! -f "$state/trial" ] || { failed 'the last kernel update is still on trial'; return 1; }
+    [ -f "$package" ] || { failed 'no package'; return 1; }
+    actual=$(sha256sum "$package" | cut -d ' ' -f 1)
+    [ "$actual" = "$sha" ] || { failed "checksum mismatch: $actual, expected $sha"; return 1; }
+    rm -rf "$stage"
+    mkdir -p "$stage"
+    gzip -dc "$package" | tar -xf - -C "$stage" || { failed 'cannot unpack the kernel bundle'; return 1; }
+    rm -f "$package"
+    (cd "$stage" && sha256sum -c SHA256SUMS > /dev/null) || { failed 'the kernel bundle is damaged'; return 1; }
+    target=$(sed -n 's/^target=//p' "$stage/kernel-manifest")
+    release=$(sed -n 's/^release=//p' "$stage/kernel-manifest")
+    [ "$target" = "$board" ] || { failed "the kernel bundle is for $target, not $board"; return 1; }
+    case $release in
+        ''|*/*|.*) failed 'the kernel bundle names no valid kernel'; return 1 ;;
+    esac
+    [ "$release" != "$running" ] || { failed "kernel $release is already running"; return 1; }
+    rm -f "$state/error"
+    say "installing kernel $release over $running"
+    rm -rf "${modules:?}/$release"
+    if [ -d "$stage/lib/modules/$release" ]; then
+        mv "$stage/lib/modules/$release" "$modules/" || { failed 'cannot install the kernel modules'; return 1; }
+    fi
+    printf 'release=%s\nprevious=%s\n' "$release" "$running" > "$state/trial"
+    ok=
+    case $kind in
+        connector2) write_mtd DTB "$stage/dts.cramfs" && write_mtd Kernel "$stage/kernel.uImage" && ok=1 ;;
+        connector3) write_mtd fit "$stage/galdrun.itb" && ok=1 ;;
+        pi) write_pi && ok=1 ;;
+    esac
+    rm -rf "$stage"
+    if [ -z "$ok" ]; then
+        # Connector: a failed write is not undone, but there is no other kernel
+        # to fall back to either; the error says so.
+        error=$(cat "$state/error" 2>/dev/null)
+        abandon
+        printf '%s\n' "$error" > "$state/error"
+        return 1
+    fi
+    sync
+    say "rebooting into kernel $release"
+    if [ "$kind" = pi ]; then
+        galdrun-tryboot || { failed 'cannot set the tryboot flag'; abandon; return 1; }
+    fi
+    reboot
+}
+
+case ${1:-} in
+    status)
+        echo "target=$board"
+        echo "version=$(version_of "$running")"
+        reason=$(unsupported)
+        if [ -z "$reason" ]; then echo 'supported=1'; else echo 'supported=0'; echo "reason=$reason"; fi
+        if [ -f "$state/trial" ]; then echo 'trial=1'; else echo 'trial=0'; fi
+        [ -s "$state/error" ] && echo "error=$(head -n 1 "$state/error")"
+        exit 0 ;;
+    install)
+        [ $# -ge 4 ] || { echo 'usage: galdrun-kernel-update install PACKAGE SHA256 CLIENT [ARGUMENTS...]' >&2; exit 2; }
+        package=$2
+        sha=$3
+        shift 3
+        if (install_kernel "$package" "$sha"); then
+            # Rebooting; should the reboot not come, the client returns.
+            sleep 120
+        fi
+        rm -rf "$state/stage" "$package"
+        exec "$@" ;;
+    boot)
+        [ -f "$state/trial" ] || exit 0
+        release=$(trial_value release)
+        if [ "$running" != "$release" ]; then
+            if [ -f "$state/timeout" ]; then
+                failed "kernel $release reached no server session; $running runs again"
+            else
+                failed "kernel $release did not start; $running runs again"
+            fi
+            abandon
+        elif [ "$kind" = pi ]; then
+            # Unconfirmed in time: back to the previous kernel.
+            (
+                sleep "$trial_seconds"
+                [ -f "$state/trial" ] || exit 0
+                say "kernel $release was not confirmed; restarting into the previous one"
+                : > "$state/timeout"
+                reboot
+            ) < /dev/null > /dev/null 2>&1 &
+        else
+            commit
+        fi
+        rm -f "$state/timeout"
+        exit 0 ;;
+    confirm)
+        [ -f "$state/trial" ] && [ "$running" = "$(trial_value release)" ] || exit 0
+        commit ;;
+    *)
+        echo 'usage: galdrun-kernel-update status|install|boot|confirm' >&2
+        exit 2 ;;
+esac

@@ -1,6 +1,4 @@
 # Audio/network appliance, no graphical desktop or camera.
-CONFIG_LOCALVERSION="-galdrun"
-# CONFIG_LOCALVERSION_AUTO is not set
 CONFIG_DEVTMPFS=y
 CONFIG_DEVTMPFS_MOUNT=y
 CONFIG_EXT4_FS=y

@@ -130,6 +130,40 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
         Assert.Empty(_client.Uploads);
     }
 
+    [Fact]
+    public async Task A_newer_kernel_bundle_is_offered_and_uploaded_to_the_kernel_updater()
+    {
+        var bytes = await StartWithPackageAsync("galdrun-kernel-v6.12.112.1-raumfeld-connector2.tar.gz");
+        _client.Kernel = new JsonObject
+        {
+            ["target"] = "raumfeld-connector2", ["version"] = "6.12.112", ["supported"] = true, ["trial"] = false,
+        };
+
+        var view = await _updates.GetAsync("kitchen", Ct);
+        Assert.True(view.IsSuccess, view.ToString());
+        Assert.False(view.Value.Available); // no client package
+        var kernel = Assert.IsType<KernelUpdateView>(view.Value.Kernel);
+        Assert.Equal(("6.12.112", "v6.12.112.1", true), (kernel.Version, kernel.Latest, kernel.Available));
+
+        var updated = await _updates.UpdateKernelAsync("kitchen", Ct);
+        Assert.True(updated.IsSuccess, updated.ToString());
+        var upload = Assert.Single(_client.Uploads);
+        Assert.Equal("/api/kernel-update", upload.Path);
+        Assert.Equal(bytes, upload.Body);
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), upload.Sha256);
+
+        // The same revision already runs; a kernel on trial takes no other.
+        _client.Kernel["version"] = "6.12.112.1";
+        Assert.Equal(UpdateError.Conflict, (await _updates.UpdateKernelAsync("kitchen", Ct)).Failure.Code);
+        _client.Kernel["version"] = "6.12.112";
+        _client.Kernel["trial"] = true;
+        Assert.Equal(UpdateError.Conflict, (await _updates.UpdateKernelAsync("kitchen", Ct)).Failure.Code);
+        Assert.False(Assert.IsType<KernelUpdateView>((await _updates.GetAsync("kitchen", Ct)).Value.Kernel).Available);
+        _client.Kernel = null;
+        Assert.Equal(UpdateError.Unavailable, (await _updates.UpdateKernelAsync("kitchen", Ct)).Failure.Code);
+        Assert.Single(_client.Uploads);
+    }
+
     private sealed class Synchronised : ICoreEventSubscriber
     {
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -149,7 +183,7 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource _stop = new();
 
-        public sealed record Upload(byte[] Body, string? Sha256);
+        public sealed record Upload(byte[] Body, string? Sha256, string Path);
 
         public List<Upload> Uploads { get; } = [];
 
@@ -158,6 +192,9 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
         public string Target { get; set; } = "linux-armv7";
 
         public string? Image { get; set; }
+
+        // What getUpdate says about the firmware's kernel; null: no kernel updater.
+        public JsonObject? Kernel { get; set; }
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -222,7 +259,7 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
             var answer = target switch
             {
                 "/releases" => "[]",
-                "/api/update" => Record(body, Header("X-Galdrun-Sha256")),
+                "/api/update" or "/api/kernel-update" => Record(body, Header("X-Galdrun-Sha256"), target),
                 _ => new JsonObject
                 {
                     ["ok"] = true,
@@ -234,6 +271,7 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
                     ["reason"] = Supported ? null : "the client runs from RAM",
                     ["trial"] = false,
                     ["updating"] = false,
+                    ["kernel"] = Kernel?.DeepClone(),
                 }.ToJsonString(),
             };
             var bytes = Encoding.UTF8.GetBytes(answer);
@@ -242,9 +280,9 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
             await stream.WriteAsync(bytes);
         }
 
-        private string Record(byte[] body, string? sha256)
+        private string Record(byte[] body, string? sha256, string path)
         {
-            Uploads.Add(new Upload(body, sha256));
+            Uploads.Add(new Upload(body, sha256, path));
             return """{"ok":true,"command":"update","updating":true}""";
         }
 

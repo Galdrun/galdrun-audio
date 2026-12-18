@@ -61,6 +61,7 @@ const CommandEntry kCommands[] = {
     {ControlCommand::SetBluetoothQuality, "setBluetoothQuality"},
     {ControlCommand::GetUpdate, "getUpdate"},
     {ControlCommand::Update, "update"},
+    {ControlCommand::UpdateKernel, "updateKernel"},
     {ControlCommand::GetLeds, "getLeds"},
     {ControlCommand::SetLeds, "setLeds"},
     {ControlCommand::GetPower, "getPower"},

@@ -23,7 +23,7 @@ Docs (large, grep headings): `docs/hardware/connector3.md` (top notice first; "R
 - [hw] CPU 792/996 MHz exposed; image ships `CPU_MHZ=792` (996 kept closed box ~70 °C)
 
 ## Boot / install
-- [boot] Factory U-Boot verifies signed FIT (`sha256,rsa4096`) with OP-TEE; reads ≤12 MiB of `connect3.img` from USB; bootm ≤8 MiB kernel. Galdrun FIT signed with own key (`hardware/buildroot/private/connector3/fit-signing`, private, not in git)
+- [boot] Factory U-Boot verifies signed FIT (`sha256,rsa4096`) with OP-TEE; reads ≤12 MiB of `connect3.img` from USB; bootm ≤8 MiB kernel. Galdrun FIT signed with Teufel's verified-boot key from Teufel's GPL legal-info archive member `uboot-signed-b1065599341` (its certificate verifies the official image; `hardware/buildroot/private/connector3/fit-signing`, private, never committed/bundled). Teufel removed that member 2026-11-23: key no longer publicly fetchable; same tarball also held i.MX HAB SRK/CSF/IMG keys. Unsigned FIT never tried on the device; U-Boot source enables FIT/RSA verification
 - [install] Build `scripts/build-client.ps1 -Target connector3` (needs private inputs; not in `all`). USB: copy `connect3.img` to FAT32, hold Reset at power-on; self-installs (no backup), writes `galdrun-install.log`, reboots. Clean install by default (`KEEP_SETTINGS` in `installer/install-usb.sh`)
 - [install] Recovery = factory bootloader in MTD0 (never written). Each reinstall creates new SSH host key
 - [boot] Boot ~8 s to first light: mostly factory U-Boot FIT read + sig check, ~3 s XZ decompression. User decision: keep XZ (gzip kernel too close to 8 MiB limit)
