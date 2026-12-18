@@ -33,9 +33,8 @@ __pycache__/
 /.codex/agents/
 /.playwright-mcp/
 /.claude/
-# Local release tooling
+# Local release tooling (scripts/release/ is tracked: package.py and bundle/ make the release assets)
 /release.ps1
-/scripts/release/
 
 # Editors and tools
 .vs/
