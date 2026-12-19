@@ -79,7 +79,8 @@ public partial class ShellViewModel : ObservableObject
         // A client by the name the Clients page shows it by.
         Assistant = new(() => _session?.Client, () => Playback.SelectedZone) { Notify = Notify };
         Updates = new(WriteAsync, () => _session?.Client, id => Clients.Clients.FirstOrDefault(c => c.Id == id)?.Name ?? id,
-            id => Clients.Clients.FirstOrDefault(c => c.Id == id)?.Place ?? "");
+            id => Clients.Clients.FirstOrDefault(c => c.Id == id)?.Place ?? "", Clients);
+        Clients.Updates = Updates;
         ProviderSettings = new(WriteAsync) { Notify = Notify };
         foreach (var page in new SectionedViewModel[] { Settings, ProviderSettings })
             page.PropertyChanged += (_, args) =>
@@ -409,7 +410,7 @@ public partial class ShellViewModel : ObservableObject
         if (value != "Browse") _beforeBrowse = null;
         if (value != "Server") { _lostFrom = null; _resumeSearch = null; }
         IsMenuExpanded = false; // The rail stays open from page to page; only the names fold away.
-        _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.SetVisible(IsSearch); Clients.SetShown((IsClients || IsClient) && _session is not null); Playback.CancelMarks();
+        _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.SetVisible(IsSearch); Clients.SetShown((IsClients || IsClient) && _session is not null); Clients.DetailShown = IsClient; Playback.CancelMarks();
         foreach (var property in new[] { nameof(Heading), nameof(IsHome), nameof(IsSettings), nameof(IsQueue),
             nameof(IsBrowser), nameof(IsSearch), nameof(IsNowPlaying), nameof(ShowSideQueue),
             nameof(IsCollections), nameof(IsPlaylists), nameof(IsTimedPlays), nameof(PlaylistOpen), nameof(ShowBack), nameof(IsClients), nameof(IsClient), nameof(IsProviders), nameof(IsUpdates), nameof(IsAssistant), nameof(IsAppSettings), nameof(IsVolume), nameof(IsZoneSetup), nameof(IsServers),
@@ -421,7 +422,8 @@ public partial class ShellViewModel : ObservableObject
         if (_session is not null && IsNowPlaying) _ = RefreshCurrentMarksAsync();
         if (Sectioned is { } page) { page.Section = null; if (_session is not null) _ = page.LoadAsync(); }
         if (IsTimedPlays && _session is not null) { TimedPlays.Back(); _ = TimedPlays.LoadAsync(); }
-        Updates.SetShown(IsUpdates && _session is not null);
+        // A client's page shows its updates too (Updates' rows, read when its Updates opens): polled while one updates.
+        Updates.SetShown((IsUpdates || IsClient) && _session is not null);
         if (IsUpdates && _session is not null) _ = Updates.LoadAsync();
     }
     // The phone's volume keys while the app shows: the selected zone's volume by VolumeKeyStep, said for a moment.
@@ -567,7 +569,7 @@ public partial class ShellViewModel : ObservableObject
                 }
             });
             session.RefreshFailed += message => Dispatch(session, () => Error = message);
-            session.PlaybackChanged += state => Dispatch(session, () => { Playback.Apply(state); Clients.Apply(state); });
+            session.PlaybackChanged += state => Dispatch(session, () => { Playback.Apply(state); Clients.Apply(state); Updates.ApplyRooms(state.Rooms); });
             session.ProvidersChanged += providers => Dispatch(session, () => Providers = providers);
             var artwork = Browser.Artwork;
             session.ArtworkFound += id => _ = artwork.AnnounceAsync(id);
@@ -599,7 +601,7 @@ public partial class ShellViewModel : ObservableObject
                     Dispatch(session, RefreshLibraryPage);
             };
             session.Start();
-            _ = Updates.RefreshCountAsync(force: true);
+            _ = AnnounceUpdatesAsync();
             Clients.SetShown(IsClients || IsClient);
             await SavePreferencesAsync();
             // Already on Home: no page change reads it, and Reset above emptied it.
@@ -608,6 +610,15 @@ public partial class ShellViewModel : ObservableObject
             else SelectedPage = "Home";
             StopSearch();
         });
+    }
+    // Read on connect for the menu's badge; the first time since the app started that any is there, a note says so.
+    private bool _updatesAnnounced;
+    private async Task AnnounceUpdatesAsync()
+    {
+        await Updates.RefreshCountAsync(force: true);
+        if (_updatesAnnounced || Updates.Available == 0) return;
+        _updatesAnnounced = true;
+        Notify("Updates available.");
     }
     private void RefreshShownPage()
     {

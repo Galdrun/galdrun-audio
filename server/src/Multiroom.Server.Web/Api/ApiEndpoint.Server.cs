@@ -34,6 +34,14 @@ public sealed partial class ApiEndpoint
             Json(await serverUpdates.GetAsync(c.RequestAborted).ConfigureAwait(false))));
         app.MapPost("/api/v1/server/update", (Delegate)(async (HttpContext c) =>
             Answer(await serverUpdates.UpdateAsync(c.RequestAborted).ConfigureAwait(false))));
+        // Look for new releases now: the server, client and kernel release lists (kept an hour) are read again from
+        // GitHub at the next GET server/update, clients/updates or rooms/{client}/update; at most once a minute. 204.
+        app.MapPost("/api/v1/updates/check", () =>
+        {
+            serverUpdates.CheckAgain();
+            clientUpdates.CheckAgain();
+            return Results.NoContent();
+        });
         // The house's playback settings (groupBooks, resumeBooks, findRadioLikes, sleepFadeSeconds), kept in playback.json;
         // a change publishes settings.playbackChanged.
         app.MapGet("/api/v1/settings/playback", () => Json(player.Settings.Current));

@@ -4,6 +4,26 @@
       the section's icon and name, then its settings with a line between each (as the web interface's room rows), a
       muted label above a control and a note below where it says more. -->
  <UserControl.Styles><StyleInclude Source="/SettingsStyles.axaml" /></UserControl.Styles>
+ <UserControl.DataTemplates>
+  <!-- An update line of the Updates section: what it is and runs, its state, Update at the right (greyed without one;
+       asks once more). The Updates page's row (UpdateRow), shared with it. -->
+  <DataTemplate DataType="vm:UpdateRow">
+   <Border Classes="setting">
+    <Grid ColumnDefinitions="*,Auto">
+     <StackPanel Classes="field" Margin="0,0,12,0">
+      <TextBlock Classes="label" Text="{Binding Kind}" />
+      <TextBlock Text="{Binding Detail}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+      <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="13" TextWrapping="Wrap" />
+     </StackPanel>
+     <Grid Grid.Column="1" VerticalAlignment="Center">
+      <Button Classes="action" Margin="0" Content="{Binding UpdateLabel}" Command="{Binding UpdateCommand}" IsEnabled="{Binding CanPress}"
+       AutomationProperties.Name="{Binding Kind, StringFormat='Update the {0}'}" />
+      <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding Updating}" />
+     </Grid>
+    </Grid>
+   </Border>
+  </DataTemplate>
+ </UserControl.DataTemplates>
  <Grid>
   <!-- The overview: the header, then a row per section. -->
   <ScrollViewer x:Name="Overview" IsVisible="{Binding IsOverview}" VerticalScrollBarVisibility="Hidden">
@@ -375,12 +395,6 @@
      </Grid>
     </Border>
     <Border Classes="setting"><StackPanel Classes="field">
-     <TextBlock Classes="label" Text="Client update" />
-     <TextBlock Text="{Binding UpdateVersion}" FontWeight="SemiBold" />
-     <Button Classes="action" Content="{Binding UpdateLabel}" Command="{Binding UpdateCommand}" IsVisible="{Binding CanUpdate}" />
-     <TextBlock Text="{Binding UpdateNote}" Classes="note" IsVisible="{Binding UpdateNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-    </StackPanel></Border>
-    <Border Classes="setting"><StackPanel Classes="field">
      <Button Classes="action danger" Content="{Binding RestartLabel}" Command="{Binding RestartClientCommand}" HorizontalAlignment="Left" />
      <TextBlock Text="{Binding FirmwareNote}" Classes="note warn" IsVisible="{Binding FirmwareNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel></Border>
@@ -539,6 +553,18 @@
      <ListBox Classes="segments stacked" ItemsSource="{Binding Listeners}" SelectedItem="{Binding SelectedListener}" AutomationProperties.Name="Listener" />
      <TextBlock Text="Who usually listens in this room. What is played here counts for them: their likes, what they played and where they stopped in an audiobook. When rooms of different listeners play together, it counts for the whole household." Classes="note" />
     </StackPanel></Border>
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- Updates: the client's and, on an appliance, its kernel's version and update, as on the Updates page. -->
+  <ScrollViewer IsVisible="{Binding IsUpdates}" VerticalScrollBarVisibility="Hidden">
+   <StackPanel MaxWidth="760">
+    <TextBlock Text="No version read: a client answers only while it is online." Classes="note"
+     IsVisible="{Binding Row.Update, Converter={x:Static ObjectConverters.IsNull}, FallbackValue=True}" />
+    <ContentControl Content="{Binding Row.Update, FallbackValue={x:Null}}"
+     IsVisible="{Binding Row.Update, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+    <ContentControl Content="{Binding Row.KernelUpdate, FallbackValue={x:Null}}"
+     IsVisible="{Binding Row.KernelUpdate, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
    </StackPanel>
   </ScrollViewer>
 

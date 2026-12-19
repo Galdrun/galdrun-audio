@@ -87,6 +87,10 @@ public sealed partial class ServerUpdates : IDisposable
         _ => null,
     };
 
+    // The releases listed again at the next read (POST /api/v1/updates/check), at most every CheckAgainAfter.
+    public TimeSpan CheckAgainAfter { get; set; } = TimeSpan.FromMinutes(1);
+    public void CheckAgain() => _packages.CheckAgain(CheckAgainAfter);
+
     public async Task<ServerUpdateView> GetAsync(CancellationToken ct)
     {
         var core = await CoreAsync(ct).ConfigureAwait(false);

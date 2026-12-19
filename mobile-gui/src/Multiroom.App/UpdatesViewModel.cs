@@ -14,7 +14,10 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
     public string? Client { get; } = client;
     // The device's kernel (a Buildroot appliance), not its client.
     public bool Kernel { get; } = kernel;
-    public string Title { get; } = title;
+    // Its room's name, set again with every read: the first read (on connect) can come before the rooms are known.
+    [ObservableProperty] private string _title = title;
+    // Its line's label in its device's group (and on a client's page).
+    public string Kind => Client is null ? "Server" : Kernel ? "Kernel" : "Galdrun client";
     public string Icon { get; } = icon;
     [ObservableProperty] private string _detail = "";
     // A client's device name and IP address.
@@ -22,14 +25,20 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
     [ObservableProperty] private string _state = "";
     [ObservableProperty] private IBrush _stateBrush = ClientRow.Muted;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private string? _latest;
-    [ObservableProperty] private bool _canUpdate;
-    [ObservableProperty] private bool _updating;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPress))] private bool _canUpdate;
+    // In deep sleep: its Update wakes it first (the server can), then updates it once it answers.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPress))] private bool _wakeFirst;
+    // The button: an update to install, or a sleeping device to wake for it. The menu's count is CanUpdate only.
+    public bool CanPress => (CanUpdate || WakeFirst) && !Updating;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPress))] private bool _updating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private bool _confirm;
     public string UpdateLabel => Confirm ? "Sure?" : "Update";
     internal void Apply(JsonElement u, string? coreVersion = null)
     {
+        WakeFirst = false;
         var version = (ClientRow.Text(u, "version") ?? "").Split('+')[0];
-        Detail = string.Join(" · ", new[] { ClientRow.Text(u, "target"), version.Length > 0 ? $"v{version.TrimStart('v')}" : null,
+        // Only what it runs, not its build target.
+        Detail = string.Join(" · ", new[] { version.Length > 0 ? $"v{version.TrimStart('v')}" : null,
             coreVersion is { Length: > 0 } core ? $"core v{core.TrimStart('v')}" : null }.Where(x => !string.IsNullOrEmpty(x)));
         Latest = ClientRow.Text(u, "latest");
         Updating = ClientRow.Flag(u, "updating") == true;
@@ -48,8 +57,7 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
     internal void ApplyKernel(JsonElement client)
     {
         if (client.ValueKind != JsonValueKind.Object || !client.TryGetProperty("kernel", out var k) || k.ValueKind != JsonValueKind.Object) return;
-        Detail = string.Join(" · ", new[] { ClientRow.Text(k, "target"), ClientRow.Text(k, "version") is { Length: > 0 } v ? $"kernel {v}" : null }
-            .Where(x => !string.IsNullOrEmpty(x)));
+        Detail = ClientRow.Text(k, "version") ?? ""; // Its line says Kernel; not its build target.
         Latest = ClientRow.Text(k, "latest");
         Updating = ClientRow.Flag(client, "updating") == true;
         var available = ClientRow.Flag(k, "available") == true;
@@ -63,17 +71,31 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
             : available ? ($"{Latest} available", ClientRow.Good)
             : ("Up to date", ClientRow.Muted);
     }
+    // A room here that did not answer (in deep sleep, offline): what it last said it runs, nothing to update. One
+    // updating stays so (restarting into it) and is read again until it answers.
+    internal void ApplyUnreachable(string? version, bool asleep)
+    {
+        if (Updating) return;
+        Detail = version is { Length: > 0 } v ? $"v{v.TrimStart('v')}" : "";
+        Latest = null; CanUpdate = false; WakeFirst = asleep;
+        if (!asleep) Confirm = false;
+        (State, StateBrush) = (asleep ? "In deep sleep: Update wakes it first" : "Not reachable: its update shows once it answers", ClientRow.Muted);
+    }
     [RelayCommand] private Task UpdateAsync()
     {
-        if (!CanUpdate) return Task.CompletedTask;
+        if (!CanPress) return Task.CompletedTask;
         if (!Confirm) { Confirm = true; return Task.CompletedTask; }
         Confirm = false;
         return owner.UpdateAsync(this);
     }
 }
 
-// The Updates page: the server and every online client in one list, each with its update state and button. Read when
-// the page opens; while one updates, read again every few seconds while the page shows.
+// One device on the Updates page: its client's line and, on an appliance, its kernel's (the server: its own line).
+public sealed record UpdateGroup(UpdateRow Main, IReadOnlyList<UpdateRow> Lines);
+
+// The Updates page: the server and every client in one list, a group per device with each update's state and button;
+// rooms that do not answer (deep sleep) with what is known. Read when the page opens; while one updates, read again
+// every few seconds while the page shows.
 public sealed partial class UpdatesViewModel : ObservableObject
 {
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
@@ -81,10 +103,13 @@ public sealed partial class UpdatesViewModel : ObservableObject
     private readonly Func<string, string> _nameOf;
     private readonly UiTimer _poll;
     private readonly Func<string, string> _placeOf;
+    // The Clients page's rows: the rooms here, and what the core last heard from each (its version).
+    private readonly ClientsViewModel? _rooms;
     public UpdatesViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<MultiroomClient?> client, Func<string, string> nameOf,
-        Func<string, string>? placeOf = null)
+        Func<string, string>? placeOf = null, ClientsViewModel? rooms = null)
     {
         _placeOf = placeOf ?? (_ => "");
+        _rooms = rooms;
         _execute = execute; _client = client; _nameOf = nameOf;
         _poll = new UiTimer(() => _ = ReadAsync());
     }
@@ -99,15 +124,43 @@ public sealed partial class UpdatesViewModel : ObservableObject
     public static string KernelIcon => "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14";
     public static string ClientIcon => "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0";
     public ObservableCollection<UpdateRow> Rows { get; } = [];
+    // Rows by device, as the page shows them.
+    [ObservableProperty] private IReadOnlyList<UpdateGroup> _groups = [];
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private string _note = "";
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
     private bool _shown;
 
+    // The rooms as the session's snapshots have them: one connecting, dropping or waking (or sent to sleep) reads the
+    // updates again while the page shows, so a device back from deep sleep shows its own at once.
+    private string? _roomStates;
+    public void ApplyRooms(IReadOnlyList<RoomView> rooms)
+    {
+        var states = string.Join("|", rooms.Select(r => $"{r.Client}:{r.Actual?.Connected}:{r.Actual?.PowerState}"));
+        var changed = _roomStates is not null && states != _roomStates;
+        _roomStates = states;
+        if (changed && _shown) _ = ReadAsync();
+    }
     public void SetShown(bool shown)
     {
         _shown = shown;
         if (!shown) _poll.Stop();
+    }
+    // Check for updates: the server lists the releases again (POST updates/check; it keeps them an hour otherwise),
+    // then the page reads everything anew. A server without that route is read as it is.
+    [ObservableProperty] private bool _isChecking;
+    [RelayCommand] private async Task CheckAsync()
+    {
+        if (IsChecking || _client() is not { } api) return;
+        IsChecking = true;
+        try
+        {
+            try { await api.SendJsonAsync(HttpMethod.Post, "updates/check", null, CancellationToken.None); }
+            catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException) { }
+            while (_reading) await Task.Delay(100); // A read already under way began before the check.
+            await ReadAsync();
+        }
+        finally { IsChecking = false; }
     }
     public async Task LoadAsync()
     {
@@ -150,23 +203,59 @@ public sealed partial class UpdatesViewModel : ObservableObject
                 var id = ClientRow.Text(c, "client") ?? "";
                 var row = Rows.FirstOrDefault(r => r.Client == id && !r.Kernel) ?? new UpdateRow(this, id, _nameOf(id), ClientIcon);
                 row.Apply(c);
-                row.Place = _placeOf(id);
+                row.Title = _nameOf(id); row.Place = _placeOf(id);
                 rows.Add(row);
                 if (c.TryGetProperty("kernel", out var k) && k.ValueKind == JsonValueKind.Object)
                 {
                     var kernel = Rows.FirstOrDefault(r => r.Client == id && r.Kernel) ?? new UpdateRow(this, id, $"{_nameOf(id)} kernel", KernelIcon, kernel: true);
                     kernel.ApplyKernel(c);
-                    kernel.Place = row.Place;
+                    kernel.Title = $"{row.Title} kernel"; kernel.Place = row.Place;
                     rows.Add(kernel);
                 }
             }
-        if (!rows.SequenceEqual(Rows)) { Rows.Clear(); foreach (var row in rows) Rows.Add(row); }
+        // The rooms here the server could not ask: only beside an answered list (a refused one would list them all).
+        if (clients is { ValueKind: JsonValueKind.Array } && _rooms is not null)
+            await _rooms.ReadDiscoveredAsync();
+        if (clients is { ValueKind: JsonValueKind.Array } && _rooms is not null)
+            foreach (var room in _rooms.Clients.Where(r => r.HasRoom && rows.All(row => row.Client != r.Id)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var row = Rows.FirstOrDefault(r => r.Client == room.Id && !r.Kernel) ?? new UpdateRow(this, room.Id, room.Name, ClientIcon);
+                row.ApplyUnreachable(room.Version, room.Asleep);
+                row.Title = room.Name; row.Place = room.Place;
+                rows.Add(row);
+            }
+        if (!rows.SequenceEqual(Rows))
+        {
+            Rows.Clear(); foreach (var row in rows) Rows.Add(row);
+            Groups = [.. rows.GroupBy(r => r.Client).Select(g => new UpdateGroup(g.First(), [.. g]))];
+        }
         Available = Rows.Count(r => r.CanUpdate);
         if (_shown && Rows.Any(r => r.Updating)) _poll.Start(PollInterval); else _poll.Stop();
     }
     // The server updates itself and the core and restarts (the app reconnects, staying here); a client gets its
     // package uploaded by the server and restarts into it; an appliance gets its kernel, writes it and reboots.
-    internal Task UpdateAsync(UpdateRow row) => _execute(async (api, ct) =>
+    internal Task UpdateAsync(UpdateRow row) => row.WakeFirst ? WakeAndUpdateAsync(row) : SendUpdateAsync(row);
+    // A device in deep sleep: woken by the server, read again until it answers (WakeWait at most, whether or not the
+    // page shows), then updated when it has one; else its line shows it up to date as read.
+    public TimeSpan WakePoll { get; set; } = TimeSpan.FromSeconds(5);
+    public TimeSpan WakeWait { get; set; } = TimeSpan.FromMinutes(3);
+    private async Task WakeAndUpdateAsync(UpdateRow row)
+    {
+        if (row.Client is not { } client) return;
+        var woken = false;
+        await _execute(async (api, ct) => { await api.WakeRoomAsync(client, ct); woken = true; });
+        if (!woken) return;
+        row.Updating = true; row.State = "Waking…"; row.StateBrush = ClientRow.Warn;
+        for (var until = DateTime.UtcNow + WakeWait; row.WakeFirst && DateTime.UtcNow < until;)
+        {
+            await Task.Delay(WakePoll);
+            row.Updating = true; // Kept through a read that finds it still asleep.
+            await ReadAsync();
+        }
+        if (row.WakeFirst) { row.Updating = false; row.State = "It did not wake up: try again"; row.StateBrush = ClientRow.Warn; return; }
+        if (row.CanUpdate) await SendUpdateAsync(row);
+    }
+    private Task SendUpdateAsync(UpdateRow row) => _execute(async (api, ct) =>
     {
         var path = row.Client is null ? "server/update"
             : $"rooms/{Uri.EscapeDataString(row.Client)}/{(row.Kernel ? "kernel-update" : "update")}";

@@ -40,6 +40,7 @@ internal sealed partial class ReleasePackages
     private readonly Regex _name;
     private IReadOnlyList<ReleasePackage> _released = [];
     private DateTimeOffset _releasedUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset _listedAt = DateTimeOffset.MinValue;
 
     public ReleasePackages(string kind, string directory, Uri releasesUrl, HttpClient internet, ILogger log)
     {
@@ -91,10 +92,19 @@ internal sealed partial class ReleasePackages
         }
     }
 
+    // Asked for anew (an app's refresh): the next read lists the releases again, unless the last listing is younger
+    // than after (GitHub allows 60 unauthenticated requests an hour).
+    public void CheckAgain(TimeSpan after)
+    {
+        if (DateTimeOffset.UtcNow - _listedAt >= after)
+            _releasedUntil = DateTimeOffset.MinValue;
+    }
+
     public async Task<IReadOnlyList<ReleasePackage>> ReleasedAsync(CancellationToken ct)
     {
         if (DateTimeOffset.UtcNow < _releasedUntil)
             return _released;
+        _listedAt = DateTimeOffset.UtcNow;
         var packages = new List<ReleasePackage>();
         try
         {

@@ -41,11 +41,44 @@ public sealed class ClientsTests
         Assert.Equal("10.0.0.9 · v1.2.3", kitchen.Address);
         Assert.Equal(["attached here", "on", "not bit-perfect", "WLAN -60 dBm"], kitchen.Chips.Select(c => c.Text));
         Assert.True(kitchen.Attached); Assert.False(kitchen.CanForget); Assert.Equal("Detach", kitchen.AttachLabel);
+        Assert.Equal("Connected", kitchen.ReachLabel); // The row's LED.
         var attic = vm.Clients[0];
         Assert.Equal("elsewhere", attic.State); Assert.Equal("attached to other-core", attic.Chips[0].Text); Assert.False(attic.HasRoom);
-        Assert.True(attic.CanAttach); Assert.False(attic.CanForget);
+        Assert.True(attic.CanAttach); Assert.False(attic.CanForget); Assert.Equal("Reachable, not connected here", attic.ReachLabel);
         var gone = vm.Clients[1];
-        Assert.Equal("unattached", gone.Chips[0].Text); Assert.False(gone.CanAttach); Assert.True(gone.CanForget);
+        Assert.Equal("unattached", gone.Chips[0].Text); Assert.False(gone.CanAttach); Assert.True(gone.CanForget); Assert.Equal("Not reachable", gone.ReachLabel);
+    }
+
+    // A client's page has Updates: its own and its kernel's version and Update, the Updates page's rows linked by
+    // client id, read when the section opens.
+    [Fact]
+    public async Task A_clients_updates_section_shows_its_version_and_kernel_with_their_updates()
+    {
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => Task.FromResult(r.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/clients/discovered" => FakeHttp.Json(Discovered),
+            "/api/v1/clients/updates" => FakeHttp.Json("""[{"client":"USB / DAC","version":"1.2.3","target":"linux-armv6","supported":true,"latest":"v1.2.4","available":true,"updating":false,"kernel":{"version":"6.12.112","target":"raumfeld-connector2","supported":true,"latest":"v6.12.112","available":false}}]"""),
+            _ => FakeHttp.Json("""{"error":"notFound","message":"no"}""", HttpStatusCode.NotFound),
+        })));
+        var vm = new ClientsViewModel(a => a(api, Ct), () => api);
+        vm.Apply(new([], [Room() with { Name = "Kitchen" }]));
+        await vm.ReadDiscoveredAsync();
+        var kitchen = vm.Clients.Single(c => c.Name == "Kitchen");
+        vm.Updates = new UpdatesViewModel(a => a(api, Ct), () => api, id => id);
+        vm.OpenDetail(kitchen.Id); vm.DetailShown = true;
+        var detail = vm.Detail;
+        Assert.Null(kitchen.Update);
+        Assert.Equal("The client's and the kernel's version", detail.Sections.Single(s => s.Key == ClientDetailViewModel.Updates).Summary);
+
+        detail.OpenSectionCommand.Execute(ClientDetailViewModel.Updates);
+        for (var i = 0; i < 100 && detail.IsSectionLoading; i++) await Task.Delay(10, Ct);
+        Assert.Same(kitchen, detail.Row);
+        Assert.Equal(("Galdrun client", "v1.2.3", "v1.2.4 available", true), (kitchen.Update!.Kind, kitchen.Update.Detail, kitchen.Update.State, kitchen.Update.CanUpdate));
+        Assert.Equal(("Kernel", "6.12.112", "Up to date", false),
+            (kitchen.KernelUpdate!.Kind, kitchen.KernelUpdate.Detail, kitchen.KernelUpdate.State, kitchen.KernelUpdate.CanUpdate));
+        Assert.Equal("v1.2.3 · kernel 6.12.112 · update available",
+            detail.Sections.Single(s => s.Key == ClientDetailViewModel.Updates).Summary);
+        Assert.Null(vm.Clients.Single(c => c.Name == "Attic").Update); // Not online: not asked.
     }
 
     [Fact]

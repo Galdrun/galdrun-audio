@@ -86,6 +86,26 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), upload.Sha256);
     }
 
+    // POST /api/v1/updates/check: the releases are listed again at the next read, but not again within
+    // CheckAgainAfter of the last listing (GitHub's hourly limit).
+    [Fact]
+    public async Task A_check_lists_the_releases_again_at_most_once_a_minute()
+    {
+        await StartWithPackageAsync("galdrun-client-v0.2.0-linux-armv7.tar.gz");
+        await _updates.ListAsync(Ct);
+        var listed = _client.ReleaseLists;
+        Assert.True(listed > 0);
+        await _updates.ListAsync(Ct);
+        Assert.Equal(listed, _client.ReleaseLists); // Kept for an hour.
+        _updates.CheckAgain();
+        await _updates.ListAsync(Ct);
+        Assert.Equal(listed, _client.ReleaseLists); // Listed just now.
+        _updates.CheckAgainAfter = TimeSpan.Zero;
+        _updates.CheckAgain();
+        await _updates.ListAsync(Ct);
+        Assert.True(_client.ReleaseLists > listed);
+    }
+
     [Fact]
     public async Task A_client_that_names_an_image_gets_only_that_file_of_the_zip()
     {
@@ -198,6 +218,11 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
 
         public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
+        // How often GET /releases (the release list, "GitHub") was asked.
+        private int _releaseLists;
+        public int ReleaseLists => Volatile.Read(ref _releaseLists);
+        private string Released() { Interlocked.Increment(ref _releaseLists); return "[]"; }
+
         public FakeClient()
         {
             _listener.Start();
@@ -258,7 +283,7 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
 
             var answer = target switch
             {
-                "/releases" => "[]",
+                "/releases" => Released(),
                 "/api/update" or "/api/kernel-update" => Record(body, Header("X-Galdrun-Sha256"), target),
                 _ => new JsonObject
                 {

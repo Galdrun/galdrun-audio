@@ -58,7 +58,14 @@
     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientRow">
      <Border Classes="client">
       <StackPanel Spacing="10">
-       <Grid>
+       <Grid ColumnDefinitions="*,44">
+        <!-- Reachable or not, as an LED at the right, over the forget button: lit green connected here, amber heard but not
+             connected, grey not heard. -->
+        <Grid Grid.Column="1" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+         ToolTip.Tip="{Binding ReachLabel}" AutomationProperties.Name="{Binding ReachLabel}">
+         <Ellipse Fill="{Binding ReachBrush}" Opacity="0.25" />
+         <Ellipse Width="9" Height="9" Fill="{Binding ReachBrush}" />
+        </Grid>
         <!-- A tap on who it is opens its page (ClientDetailView). -->
         <Button Classes="open" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}: settings'}">
         <Grid ColumnDefinitions="48,*">

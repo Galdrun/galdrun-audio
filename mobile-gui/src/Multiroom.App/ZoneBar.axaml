@@ -144,6 +144,8 @@
     <x:Double x:Key="SliderHorizontalThumbHeight">14</x:Double>
     <x:Double x:Key="SliderTrackThemeHeight">3</x:Double>
    </Slider.Resources>
+   <!-- Its own small knob, a tap anywhere seeks: not the app's finger-wide knob (App.axaml), which would move it. -->
+   <Slider.Styles><Style Selector="Slider:horizontal /template/ Thumb"><Setter Property="Margin" Value="0" /></Style></Slider.Styles>
   </Slider>
   </Grid>
  </Border>

@@ -40,6 +40,7 @@ public sealed class ClientDetailTests
         var clients = new ClientsViewModel(a => a(api, Ct), () => null);
         clients.Detail.SendDelay = TimeSpan.Zero; clients.Detail.Eq.SendDelay = TimeSpan.Zero;
         clients.Apply(new([], [Room()]));
+        clients.DetailShown = true; // As the shell sets it while the client page shows.
         return (clients, sent, api);
     }
 
@@ -51,7 +52,7 @@ public sealed class ClientDetailTests
         clients.Clients[0].OpenCommand.Execute(null);
         var detail = clients.Detail;
         Assert.Equal(1, opened); Assert.Equal("kitchen-1", detail.Client); Assert.Equal("Kitchen", detail.Heading);
-        Assert.Equal(["Audio", "Equalizer", "Sync & buffer", "Device", "Network", "Bluetooth", "Listening", "Capabilities", "Diagnostics"], detail.Sections.Select(s => s.Key));
+        Assert.Equal(["Audio", "Equalizer", "Sync & buffer", "Device", "Updates", "Network", "Bluetooth", "Listening", "Capabilities", "Diagnostics"], detail.Sections.Select(s => s.Key));
         Assert.Equal("System default (USB DAC) · Bit-perfect", detail.Sections[0].Summary);
         Assert.True(detail.CanRejoin); Assert.False(detail.CanForget);
         detail.OpenSectionCommand.Execute(ClientDetailViewModel.Audio);
@@ -214,7 +215,6 @@ public sealed class ClientDetailTests
                 "leds" => FakeHttp.Json("{\"supported\":true,\"off\":false}"),
                 "power" => FakeHttp.Json("{\"supported\":true,\"state\":\"on\",\"deepSleep\":true,\"standbyAfterSeconds\":1200,\"deepSleepAfterSeconds\":3600}"),
                 "bluetooth" => FakeHttp.Json("{\"error\":\"unsupported\",\"message\":\"no bluetooth\"}", HttpStatusCode.Conflict),
-                "update" => FakeHttp.Json("{\"version\":\"0.1.0\",\"latest\":\"0.2.0\",\"available\":true,\"supported\":true}"),
                 _ => null,
             };
         });
@@ -225,7 +225,7 @@ public sealed class ClientDetailTests
         await Task.Delay(50, Ct);
         Assert.True(detail.HasEthernet); Assert.True(detail.HasLeds); Assert.True(detail.LedsOn); Assert.False(detail.HasBluetooth);
         Assert.True(detail.HasPower); Assert.True(detail.HasDeepSleep); Assert.Equal("20 min", detail.StandbyText); Assert.Equal("1 h", detail.DeepSleepText);
-        Assert.Equal("auto", detail.SelectedEthernet?.Value); Assert.True(detail.CanUpdate); Assert.Empty(sent);
+        Assert.Equal("auto", detail.SelectedEthernet?.Value); Assert.Empty(sent);
         detail.LedsOn = false; await Task.Delay(50, Ct);
         Assert.Equal("PATCH /api/v1/rooms/kitchen-1/leds {\"off\":true}", Assert.Single(sent));
         Assert.False(detail.LedsOn); // As the device answered.
@@ -233,11 +233,6 @@ public sealed class ClientDetailTests
         detail.StandbyStep += 1; await Task.Delay(50, Ct);
         Assert.Equal("30 min", detail.StandbyText);
         Assert.Equal("PATCH /api/v1/rooms/kitchen-1/power {\"standbyAfterSeconds\":1800,\"deepSleepAfterSeconds\":3600}", sent[^1]);
-        sent.Clear(); sent.Add("leds");
-        await detail.UpdateCommand.ExecuteAsync(null); Assert.Single(sent); // Asks first.
-        Assert.Equal("Sure? Update now", detail.UpdateLabel);
-        await detail.UpdateCommand.ExecuteAsync(null);
-        Assert.Equal("POST /api/v1/rooms/kitchen-1/update", sent[^1]);
     }
 
     // The settings only the client's own web page had, relayed by the server and the core (POST rooms/{client}/control).
@@ -306,6 +301,22 @@ public sealed class ClientDetailTests
         Assert.Equal("POST /api/v1/rooms/kitchen-1/control {\"command\":\"setDac\",\"params\":{\"card\":\"Card\",\"controls\":{\"Digital Playback Volume\":[200,180]}}}", Assert.Single(sent));
     }
 
+    // Hidden, the client page leaves the snapshots alone (each rebuilds much of it); shown again, it catches up.
+    [Fact]
+    public void The_client_page_follows_snapshots_only_while_shown()
+    {
+        var (clients, _, api) = Model();
+        using var _ = api;
+        clients.OpenDetail("kitchen-1");
+        var detail = clients.Detail;
+        var inputs = JsonDocument.Parse("""[{"id":"Preset 1","kind":"button","bindings":{"click":{"action":"action1"}}}]""").RootElement;
+        clients.DetailShown = false;
+        clients.Apply(new([], [Room() with { Actual = Room().Actual! with { Inputs = inputs } }]));
+        Assert.DoesNotContain(detail.Sections, s => s.Key == ClientDetailViewModel.Buttons);
+        clients.DetailShown = true;
+        Assert.Contains(detail.Sections, s => s.Key == ClientDetailViewModel.Buttons);
+    }
+
     // Buttons & encoders only for a client that has any; a gesture changed goes on its own, with a volume action's
     // step and scope; deep sleep is offered only where the client has it.
     [Fact]
@@ -362,7 +373,7 @@ public sealed class ClientDetailTests
             Assert.Equal("Client", model.SelectedPage); Assert.Equal("Kitchen", model.Heading);
             var page = view.GetVisualDescendants().OfType<ClientDetailView>().Single();
             Assert.True(page.IsEffectivelyVisible);
-            Assert.Equal(9, page.FindControl<ItemsControl>("SectionList")!.ItemCount);
+            Assert.Equal(10, page.FindControl<ItemsControl>("SectionList")!.ItemCount);
             model.Clients.Detail.OpenSectionCommand.Execute(ClientDetailViewModel.Diagnostics); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.Equal("Diagnostics", model.Heading); Assert.True(page.FindControl<ItemsControl>("PlaybackFactList")!.IsEffectivelyVisible);
             Assert.True(model.GoBack()); Assert.Equal("Client", model.SelectedPage); Assert.True(model.Clients.Detail.IsOverview); Assert.Equal("Kitchen", model.Heading);

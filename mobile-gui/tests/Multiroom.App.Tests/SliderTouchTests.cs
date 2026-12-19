@@ -1,9 +1,11 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace Multiroom.App.Tests;
 
@@ -30,6 +32,32 @@ public sealed class SliderTouchTests
             Assert.True(slider.Value > 55, $"knob drag left {slider.Value}");
             Drag(On(seek, 0.1), On(seek, 0.1));
             Assert.True(seek.Value < 30, $"seek tap left {seek.Value}");
+        }
+        finally { window.Close(); }
+    }
+
+    // The knob is grabbed across a finger's 44 px (22 above and below its centre), not only on its 20 px: a margin
+    // past the thumb's bounds was never hit. The slider keeps its height; its knob still drags the value.
+    [AvaloniaFact]
+    public void A_knob_is_grabbed_a_finger_wide_and_the_slider_keeps_its_height()
+    {
+        var slider = new Slider { Minimum = 0, Maximum = 100, Value = 50, Width = 300 };
+        var window = new Window { Width = 400, Height = 300, Content = new StackPanel { Margin = new Thickness(50), Children = { slider } } };
+        try
+        {
+            window.Show(); Dispatcher.UIThread.RunJobs();
+            Assert.True(slider.Bounds.Height <= 50, $"slider {slider.Bounds.Height} high");
+            var thumb = slider.GetVisualDescendants().OfType<Thumb>().Single();
+            bool Grabbed(double dy)
+            {
+                slider.Value = 50; Dispatcher.UIThread.RunJobs();
+                var from = thumb.TranslatePoint(new Point(thumb.Bounds.Width / 2, thumb.Bounds.Height / 2 + dy), window)!.Value;
+                window.MouseDown(from, MouseButton.Left); window.MouseMove(from + new Point(60, 0)); window.MouseUp(from + new Point(60, 0), MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                return slider.Value > 55;
+            }
+            Assert.True(Grabbed(0)); Assert.True(Grabbed(20)); Assert.True(Grabbed(-20));
+            Assert.False(Grabbed(30)); // The track beside it still scrolls the page.
         }
         finally { window.Close(); }
     }

@@ -33,6 +33,26 @@ public sealed partial class ClientsViewModel : ObservableObject
         DetailRequested?.Invoke();
     }
     public ObservableCollection<ClientRow> Clients { get; } = [];
+    // The Updates page's rows: a client's page shows its own and its kernel's version and Update.
+    private UpdatesViewModel? _updates;
+    public UpdatesViewModel? Updates
+    {
+        get => _updates;
+        set
+        {
+            _updates = value;
+            if (value is not null) { value.Rows.CollectionChanged += (_, _) => Update(); Detail.ReadUpdates = () => value.RefreshCountAsync(force: true); }
+            Update();
+        }
+    }
+    // The client page shows: only then does it follow the snapshots (each Apply rebuilds much of it, and the room's
+    // own volume changes several times a second while a slider is dragged); shown again, it catches up.
+    private bool _detailShown;
+    public bool DetailShown
+    {
+        get => _detailShown;
+        set { if (_detailShown == value) return; _detailShown = value; if (value) Update(); }
+    }
     public ArtworkCache? Artwork { get => Detail.Artwork; set => Detail.Artwork = value; }
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
     public bool IsEmpty => Clients.Count == 0;
@@ -78,10 +98,12 @@ public sealed partial class ClientsViewModel : ObservableObject
         {
             var c = heard.FirstOrDefault(x => x.Client == id); var r = _rooms.FirstOrDefault(x => x.Client == id);
             var row = Clients.FirstOrDefault(x => x.Id == id) ?? new ClientRow(id, _execute, this);
+            row.Update = _updates?.Rows.FirstOrDefault(u => u.Client == id && !u.Kernel);
+            row.KernelUpdate = _updates?.Rows.FirstOrDefault(u => u.Client == id && u.Kernel);
             row.Apply(c, r, Artwork);
             return row;
         }).OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-        if (Detail.Client is { } open) Detail.Apply(rows.FirstOrDefault(row => row.Id == open), _rooms.FirstOrDefault(room => room.Client == open));
+        if (Detail.Client is { } open && DetailShown) Detail.Apply(rows.FirstOrDefault(row => row.Id == open), _rooms.FirstOrDefault(room => room.Client == open));
         // Rows stay where they are while nothing moved, so a slider being dragged is not rebuilt under the finger.
         if (!rows.SequenceEqual(Clients))
         {
@@ -118,6 +140,16 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
     [ObservableProperty] private string _place = "";
     [ObservableProperty] private IReadOnlyList<ClientChip> _chips = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasRoom))] private RoomVolume? _room;
+    // What it last said it runs, and whether it sleeps deeply, for the Updates page while it does not answer.
+    public string? Version { get; private set; }
+    public bool Asleep { get; private set; }
+    // Reachable or not: the row's LED.
+    [ObservableProperty] private IBrush _reachBrush = Muted;
+    [ObservableProperty] private string _reachLabel = "";
+    // Its client's and its kernel's update state, from the Updates page, for its page's Updates; null until read (and
+    // for one not online).
+    [ObservableProperty] private UpdateRow? _update;
+    [ObservableProperty] private UpdateRow? _kernelUpdate;
     [ObservableProperty] private bool _canSetVolume;
     // here, pending (pointed here, no session), none, elsewhere or unknown.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Attached), nameof(AttachLabel))] private string _state = "unknown";
@@ -148,11 +180,14 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
         var (state, brush, text) = c is not null ? Attachment(c)
             : a?.Connected == true ? ("here", Good, "attached here") : ("unknown", Muted, "not heard");
         State = state;
+        (ReachBrush, ReachLabel) = a?.Connected == true || c?.Connected == true ? (Good, "Connected")
+            : c is { Present: true } ? (Warn, "Reachable, not connected here") : (Muted, "Not reachable");
         if (state != "elsewhere") ConfirmAttach = false;
         CanAttach = (c is not null || Attached) && c is not { Present: false };
         CanForget = r is not null ? a?.Connected != true : c is { Present: false };
         if (!CanForget) ConfirmForget = false;
         var system = a?.System;
+        Version = c?.ClientVersion; Asleep = a?.PowerState == "sleep";
         Detail = string.Join(" · ", new[] { c?.Host ?? Text(system, "machineModel") ?? c?.Platform, Id }.Where(s => !string.IsNullOrEmpty(s)));
         Place = string.Join(" · ", new[] { c?.Host ?? Text(system, "machineModel") ?? c?.Platform, c?.Address ?? a?.Address }.Where(s => !string.IsNullOrEmpty(s)));
         Address = string.Join(" · ", new[] { c?.Address ?? a?.Address, c?.ClientVersion is { } version ? $"v{version}" : null }.Where(s => !string.IsNullOrEmpty(s)));
@@ -162,7 +197,8 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
         if (Text(system, "networkLink") is "wifi")
             chips.Add(new(Number(system, "wifiRssiDbm") is { } dbm ? $"WLAN {dbm:0} dBm" : "WLAN", Number(system, "wifiRssiDbm") is < -75 ? Warn : Muted));
         else if (Text(system, "networkLink") is "ethernet") chips.Add(new("ETH", Muted));
-        Chips = chips;
+        // A new list rebuilds the chips' controls: only when they changed.
+        if (!chips.SequenceEqual(Chips)) Chips = chips;
     }
 
     // Where a client stands, from the core's view (the web interface's attachment()).

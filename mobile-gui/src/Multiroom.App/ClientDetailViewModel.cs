@@ -38,7 +38,7 @@ public sealed record SettingRow(string Setting, string Desired, string Effective
 public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
 {
     public const string Audio = "Audio", Equalizer = "Equalizer", Sync = "Sync & buffer", Device = "Device",
-        Listening = "Listening", Capabilities = "Capabilities", Diagnostics = "Diagnostics";
+        Listening = "Listening", Capabilities = "Capabilities", Diagnostics = "Diagnostics", Updates = "Updates";
     public static IReadOnlyList<SettingOption> AudioControls { get; } = [new("auto", "Auto"), new("bitPerfect", "Force Bit-Perfect")];
     public static IReadOnlyList<SettingOption> VolumeControls { get; } =
         [new("auto", "Auto"), new("hardware", "Hardware"), new("software", "Software"), new("disabled", "Disabled")];
@@ -58,7 +58,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading))] private ClientRow? _row;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading), nameof(SectionIcon), nameof(IsOverview), nameof(IsAudio), nameof(IsEqualizer), nameof(IsSync),
-        nameof(IsDevice), nameof(IsListening), nameof(IsCapabilities), nameof(IsDiagnostics), nameof(IsNetwork), nameof(IsBluetooth), nameof(IsButtons))] private string? _section;
+        nameof(IsDevice), nameof(IsListening), nameof(IsCapabilities), nameof(IsDiagnostics), nameof(IsNetwork), nameof(IsBluetooth), nameof(IsButtons),
+        nameof(IsUpdates))] private string? _section;
     public bool IsButtons => Section == Buttons;
     public bool IsNetwork => Section == Network;
     public bool IsBluetooth => Section == Bluetooth;
@@ -73,6 +74,10 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public bool IsListening => Section == Listening;
     public bool IsCapabilities => Section == Capabilities;
     public bool IsDiagnostics => Section == Diagnostics;
+    public bool IsUpdates => Section == Updates;
+    // Reads the Updates page's rows again (ClientsViewModel.Updates): the section shows this client's (Row.Update,
+    // Row.KernelUpdate), polled while one updates.
+    public Func<Task>? ReadUpdates { get; set; }
     // A section read from the client or the server when it opens shows a spinner over the page until all of it is in.
     [RelayCommand] private void OpenSection(string key)
     {
@@ -83,6 +88,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         if (key == Bluetooth) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getBluetooth")));
         if (key == Listening) _ = Loading(LoadListenersAsync());
         if (key == Equalizer) _ = Loading(Eq.LoadProfilesAsync());
+        if (key == Updates && ReadUpdates is { } read) _ = Loading(ReadAndSummarize(read));
+        async Task ReadAndSummarize(Func<Task> read) { await read(); UpdateSummaries(); }
     }
     // The settings, then a Wi-Fi scan in the background (only its Scan button waits) where the client has a radio.
     private async Task OpenNetworkAsync()
@@ -120,6 +127,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 new(Equalizer, "Equalizer", "M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 20,18 M 9,4 L 9,8 M 15,10 L 15,14 M 7,16 L 7,20"),
                 new(Sync, "Sync & buffer", "M 12,21 a 8,8 0 1,0 0,-16 a 8,8 0 1,0 0,16 Z M 12,9 L 12,13 L 15,15 M 10,2 L 14,2"),
                 new(Device, "Device", "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0"),
+                // A turning arrow around an arrow up: a newer version.
+                new(Updates, "Updates", "M 20,12 A 8,8 0 1,1 17.66,6.34 L 20,8.5 M 20,4 L 20,8.5 L 15.5,8.5 M 12,16 L 12,8.5 M 9,11.5 L 12,8.5 L 15,11.5"),
                 new(Network, "Network", "M 2,8 a 16,16 0 0,1 20,0 M 5,12 a 11,11 0 0,1 14,0 M 8,16 a 6,6 0 0,1 8,0 M 12,20 L 12.01,20"),
                 new(Bluetooth, "Bluetooth", "M 7,7 L 17,17 L 12,22 L 12,2 L 17,7 L 7,17"),
                 .. HasInputs ? [new ClientSection(Buttons, "Buttons & encoders", "M 4,5 L 20,5 L 20,19 L 4,19 Z M 9,12 m -2.5,0 a 2.5,2.5 0 1,0 5,0 a 2.5,2.5 0 1,0 -5,0 M 15,9.5 L 17,9.5 M 15,14.5 L 17,14.5")] : Array.Empty<ClientSection>(),
@@ -128,14 +137,14 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 new(Diagnostics, "Diagnostics", "M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12"),
             ];
         var a = _room.Actual;
-        var device = _device.TryGetValue("update", out var u) ? ClientRow.Text(u, "version") : null;
         foreach (var section in Sections)
             section.Summary = section.Key switch
             {
                 Audio => string.Join(" · ", new[] { SelectedAudioDevice?.Label, BitPerfectNote }.Where(t => !string.IsNullOrEmpty(t))),
                 Equalizer => Eq.Enabled ? "On" : "Off",
                 Sync => Figures.Count > 0 ? $"{Figures[0].Value} · {Figures.First(f => f.Label == "Buffer").Value}" : "Measured while the room is connected",
-                Device => "LEDs, power, CPU, SSH and update" + (device is null ? "" : $" · v{device}") + (CpuSpeed is { } cpu ? $" · {cpu.Value} MHz" : ""),
+                Device => "LEDs, power, CPU and SSH" + (CpuSpeed is { } cpu ? $" · {cpu.Value} MHz" : ""),
+                Updates => UpdatesSummary(),
                 Network => WifiNote.Length > 0 ? WifiNote : "Name, Wi-Fi and addresses",
                 Bluetooth => HasHeadphones ? Headphones : "Headphones, phone pairing and quality",
                 Buttons => $"{Inputs.Count} {(Inputs.Count == 1 ? "input" : "inputs")}: what each press and turn does",
@@ -145,11 +154,18 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             };
     }
 
+    private string UpdatesSummary()
+    {
+        if (Row?.Update is not { } client) return "The client's and the kernel's version";
+        var available = client.CanUpdate || Row.KernelUpdate?.CanUpdate == true;
+        return string.Join(" · ", new[] { client.Detail, Row.KernelUpdate?.Detail is { Length: > 0 } kernel ? $"kernel {kernel}" : null, available ? "update available" : null }.Where(t => !string.IsNullOrEmpty(t)));
+    }
+
     public void Open(string client, ClientRow? row, RoomView? room)
     {
         if (client != Client)
         {
-            Client = client; Section = null; Sections = []; IsRenaming = false; ConfirmForget = false; ConfirmUpdate = false;
+            Client = client; Section = null; Sections = []; IsRenaming = false; ConfirmForget = false;
             _device.Clear(); DeviceNote = ""; Listeners = []; _live = null; _history.Clear(); _liveSystem = null; _systemHistory.Clear();
             _firmware.Clear(); WifiNetworks = []; FirmwareChanged();
         }
@@ -174,11 +190,12 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             string NameOf(string? id) => devices?.ValueKind == JsonValueKind.Array
                 ? devices.Value.EnumerateArray().Where(x => ClientRow.Text(x, "id") == id).Select(x => ClientRow.Text(x, "name")).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? id ?? ""
                 : id ?? "";
-            AudioDevices = devices?.ValueKind == JsonValueKind.Array
+            IReadOnlyList<SettingOption> audioDevices = devices?.ValueKind == JsonValueKind.Array
                 ? [new SettingOption("", "System default" + (configured == "" && selected is { Length: > 0 } ? $" ({NameOf(selected)})" : "")),
                     .. devices.Value.EnumerateArray().Select(x => new SettingOption(ClientRow.Text(x, "id") ?? "",
                         (ClientRow.Text(x, "name") is { Length: > 0 } n ? n : ClientRow.Text(x, "id") ?? "") + (ClientRow.Flag(x, "isDefault") == true ? " (system default)" : "")))]
                 : [];
+            if (!Same(audioDevices, AudioDevices)) AudioDevices = audioDevices;
             SelectedAudioDevice = AudioDevices.FirstOrDefault(o => o.Value == configured);
             AudioDeviceNote = devices is null ? "" : configured != "" && selected != configured
                 ? $"The chosen device is missing; playing on {(selected is { Length: > 0 } ? NameOf(selected) : "nothing")}."
@@ -220,12 +237,16 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             ApplyInputs();
             UpdateDiagnostics();
 
-            var device = _device.TryGetValue("update", out var u) ? ClientRow.Text(u, "version") : null;
             UpdateSummaries();
         }
         finally { _applying = false; }
         foreach (var property in new[] { nameof(HasRoom), nameof(Connected), nameof(OfflineNote), nameof(HasOfflineNote) }) OnPropertyChanged(property);
     }
+    // A list is set anew only when its content changed: a new list rebuilds its controls, and snapshots come several
+    // times a second while the room's volume is dragged.
+    private static bool Same<T>(IReadOnlyList<T> a, IReadOnlyList<T> b, Func<T, T, bool>? equal = null) =>
+        a.Count == b.Count && (equal is null ? a.SequenceEqual(b) : a.Zip(b).All(p => equal(p.First, p.Second)));
+    private static bool SameFigure(ClientFigure a, ClientFigure b) => a with { Points = b.Points } == b && a.Points.SequenceEqual(b.Points);
     private static string Label(IReadOnlyList<SettingOption> options, string value) => options.FirstOrDefault(o => o.Value == value)?.Label ?? value;
 
     private Task PatchAsync(RoomPatch patch) => execute(async (api, ct) => { if (Client is { } client) await api.PatchRoomAsync(client, patch, ct); });
@@ -392,7 +413,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         figures.Add(new("Buffer", buffered is { } ms ? $"{Num(ms / 1000.0, 1)} s" + (a.BufferMs is { } size ? $" of {Num(size / 1000.0, 1)} s" : "") : "—",
             Points(x => x.Buffered)));
         figures.Add(new("Underruns / rejoins", $"{Num(underruns, 0)} / {Num(rejoins, 0)}", []));
-        Figures = figures;
+        if (!Same(figures, Figures, SameFigure)) Figures = figures;
     }
     // The room's ceiling in whole dB (-60 to 0) and the device's output latency in ms, sent a moment after the last move.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(MaxVolumeText))] private double _maxVolumeDb;
@@ -420,14 +441,6 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public bool HasPower => ClientRow.Flag(DeviceOf("power"), "supported") == true;
     public bool HasDeepSleep => ClientRow.Flag(DeviceOf("power"), "deepSleep") == true;
     public string PowerState => ClientRow.PowerLabel(ClientRow.Text(DeviceOf("power"), "state") ?? "unknown");
-    public string UpdateVersion => ClientRow.Text(DeviceOf("update"), "version") is { } v ? $"Version {v}" : "Version unknown";
-    public bool CanUpdate => ClientRow.Flag(DeviceOf("update"), "available") == true && ClientRow.Flag(DeviceOf("update"), "updating") != true;
-    public string UpdateLabel => ConfirmUpdate ? "Sure? Update now" : $"Update to {ClientRow.Text(DeviceOf("update"), "latest")}";
-    public string UpdateNote => DeviceOf("update") is not { } u ? _deviceErrors.GetValueOrDefault("update", "")
-        : ClientRow.Flag(u, "updating") == true ? "Updating: the client restarts into the new version."
-        : ClientRow.Flag(u, "trial") == true ? "On trial: the client keeps the new version once it has run a while."
-        : ClientRow.Flag(u, "supported") == false ? ClientRow.Text(u, "reason") ?? ""
-        : ClientRow.Flag(u, "available") == true ? "" : ClientRow.Text(u, "latest") is not null ? "Up to date." : "No package for this device.";
     [ObservableProperty] private SettingOption? _selectedEthernet;
     [ObservableProperty] private bool _ledsOn;
     [ObservableProperty] private SettingOption? _selectedBluetooth;
@@ -441,18 +454,17 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     // The step nearest to what the device reports.
     private static double StepOf(double? seconds) =>
         IdleMinutes.Select((m, i) => (Distance: Math.Abs(m - (seconds ?? 0) / 60), Index: i)).MinBy(x => x.Distance).Index;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private bool _confirmUpdate;
     private readonly Dictionary<string, string> _deviceErrors = [];
     private JsonElement? DeviceOf(string key) => _device.TryGetValue(key, out var value) ? value : null;
 
-    // Each read on its own: a device without Bluetooth refuses that one, an old client the update read.
+    // Each read on its own: a device without Bluetooth refuses that one.
     public Task LoadDeviceAsync() => execute(async (api, ct) =>
     {
         if (Client is not { } client) return;
         IsDeviceLoading = true;
         try
         {
-            foreach (var key in new[] { "network", "leds", "power", "bluetooth", "update" })
+            foreach (var key in new[] { "network", "leds", "power", "bluetooth" })
                 try { _device[key] = (await api.RoomDeviceAsync(client, key, ct)).Clone(); _deviceErrors.Remove(key); }
                 catch (ApiException e) { _device.Remove(key); _deviceErrors[key] = e.Message; }
         }
@@ -476,7 +488,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         finally { _applying = false; }
         DeviceNote = string.Join("\n", new[] { "network", "leds", "power" }.Select(k => _deviceErrors.GetValueOrDefault(k)).Where(e => !string.IsNullOrEmpty(e)));
         foreach (var property in new[] { nameof(HasEthernet), nameof(HasLeds), nameof(HasBluetooth), nameof(BluetoothBusy), nameof(HasPower), nameof(HasDeepSleep),
-            nameof(PowerState), nameof(UpdateVersion), nameof(CanUpdate), nameof(UpdateLabel), nameof(UpdateNote) }) OnPropertyChanged(property);
+            nameof(PowerState) }) OnPropertyChanged(property);
         UpdateSummaries();
     }
     private Task ChangeDeviceAsync(string key, object body) => execute(async (api, ct) =>
@@ -505,19 +517,6 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         try { _device["power"] = (await api.RoomDeviceAsync(client, "power", ct)).Clone(); } catch (ApiException) { }
         DeviceChanged();
     });
-    // The server uploads the package; the client restarts into it and comes back by itself.
-    [RelayCommand] private Task UpdateAsync()
-    {
-        if (!ConfirmUpdate) { ConfirmUpdate = true; return Task.CompletedTask; }
-        ConfirmUpdate = false;
-        return execute(async (api, ct) =>
-        {
-            if (Client is not { } client) return;
-            if (await api.UpdateClientAsync(client, ct) is { } answer) _device["update"] = answer.Clone();
-            DeviceChanged();
-        });
-    }
-
     // --- Listening ----------------------------------------------------------------------------------------------
     // Who listens in the room (their likes, plays and book positions); "" is the household.
     [ObservableProperty] private IReadOnlyList<SettingOption> _listeners = [];
@@ -552,7 +551,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         var hc = ClientRow.Property(caps, "hardwareClock");
         var access = ClientRow.Text(caps, "accessMode");
         string Db(double? v) => v is { } d ? d.ToString("0.#", CultureInfo.CurrentCulture) : "?";
-        Features =
+        IReadOnlyList<ClientFeature> features =
         [
             new("Hardware volume", caps is null ? "Not reported yet" : ClientRow.Flag(hv, "available") != true ? "Not available: the volume is played in software" :
                 string.Join(" · ", new[] { ClientRow.Text(hv, "control"),
@@ -567,13 +566,15 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             new("Exclusive access", access is null ? "Not reported yet" : access == "exclusive"
                     ? "The output is the client's alone" : "Shared: the system's mixer may change the samples", access == "exclusive"),
         ];
+        if (!Same(features, Features)) Features = features;
         var formats = ClientRow.Property(caps, "formats") is { ValueKind: JsonValueKind.Array } list
             ? list.EnumerateArray().Select(f => (Rate: (int)(ClientRow.Number(f, "sampleRate") ?? 0), Type: ClientRow.Text(f, "sampleType") ?? "",
                 Channels: (int)(ClientRow.Number(f, "channels") ?? 0))).ToArray() : [];
         var preferred = ClientRow.Number(caps, "preferredSampleRate");
-        FormatRows = [.. Rates.Union(formats.Select(f => f.Rate)).Where(r => r > 0).Order().Select(rate => new FormatRow(
+        IReadOnlyList<FormatRow> formatRows = [.. Rates.Union(formats.Select(f => f.Rate)).Where(r => r > 0).Order().Select(rate => new FormatRow(
             $"{rate / 1000.0:0.##} kHz", rate == preferred,
             [.. SampleTypes.Select(t => formats.Any(f => f.Rate == rate && f.Type == t.Value))]))];
+        if (!Same(formatRows, FormatRows, (x, y) => x with { Types = y.Types } == y && x.Types.SequenceEqual(y.Types))) FormatRows = formatRows;
         var channels = formats.Select(f => f.Channels).Where(n => n > 0).Distinct().Order().ToArray();
         FormatNote = formats.Length == 0 ? "No formats reported yet."
             : $"{formats.Length} formats" + (channels.Length > 0 ? $" · {string.Join(", ", channels.Select(n => n switch { 1 => "mono", 2 => "stereo", _ => $"{n} channels" }))}" : "")
@@ -655,10 +656,10 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         foreach (var (label, total, free) in new[] { ("Internal RAM", "internalMemoryTotalBytes", "internalMemoryAvailableBytes"), ("PSRAM", "psramTotalBytes", "psramAvailableBytes") })
             if (ClientRow.Number(m, total) is > 0 and var t && ClientRow.Number(m, free) is { } f)
                 figures.Add(new(label, $"{100 * (1 - f / t):0} %", [], Detail: $"{Bytes(t - f)} of {Bytes(t)}"));
-        SystemFigures = figures;
+        if (!Same(figures, SystemFigures, SameFigure)) SystemFigures = figures;
 
         var wifi = ClientRow.Text(m, "networkLink") == "wifi";
-        DeviceFacts = [.. new ClientFact?[]
+        IReadOnlyList<ClientFact> deviceFacts = [.. new ClientFact?[]
         {
             ClientRow.Text(m, "machineModel") is { } model ? new("Device", model) : null,
             ClientRow.Text(m, "cpuModel") is { } cpuModel ? new("Processor", cpuModel + (ClientRow.Text(m, "cpuArchitecture") is { } arch ? $" ({arch})" : "")) : null,
@@ -669,12 +670,13 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 ClientRow.Number(m, "wifiRssiDbm") is { } dbm ? $"{dbm:0} dBm" : null, ClientRow.Number(m, "wifiChannel") is { } ch ? $"channel {ch:0}" : null,
                 ClientRow.Number(m, "wifiRxRateKbps") is { } kbps ? $"{kbps / 1000:0} Mbps" : null }.Where(x => x is not null)), wifi && ClientRow.Number(m, "wifiRssiDbm") is < -75) : null,
         }.OfType<ClientFact>()];
+        if (!Same(deviceFacts, DeviceFacts)) DeviceFacts = deviceFacts;
 
         var health = ClientRow.Property(_live, "health") ?? a?.Health;
         var healthState = ClientRow.Text(health, "state");
         var sync = ClientRow.Property(_live, "sync") ?? a?.Sync;
         var buffered = ClientRow.Number(_live, "bufferedMs") ?? a?.BufferedMs;
-        PlaybackFacts = a is null ? [] : [.. new ClientFact?[]
+        IReadOnlyList<ClientFact> playbackFacts = a is null ? [] : [.. new ClientFact?[]
         {
             new("State", !a.Connected ? "Not connected" : a.NotReadyReason is { } why ? $"Not ready: {why}" : "Ready", !a.Connected || a.NotReadyReason is not null),
             healthState is { } state ? new("Health", state == "ok" ? "OK" : $"{state}" + (ClientRow.Number(health, "rejoins") is > 0 and var rj ? $" · {rj:0} rejoins" : "")
@@ -688,11 +690,12 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             ClientRow.Number(sync, "offsetUs") is { } offset ? new("Offset", $"{offset:0} µs") : null,
             a.StartDetail is { } start ? new("Start", start) : null,
         }.OfType<ClientFact>()];
+        if (!Same(playbackFacts, PlaybackFacts)) PlaybackFacts = playbackFacts;
 
         string V(object? v) => v switch { null => "—", bool b => b ? "yes" : "no", double x => x.ToString("0.##", CultureInfo.CurrentCulture), _ => Convert.ToString(v, CultureInfo.CurrentCulture) ?? "—" };
         string Pct(double? v) => v is { } x ? $"{x * 100:0} %" : "—";
         SettingRow Row(string name, string want, string sent, string core) => new(name, want, sent, core, core != "—" && sent != "—" && core != sent);
-        SettingRows = d is null ? [] :
+        IReadOnlyList<SettingRow> settingRows = d is null ? [] :
         [
             Row("Audio control", V(d.AudioControl), V(d.AudioControl), V(ClientRow.Text(s, "audioControl"))),
             Row("Volume", Pct(d.Volume), Pct(d.EffectiveVolume), Pct(ClientRow.Number(s, "volume"))),
@@ -702,5 +705,6 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             // None set is the full volume, 0 dB; the core keeps no copy of it.
             Row("Max volume", $"{d.MaxVolumeDb ?? 0:0} dB", $"{d.MaxVolumeDb ?? 0:0} dB", "—"),
         ];
+        if (!Same(settingRows, SettingRows)) SettingRows = settingRows;
     }
 }

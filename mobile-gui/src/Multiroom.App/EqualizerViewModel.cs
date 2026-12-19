@@ -68,6 +68,11 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
     {
         Status = StatusOf(Enabled, plan);
         if (DateTime.UtcNow < _quietUntil || _sendTimer is not null) return;
+        // The same equalizer as last applied: nothing to set or draw again (snapshots come several times a second
+        // while the room's volume is dragged).
+        var seen = $"{room}\n{eq?.GetRawText()}";
+        if (seen == _seen) return;
+        _seen = seen;
         _loading = true;
         try
         {
@@ -129,8 +134,10 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
     partial void OnEnabledChanged(bool value) { if (!_loading) Changed(); }
     partial void OnPreampDbChanged(double value) { if (!_loading) Changed(); }
     partial void OnAutoPreampChanged(bool value) { if (value && !_loading) Changed(bandsChanged: true); }
+    private string? _seen;
     private void Changed(bool bandsChanged = false)
     {
+        _seen = null; // Whatever the server says next is applied, a refusal included.
         Update(bandsChanged);
         _quietUntil = DateTime.UtcNow + SendDelay + TimeSpan.FromSeconds(2);
         if (SendDelay <= TimeSpan.Zero) { _ = SendAsync(); return; }

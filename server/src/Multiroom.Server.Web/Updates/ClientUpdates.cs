@@ -105,6 +105,15 @@ public sealed partial class ClientUpdates : IDisposable
         _gate.Dispose();
     }
 
+    // The client and kernel releases listed again at the next read (POST /api/v1/updates/check), at most every
+    // CheckAgainAfter.
+    public TimeSpan CheckAgainAfter { get; set; } = TimeSpan.FromMinutes(1);
+    public void CheckAgain()
+    {
+        _packages.CheckAgain(CheckAgainAfter);
+        _kernels.CheckAgain(CheckAgainAfter);
+    }
+
     // Every present client that can say its version, for the clients list:
     // asked in parallel, each at most every ClientFor. One that does not
     // answer in time is left out.

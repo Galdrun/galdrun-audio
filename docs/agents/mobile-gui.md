@@ -13,14 +13,22 @@ like any client ([server.md](server.md)).
   page, as the server GUI's: rooms from the session's snapshots joined by id
   with `GET clients/discovered`, read every 5 s only while the page shows
   (quietly: a failure shows only the rooms). Attach/detach and forget; a room's
-  volume and mute reuse `RoomVolume`.
+  volume and mute reuse `RoomVolume`. An LED right of the name, over the forget button (`ClientRow.ReachBrush`):
+  green connected here, amber heard (beacon) but not connected, grey not heard.
+  Snapshots come several times a second while a volume is dragged (every `room.*` event re-reads all rooms):
+  a row sets its chips only when they changed, and the client page follows snapshots only while it shows
+  (`DetailShown`) and sets its lists and equalizer curve only when they changed. Reason: both pages' sliders
+  were choppy, the volume page's not.
 - `src/Multiroom.App/ClientDetailView.axaml` and `ClientDetailViewModel.cs`:
   one client's page (page "Client", opened by a tap on a Clients row), as the
   server GUI's room page: a header (rename, volume, rejoin, wake, picture,
   forget) and its sections as rows, each opened as a page of its own
   (`Section`; back closes it first). Settings are sent as they change, one
   `PATCH rooms/{client}` field each; Device reads `rooms/{client}/network`,
-  `leds`, `power`, `bluetooth` and `update` when it opens. Sliders and arrow
+  `leds`, `power` and `bluetooth` when it opens. Updates (after Device) shows the client's and, on an appliance,
+  its kernel's version, state and Update (greyed without one): the Updates page's `UpdateRow`s linked by client
+  id (`ClientRow.Update`/`KernelUpdate`), `clients/updates` read when the section opens and polled while the
+  client page shows and one updates. Sliders and arrow
   fields (buffer in 500 ms steps, max volume, output latency) send a moment
   after the last move (`SendDelay`). The equalizer (`EqualizerViewModel.cs`,
   `EqCurve.cs`) is the web interface's: Basic and Advanced bands, profiles,
@@ -100,9 +108,14 @@ web interface.
   when the server restarts, polls `backup/parts` until `importPending` is gone, then reads Settings
   again. Pickers are the view's (`SettingsView.axaml.cs`). A backup's refusal shows the server's own
   message (`ApiException.ServerMessage`); other pages keep their generic ones.
-- Sliders move only by their knob; the knob takes a press 12 px around it (`App.axaml`) and
-  `MainView` stops gesture recognition on its press, so a finger drifting up or down keeps the
-  slider instead of scrolling the page. Reason: sliders were "hard to move".
+- Sliders move only by their knob; the knob is grabbed across 44 px (`App.axaml`: the thumb is
+  that thick across the track, `SliderHorizontalThumbHeight`/`SliderVerticalThumbWidth`, the 20 px
+  knob drawn in its middle, a negative margin so the slider keeps its size) and `MainView` stops
+  gesture recognition on its press, so a finger drifting up or down keeps the slider instead of
+  scrolling the page. Not a margin past the thumb: Avalonia hit-tests a child only inside its
+  parent's bounds, so that zone was never hit. An override of that thumb style needs the same
+  `:horizontal`/`:vertical` pseudo-class (it outranks a plain selector; the zone bar's seek bar).
+  Reason: sliders were "hard to move", then missed on drag.
 - The AI's defaults and proposals are sections of Settings, shown from the
   Providers view model's AI (`DataContext="{Binding Shell.ProviderSettings}"`
   in `SettingsView`), which also holds the AI providers: one reader of
@@ -117,11 +130,19 @@ web interface.
   the web interface's page (its port is the server's config, unknown here).
 - Updates (`UpdatesView`/`UpdatesViewModel`): the server (`GET/POST
   server/update`) and every online client (`GET clients/updates`,
-  `POST rooms/{client}/update`) in one list, and an appliance's kernel as its
-  own row (`<room> kernel`, `POST rooms/{client}/kernel-update`); read when the page opens, and
+  `POST rooms/{client}/update`) in one list, a group per device (`UpdatesViewModel.Groups`): its client's
+  line and an appliance's kernel as its own line (`POST rooms/{client}/kernel-update`), each with its Update.
+  Rooms here the server could not ask (deep sleep, offline; `clients/updates` lists only those answering) show
+  too, with the version from `clients/discovered`; one in deep sleep has Update anyway (`CanPress`, not
+  counted in `Available`): `POST rooms/{client}/wake`, read again every `WakePoll` until it answers (`WakeWait`,
+  page shown or not), then its update if it has one. Lines show only versions (no build target); names are set
+  anew with every read (the first, on connect, can precede the rooms). While the page shows, a room connecting,
+  dropping or changing power state reads it again (`ApplyRooms`). "Check for updates" (`CheckCommand`) sends
+  `POST updates/check` (the server lists its releases again, else kept an hour) and reads anew. Read when the page opens, and
   every 5 s only while it shows and one is updating. The menu's Updates
   icon carries the count available (`Available`), read quietly on connect
-  and when the menu opens (at most once a minute), never on a timer.
+  and when the menu opens (at most once a minute), never on a timer. The first connect since the app started
+  with any available says so in a note (`ShellViewModel.AnnounceUpdatesAsync`).
 - Playlists (`PlaylistsView`/`PlaylistsViewModel`), as the web interface's:
   folders (`playlist-folders`) and playlists as rows, a folder opened in
   place (back leaves it); an open playlist as the queue: numbered rows (a tap
@@ -271,7 +292,7 @@ A client's page, Settings and Providers share `SettingsStyles.axaml`:
   exactly gets `-` and `+` beside it (`StepSlider`).
   A slider moves only by its knob (`App.axaml` turns off its track's
   buttons): a finger landing on the track to scroll set it. Seek bars (class
-  `seek`) keep tap-to-seek. `SliderTouchTests` checks both.
+  `seek`) keep tap-to-seek. `SliderTouchTests` checks both and the knob's 44 px grab.
 - **Badges:** a small round pill (`Border.badge`), never square, so it is
   not taken for a button or segment; lit (`on`: accent background, dark
   text) where it is the one in use, e.g. an AI provider's login methods

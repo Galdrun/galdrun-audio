@@ -1,33 +1,55 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.UpdatesView" x:DataType="vm:UpdatesViewModel">
- <!-- The Updates page (UpdatesViewModel): the server and every online client, one list with a line between each row:
-      what it runs, its update state, its Update button (greyed without an update). -->
+ <!-- The Updates page (UpdatesViewModel): the server and every client, a group per device with a line between them:
+      its name and place, then a line per update (the client, an appliance's kernel): what it runs, its state, its
+      Update button (greyed without an update). -->
  <UserControl.Styles><StyleInclude Source="/SettingsStyles.axaml" /></UserControl.Styles>
  <Grid>
   <Arc Classes="busy" Width="40" Height="40" StrokeThickness="3" IsVisible="{Binding IsLoading}" VerticalAlignment="Top" Margin="0,80,0,0" />
   <ScrollViewer IsVisible="{Binding !IsLoading}" VerticalScrollBarVisibility="Hidden">
    <StackPanel MaxWidth="760">
+    <!-- Look for new releases now (the server keeps its list an hour): spins until everything is read again. -->
+    <Grid HorizontalAlignment="Left" Margin="0,0,0,12">
+     <Button Classes="action" Margin="0" Content="Check for updates" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsChecking}"
+      AutomationProperties.Name="Check for updates" />
+     <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsChecking}" />
+    </Grid>
     <TextBlock Text="{Binding Note}" Classes="note warn" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
-    <ItemsControl x:Name="UpdateList" ItemsSource="{Binding Rows}">
-     <!-- A line between rows, none above the first. -->
+    <ItemsControl x:Name="UpdateList" ItemsSource="{Binding Groups}">
+     <!-- A line between devices, none above the first. -->
      <ItemsControl.Styles><Style Selector="ContentPresenter:nth-child(1) > Border.setting"><Setter Property="BorderThickness" Value="0" /></Style></ItemsControl.Styles>
-     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:UpdateRow">
+     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:UpdateGroup">
       <Border Classes="setting">
-       <Grid ColumnDefinitions="Auto,*,Auto">
-        <Path Classes="icon" Data="{Binding Icon}" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
-         <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-         <TextBlock Text="{Binding Place}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-          IsVisible="{Binding Place, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-         <TextBlock Text="{Binding Detail}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-         <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="13" TextWrapping="Wrap" />
-        </StackPanel>
-        <Grid Grid.Column="2" VerticalAlignment="Center">
-         <Button Classes="action" Margin="0" Content="{Binding UpdateLabel}" Command="{Binding UpdateCommand}" IsEnabled="{Binding CanUpdate}"
-          AutomationProperties.Name="{Binding Title, StringFormat='Update {0}'}" />
-         <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding Updating}" />
+       <StackPanel Spacing="12">
+        <!-- The device: its icon, name and place. -->
+        <Grid ColumnDefinitions="Auto,*">
+         <Path Classes="icon" Data="{Binding Main.Icon}" VerticalAlignment="Center" />
+         <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Main.Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Main.Place}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+           IsVisible="{Binding Main.Place, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+         </StackPanel>
         </Grid>
-       </Grid>
+        <!-- Its updates, under the name: what each is and runs, its state, its Update. -->
+        <ItemsControl ItemsSource="{Binding Lines}" Margin="40,0,0,0">
+         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="12" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+         <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:UpdateRow">
+          <Grid ColumnDefinitions="*,Auto">
+           <StackPanel Classes="field" Margin="0,0,8,0" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Kind}" Classes="label" />
+            <TextBlock Text="{Binding Detail}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+             IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Text="{Binding State}" Foreground="{Binding StateBrush}" FontSize="13" TextWrapping="Wrap" />
+           </StackPanel>
+           <Grid Grid.Column="1" VerticalAlignment="Center">
+            <Button Classes="action" Margin="0" Content="{Binding UpdateLabel}" Command="{Binding UpdateCommand}" IsEnabled="{Binding CanPress}"
+             AutomationProperties.Name="{Binding Title, StringFormat='Update {0}'}" />
+            <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding Updating}" />
+           </Grid>
+          </Grid>
+         </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </StackPanel>
       </Border>
      </DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>

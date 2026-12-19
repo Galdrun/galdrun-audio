@@ -272,6 +272,9 @@ Keep ownership straight when changing settings:
   local folder), and `POST /api/v1/rooms/{client}/kernel-update` uploads that
   bundle to the client's `POST /api/kernel-update`
   (`ClientUpdates.UpdateKernelAsync`); the device writes it and reboots.
+  `POST /api/v1/updates/check` (the apps' refresh) drops the cached server, client and kernel release lists so
+  the next read asks GitHub again; not within `CheckAgainAfter` (1 min) of the last listing, for GitHub's 60
+  unauthenticated requests an hour (`ReleasePackages.CheckAgain`).
 - Server updates: `Web/Updates/ServerUpdates.cs` behind
   `GET/POST /api/v1/server/update`. Server and core always update together
   from the release's `galdrun-server-bundle-<tag>-<target>` archive (local

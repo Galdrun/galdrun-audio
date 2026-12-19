@@ -26,6 +26,7 @@ Guide: `docs/agents/mobile-gui.md` (design, perf, invariants). Avalonia 12.2 nig
 
 - [design] Colours: page `#101315`, text `#EEF1ED`, muted `#9BA6A3`, accent `#CBEC97`, warning `#EBCB8B`, danger `#F4BA9D`, lines `#2E3638`, fields `#1B2123`, selected/buttons `#2C372F`; own button class `galdrun`; popups = dimmed page + `Border.dialog` near top, Cancel/OK equal columns; badges round pills; full rules in guide "Design"
 - [design] Sliders move only by knob (seek bars keep tap-to-seek, `SliderTouchTests`); menu swipes skip controls with class `ownswipe`
+- [design] Slider knob grabbed across 44 px: thumb thick across the track (`SliderHorizontalThumbHeight`/`SliderVerticalThumbWidth` = 44 in `App.axaml`), 20 px knob drawn centred, negative thumb margin keeps slider size. A margin past the thumb's bounds is never hit (Avalonia hit-tests children only inside parent bounds); thumb-style overrides need the same `:horizontal`/`:vertical` pseudo-class (zone bar seek bar). Volume sliders send while sliding (`LatestValue`), keep that.
 - [build] Android not built by scripts: `dotnet publish src/Multiroom.App.Android -f net10.0-android -c Release -p:AndroidPackageFormat=apk ...`, then `adb install -r`
 
 ## Relations

@@ -80,8 +80,6 @@ public sealed partial class MultiroomClient
     // standbyOn, standbyOff, toggleStandby or deepSleep.
     public Task<JsonElement?> RoomPowerAsync(string client, string action, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/power", new { action }, ct);
-    public Task<JsonElement?> UpdateClientAsync(string client, CancellationToken ct) =>
-        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/update", null, ct);
     public Task<JsonElement?> WakeRoomAsync(string client, CancellationToken ct) =>
         SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/wake", null, ct);
     public Task<JsonElement?> RescanAudioAsync(string client, CancellationToken ct) =>
