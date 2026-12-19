@@ -182,6 +182,44 @@ public sealed class UpdatesTests
         Assert.False(updates.IsChecking);
     }
 
+    // Check for updates wakes the rooms in deep sleep, so the server can ask them too, and lasts until they answer.
+    [Fact]
+    public async Task Check_for_updates_wakes_the_rooms_in_deep_sleep_and_waits_for_them()
+    {
+        var sent = new List<string>();
+        var awake = false;
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            if (r.Method == HttpMethod.Post)
+            {
+                sent.Add($"POST {path}");
+                awake |= path.EndsWith("/wake", StringComparison.Ordinal);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+            }
+            return Task.FromResult(path switch
+            {
+                "/api/v1/clients/updates" => FakeHttp.Json(awake
+                    ? """[{"client":"USB / DAC","version":"0.1.0","target":"linux-armv7","supported":true,"latest":"v0.2.0","available":true,"updating":false}]""" : "[]"),
+                "/api/v1/clients/discovered" => FakeHttp.Json("""{"clients":[],"forgotten":0}"""),
+                _ => FakeHttp.Json("""{"error":"notFound","message":"no"}""", HttpStatusCode.NotFound),
+            });
+        }));
+        var clients = new ClientsViewModel(a => a(api, Ct), () => api);
+        var asleep = ClientsTests.Room();
+        clients.Apply(new([], [asleep with { Name = "Kitchen", Actual = asleep.Actual! with { Connected = false, PowerState = "sleep" } }]));
+        var updates = new UpdatesViewModel(a => a(api, Ct), () => api, id => id, rooms: clients) { WakePoll = TimeSpan.FromMilliseconds(10) };
+        await updates.LoadAsync();
+        Assert.True(Assert.Single(updates.Rows).WakeFirst);
+
+        await updates.CheckCommand.ExecuteAsync(null);
+        Assert.Equal(["POST /api/v1/updates/check", "POST /api/v1/rooms/USB%20%2F%20DAC/wake"], sent); // Woken, not updated.
+        var kitchen = Assert.Single(updates.Rows);
+        Assert.False(kitchen.WakeFirst); Assert.True(kitchen.CanUpdate); Assert.Equal("v0.2.0 available", kitchen.State);
+        Assert.Equal(1, updates.Available);
+        Assert.False(updates.IsChecking);
+    }
+
     [Fact]
     public async Task An_appliance_shows_its_kernel_as_its_own_row_and_updates_it_through_kernel_update()
     {

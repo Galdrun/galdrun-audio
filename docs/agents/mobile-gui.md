@@ -138,7 +138,8 @@ web interface.
   page shown or not), then its update if it has one. Lines show only versions (no build target); names are set
   anew with every read (the first, on connect, can precede the rooms). While the page shows, a room connecting,
   dropping or changing power state reads it again (`ApplyRooms`). "Check for updates" (`CheckCommand`) sends
-  `POST updates/check` (the server lists its releases again, else kept an hour) and reads anew. Read when the page opens, and
+  `POST updates/check` (the server lists its releases again, else kept an hour), reads anew, then wakes the rooms in
+  deep sleep and reads until they answer (`WakeAsync`, `WakeWait` at most; the server GUI does the same). Read when the page opens, and
   every 5 s only while it shows and one is updating. The menu's Updates
   icon carries the count available (`Available`), read quietly on connect
   and when the menu opens (at most once a minute), never on a timer. The first connect since the app started

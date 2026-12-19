@@ -416,7 +416,7 @@ function render(key, container, build) {
   for (const d of container.querySelectorAll('details[data-key]')) if (open.has(d.dataset.key)) d.open = true;
 }
 
-const renderers = { home: () => renderHome(), zones: () => renderZones(), playlistTree: () => renderPlaylistTree(), stationTree: () => stationTree.render(), player: () => renderPlayer(), rooms: () => renderRooms(), clients: () => renderClients(), updates: () => renderUpdates(), folders: () => renderFolders(), ai: () => renderAi() };
+const renderers = { home: () => renderHome(), zones: () => renderZones(), playlistTree: () => renderPlaylistTree(), stationTree: () => stationTree.render(), player: () => renderPlayer(), rooms: () => renderRooms(), clients: () => renderClients(), updates: () => renderUpdates(), updatesPage: () => renderUpdatesPage(), folders: () => renderFolders(), ai: () => renderAi() };
 function flushDirty() {
   setTimeout(() => { for (const key of [...S.dirty]) renderers[key]?.(); }, 0);
 }
@@ -2882,23 +2882,27 @@ function deviceSettingsEditor(client, path) {
       h('span', { class: 'pill' }, u?.version ?? '—'),
       u?.available && h('button', { type: 'button', class: 'primary', disabled: state.loading || u.updating, onclick: update },
         tt('room.updateTo', { version: u.latest })),
-      h('span', { class: 'small muted' }, !u ? state.updateError
-        : u.updating ? tt('room.updateRunning')
-          : u.trial ? tt('room.updateOnTrial')
-            : !u.supported ? u.reason
-              : u.available ? '' : u.latest ? tt('room.updateCurrent') : tt('room.updateNoPackage', { target: u.target }))),
+      h('span', { class: 'small muted' }, !u ? state.updateError : clientUpdateState(u))),
     // Buildroot appliances only: the device's own kernel.
     state.loaded && u?.kernel && field('room.kernelUpdate',
       h('span', { class: 'pill' }, u.kernel.version),
       u.kernel.available && h('button', { type: 'button', class: 'primary', disabled: state.loading || u.updating, onclick: updateKernel },
         tt('room.updateTo', { version: u.kernel.latest })),
-      h('span', { class: 'small muted' }, u.updating ? tt('room.updateRunning')
-        : u.kernel.trial ? tt('room.kernelOnTrial')
-          : !u.kernel.supported ? u.kernel.reason
-            : u.kernel.error ? tt('room.kernelFailed', { error: u.kernel.error })
-              : u.kernel.available ? '' : u.kernel.latest ? tt('room.updateCurrent') : tt('room.kernelNoPackage', { target: u.kernel.target }))),
+      h('span', { class: 'small muted' }, kernelUpdateState(u))),
   ];
 }
+
+// What a client's update (GET rooms/{client}/update) and its device's kernel
+// say beside their buttons, on its page and on the Updates page.
+const clientUpdateState = (u) => (u.updating ? tt('room.updateRunning')
+  : u.trial ? tt('room.updateOnTrial')
+    : !u.supported ? u.reason
+      : u.available ? '' : u.latest ? tt('room.updateCurrent') : tt('room.updateNoPackage', { target: u.target }));
+const kernelUpdateState = (u) => (u.updating ? tt('room.updateRunning')
+  : u.kernel.trial ? tt('room.kernelOnTrial')
+    : !u.kernel.supported ? u.kernel.reason
+      : u.kernel.error ? tt('room.kernelFailed', { error: u.kernel.error })
+        : u.kernel.available ? '' : u.kernel.latest ? tt('room.updateCurrent') : tt('room.kernelNoPackage', { target: u.kernel.target }));
 
 function bufferEditor(bufferMs, path) {
   return h('form', {
@@ -6040,6 +6044,7 @@ async function loadClientUpdates() {
     renderClients();
   } catch { /* no icons: the room's own page says why */ }
   renderUpdates();
+  renderUpdatesPage();
 }
 
 // --- updates in the header -------------------------------------------------------
@@ -6051,6 +6056,7 @@ let serverUpdate = null; // GET server/update
 async function loadServerUpdate() {
   try { serverUpdate = await api('GET', 'server/update', undefined, { quiet: true }); } catch { serverUpdate = null; }
   renderUpdates();
+  renderUpdatesPage();
 }
 function renderUpdates() {
   const s = serverUpdate, clients = [...clientUpdates.values()].filter((u) => updateTitle(u)).length;
@@ -6059,7 +6065,7 @@ function renderUpdates() {
       : s?.available && h('button', { type: 'button', class: s.supported ? 'update-mark' : 'update-mark muted',
         title: s.supported ? tt('header.serverUpdateTo', { version: s.latest }) : tt('header.serverUpdateManual', { version: s.latest, reason: s.reason }),
         onclick: updateServer }, icon('update'), h('span', null, tt('header.serverUpdate', { version: s.latest }))),
-    clients > 0 && h('a', { class: 'update-mark', href: '#/rooms', title: tt('header.clientUpdates', { count: clients }) },
+    clients > 0 && h('a', { class: 'update-mark', href: '#/updates', title: tt('header.clientUpdates', { count: clients }) },
       icon('update'), h('span', null, tt('header.clientUpdatesShort', { count: clients }))),
   ]);
 }
@@ -6071,6 +6077,7 @@ async function updateServer() {
   act(async () => {
     serverUpdate = await api('POST', 'server/update');
     renderUpdates();
+    renderUpdatesPage();
     waitForRestart();
   }, 'header.serverUpdateStarted');
 }
@@ -6087,6 +6094,147 @@ async function waitForRestart() {
   loadServerUpdate();
 }
 setInterval(() => { loadServerUpdate(); loadClientUpdates(); }, 10 * 60000);
+
+// --- updates page ------------------------------------------------------------------
+// Settings › Updates (#/updates): the server and every client, a row per device
+// with a line per update (the server, a client, an appliance's kernel). Rooms
+// the server could not ask are listed with what is known; one in deep sleep is
+// woken by its button and updated once it answers. Read when the page opens,
+// and every few seconds while something updates.
+let updatesNote = '', updatesRead = false, clientsAnswered = false, serverName = '', updatesReading = null, updatesPoll = 0, checkingUpdates = false;
+const wakingForUpdate = new Set(); // clients woken for their update, until they answer
+
+function loadUpdatesPage() {
+  updatesReading ??= (async () => {
+    clientUpdatesAt = Date.now();
+    const [server, info, clients] = await Promise.allSettled(['server/update', 'server', 'clients/updates']
+      .map((path) => api('GET', path, undefined, { quiet: true })));
+    serverUpdate = server.status === 'fulfilled' ? server.value : null;
+    serverName = info.status === 'fulfilled' ? info.value?.name ?? '' : serverName;
+    clientsAnswered = clients.status === 'fulfilled';
+    if (clientsAnswered) clientUpdates = new Map(clients.value.map((u) => [u.client, u]));
+    updatesNote = [server.status === 'rejected' && `${tt('updates.server')}: ${server.reason.message}`,
+      clients.status === 'rejected' && `${tt('common.clients')}: ${clients.reason.message}`].filter(Boolean).join('\n');
+    updatesRead = true;
+    renderUpdates(); renderClients(); renderUpdatesPage();
+  })().finally(() => { updatesReading = null; });
+  return updatesReading;
+}
+
+// POST updates/check: the server lists the releases again (it keeps them an
+// hour otherwise) and asks every client anew; the page then reads everything.
+// Rooms in deep sleep are woken so the server can ask them too: the check
+// lasts until they answer (3 minutes at most).
+async function checkUpdates() {
+  checkingUpdates = true; renderUpdatesPage();
+  try {
+    try { await api('POST', 'updates/check', undefined, { quiet: true }); } catch { /* an older server: read as it is */ }
+    await updatesReading;
+    await loadUpdatesPage();
+    if (clientsAnswered) await wakeRooms(S.rooms.filter((r) => asleepForUpdate(r) && !clientUpdates.has(r.client)).map((r) => r.client));
+  } finally { checkingUpdates = false; renderUpdatesPage(); }
+}
+
+const asleepForUpdate = (r) => r.actual?.powerState === 'sleep' && !r.actual?.connected;
+
+// Rooms in deep sleep, woken through the server and read again until each
+// answers (3 minutes at most); one that does not is said. True when all did.
+async function wakeRooms(ids) {
+  const woken = [];
+  for (const id of ids) {
+    try { await api('POST', `rooms/${enc(id)}/wake`); woken.push(id); wakingForUpdate.add(id); } catch (e) { flash(e.message, true); }
+  }
+  renderUpdatesPage();
+  try {
+    for (const until = Date.now() + 3 * 60000; woken.some((id) => !clientUpdates.has(id)) && Date.now() < until;) {
+      await new Promise((resolve) => { setTimeout(resolve, 5000); });
+      await loadUpdatesPage();
+    }
+  } finally { for (const id of woken) wakingForUpdate.delete(id); renderUpdatesPage(); }
+  for (const id of woken.filter((x) => !clientUpdates.has(x))) flash(tt('updates.didNotWake', { name: clientName(id) }), true);
+  return woken.length === ids.length && woken.every((id) => clientUpdates.has(id));
+}
+
+const clientName = (id) => S.rooms.find((r) => r.client === id)?.name ?? discovered?.clients?.find((c) => c.client === id)?.name ?? id;
+
+// The server uploads the package (or the kernel) and the client restarts into
+// it; the page reads again until it is back.
+async function updateClient(id, kernel, asked = false) {
+  const u = clientUpdates.get(id), version = kernel ? u.kernel.latest : u.latest;
+  if (!asked && !await confirmBox({ icon: 'update', title: tt('room.updateTo', { version }),
+    text: tt(kernel ? 'room.kernelUpdateConfirm' : 'room.updateConfirm', { name: clientName(id), version }), ok: tt('room.updateTo', { version }) })) return;
+  await act(async () => {
+    const answer = await api('POST', `rooms/${enc(id)}/${kernel ? 'kernel-update' : 'update'}`);
+    clientUpdates.set(id, { ...u, ...answer, client: id, updating: true });
+    renderUpdates(); renderUpdatesPage();
+  }, kernel ? 'room.kernelUpdateStarted' : 'room.updateStarted');
+}
+
+// A room in deep sleep: woken through the server, read again until it answers
+// (3 minutes at most), then updated when it has a newer version.
+async function wakeForUpdate(id) {
+  const name = clientName(id);
+  if (!await confirmBox({ icon: 'power', title: tt('updates.wakeAndUpdate'), text: tt('updates.wakeConfirm', { name }), ok: tt('updates.wakeAndUpdate') })) return;
+  if (await wakeRooms([id]) && clientUpdates.get(id).available && clientUpdates.get(id).supported) updateClient(id, false, true);
+}
+
+function renderUpdatesPage() {
+  if (page !== 'updates') return;
+  const note = $('#updatesNote');
+  note.textContent = updatesNote; note.hidden = !updatesNote;
+  const check = $('#checkUpdates');
+  check.disabled = checkingUpdates; check.setAttribute('aria-busy', String(checkingUpdates));
+  const s = serverUpdate, heard = discovered?.clients ?? [];
+  const pill = (version) => version && h('span', { class: 'pill' }, version);
+  const state = (text, cls = 'muted') => text && h('span', { class: `small ${cls}` }, text);
+  const button = (label, onclick, disabled) => h('button', { type: 'button', class: 'primary', disabled, onclick }, label);
+  const row = (name, title, place, lines) => h('section', { class: 'room-row' },
+    h('div', { class: 'room-row-intro' }, h('div', { class: 'card-icon' }, icon(name)),
+      h('div', {}, h('h2', {}, title), place && h('p', {}, place))),
+    h('div', { class: 'room-row-content' }, lines));
+  // A client's device and address, as Clients shows them.
+  const placeOf = (id) => {
+    const f = clientFacts({ c: heard.find((c) => c.client === id), r: S.rooms.find((r) => r.client === id) });
+    return [f.device, f.ip !== '—' && f.ip].filter(Boolean).join(' · ');
+  };
+  const rows = [];
+  if (s) {
+    rows.push(row('nas', tt('updates.galdrunServer'), [serverName, location.hostname].filter(Boolean).join(' · '), roomField('updates.server',
+      pill(s.version?.split('+')[0]), pill(s.coreVersion && `core ${s.coreVersion.split('+')[0]}`),
+      s.available && s.supported && button(tt('room.updateTo', { version: s.latest }), updateServer, s.updating),
+      s.updating ? state(tt('header.serverUpdating'), 'warn')
+        : s.trial ? state(tt('updates.serverOnTrial'), 'warn')
+          : s.available && !s.supported ? state(tt('header.serverUpdateManual', { version: s.latest, reason: s.reason }), 'warn')
+            : s.available ? null : state(!s.supported && s.reason ? s.reason : tt('room.updateCurrent')))));
+  }
+  const answered = [...clientUpdates.values()].sort((a, b) => clientName(a.client).localeCompare(clientName(b.client)));
+  for (const u of answered) {
+    rows.push(row('device', clientName(u.client), placeOf(u.client), [
+      roomField('updates.client', pill(u.version?.split('+')[0]),
+        u.available && u.supported && button(tt('room.updateTo', { version: u.latest }), () => updateClient(u.client, false), u.updating),
+        state(clientUpdateState(u), u.updating || u.trial ? 'warn' : 'muted')),
+      u.kernel && roomField('room.kernelUpdate', pill(u.kernel.version),
+        u.kernel.available && u.kernel.supported && button(tt('room.updateTo', { version: u.kernel.latest }), () => updateClient(u.client, true), u.updating),
+        state(kernelUpdateState(u), u.updating || u.kernel.trial || u.kernel.error ? 'warn' : 'muted')),
+    ]));
+  }
+  // The rooms the server could not ask: only beside an answered list.
+  if (clientsAnswered) {
+    for (const r of S.rooms.filter((x) => !clientUpdates.has(x.client)).sort((a, b) => clientName(a.client).localeCompare(clientName(b.client)))) {
+      const asleep = asleepForUpdate(r), waking = wakingForUpdate.has(r.client);
+      rows.push(row('device', clientName(r.client), placeOf(r.client), roomField('updates.client',
+        pill(heard.find((c) => c.client === r.client)?.clientVersion),
+        asleep && button(tt('updates.wakeAndUpdate'), () => wakeForUpdate(r.client), waking),
+        waking ? state(tt('updates.waking'), 'warn') : state(tt(asleep ? 'updates.asleep' : 'updates.unreachable')))));
+    }
+  }
+  render('updatesPage', $('#updateList'), () => [updatesRead ? h('div', { class: 'room-rows' }, rows)
+    : h('p', { class: 'muted' }, tt('updates.reading'))]);
+  // Read again while one updates (the server's own restart reloads the page).
+  clearTimeout(updatesPoll);
+  if (s?.updating || answered.some((u) => u.updating)) updatesPoll = setTimeout(loadUpdatesPage, 5000);
+}
+$('#checkUpdates').addEventListener('click', checkUpdates);
 
 // --- backup -------------------------------------------------------------------
 
@@ -7608,6 +7756,8 @@ const onShow = {
   playlists: () => act(loadPlaylists),
   stations: () => act(loadStations),
   timed: () => act(loadTimedPlays),
+  // Discovered: what the rooms that do not answer last said they run.
+  updates: () => { renderUpdatesPage(); act(loadUpdatesPage); loadDiscovered().then(renderUpdatesPage); },
 };
 
 function showPage() {

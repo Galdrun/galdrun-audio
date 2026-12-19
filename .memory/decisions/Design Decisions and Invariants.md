@@ -46,3 +46,4 @@ Authoritative lists with full reasoning: "Invariants" sections in `docs/agents/s
 - part_of [[Project Overview]]
 - related_to [[Threading and Synchronization]]
 - related_to [[Critical Implementation Constraints]]
+- [decision] Line follows a lone uncorrected room: Zone::onPlaybackReport calls alignLineToLoneRoom(kFollowLoneRoomNs=20 ms) when !driftCorrected. Why: line bounds the ceiling (line+prebuffer) and store retention, so a lone bitperfect room drifting seconds/day would run dry or be evicted (rejoin), and a joiner (align capped at one prebuffer) found it far off. Corrected rooms keep HardResync. (server-core/src/zone/Zone.cpp, 2026-12-19)

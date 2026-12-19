@@ -2716,13 +2716,15 @@ MULTIROOM_TEST(a_bitperfect_room_is_never_resynced_for_drift_and_a_corrected_one
     // Both rooms eighty milliseconds ahead of where this zone's line says they
     // should be, reported together, through one clock model.
     const ClientClockModel model = fittedModel();
+    const uint64_t lineBefore = std::to_underlying(zone->startTimelineNs());
     driveOffset(*zone, {left, right}, model, kRate, 80LL * 1000000LL, 12);
 
-    CHECK(zone->syncStatus(left).hasOffset);
-    CHECK_NEAR(static_cast<double>(zone->syncStatus(left).offsetNs), 80e6, 2e6);
-    CHECK(zone->syncStatus(left).resyncWanted); // measured on both...
-    CHECK_EQ(zone->rejoins(left), 0ULL);        // ...and acted on for neither of them
+    // The uncorrected one is never moved. Once the corrected one left the
+    // line it was alone on it, so the line followed it instead.
+    CHECK_EQ(zone->rejoins(left), 0ULL);
     CHECK_EQ(zone->member(left)->driftTrim(), 1.0);
+    CHECK(zone->roomStart(left) == RoomStartState::Playing);
+    CHECK(std::to_underlying(zone->startTimelineNs()) > lineBefore);
 
     // The corrected one was moved.
     CHECK(zone->rejoins(right) >= 1ULL);
@@ -2733,7 +2735,6 @@ MULTIROOM_TEST(a_bitperfect_room_is_never_resynced_for_drift_and_a_corrected_one
     // And the move dropped the offset that asked for it, so the room is not
     // moved again for an error it is no longer at.
     CHECK(!zone->syncStatus(right).resyncWanted);
-    CHECK(!zone->syncStatus(right).hasOffset);
     CHECK(zone->state() != ZoneState::Failed);
 }
 
@@ -4951,8 +4952,9 @@ ZoneSettings joinable(const ZoneRig& rig, std::function<RoomAudioSettings()> pre
 
 MULTIROOM_TEST(a_room_grouped_while_it_plays_alone_keeps_its_stream_and_the_line_moves_onto_it)
 {
-    // The room has played the zone alone, bitperfect and uncorrected, for long
-    // enough that its card is 120 ms ahead of the line. It is grouped while it
+    // The room has played the zone alone, bitperfect and uncorrected, and its
+    // card is 15 ms ahead of the line -- under the step the line follows a
+    // lone room by on its own (Zone::kFollowLoneRoomNs). It is grouped while it
     // plays: a converter on the stream it has, in the format its device has,
     // and the line moved onto it -- so it is corrected from no offset rather
     // than hard resynced from that one on its next report, and the room that
@@ -4982,11 +4984,11 @@ MULTIROOM_TEST(a_room_grouped_while_it_plays_alone_keeps_its_stream_and_the_line
     zone->pump();
     CHECK(zone->started());
 
-    constexpr int64_t kAheadNs = 120LL * 1000000LL;
+    constexpr int64_t kAheadNs = 15LL * 1000000LL;
     const ClientClockModel model = fittedModel();
     driveOffset(*zone, {living}, model, kRate, kAheadNs, 12);
     CHECK(zone->roomStart(living) == RoomStartState::Playing);
-    CHECK_NEAR(static_cast<double>(zone->syncStatus(living).offsetNs), 120e6, 1e3);
+    CHECK_NEAR(static_cast<double>(zone->syncStatus(living).offsetNs), 15e6, 1e3);
     CHECK_EQ(zone->rejoins(living), 0ULL);
 
     const uint64_t line = std::to_underlying(zone->startTimelineNs());
@@ -5032,8 +5034,9 @@ MULTIROOM_TEST(a_room_joining_one_that_drifts_alone_is_placed_where_that_room_is
 {
     // A bitPerfect room stays uncorrected in a group, so nothing is replanned
     // -- but the room that joins it still starts where it is heard rather
-    // than where the line has walked away from it. A room 80 ms behind moves
-    // the line back; one that is not steady, or not far enough off to matter,
+    // than where the line has walked away from it. A room 15 ms behind --
+    // under the step the line follows it by while it is alone -- moves the
+    // line back; one that is not steady, or not far enough off to matter,
     // moves nothing.
     ZoneRig rig;
     rig.clock.setNs(90ULL * kNanosecondsPerSecond);
@@ -5049,14 +5052,14 @@ MULTIROOM_TEST(a_room_joining_one_that_drifts_alone_is_placed_where_that_room_is
     CHECK(zone->started());
     CHECK(zone->replanInPlace(living) == Replan::Unchanged);
 
-    constexpr int64_t kBehindNs = -80LL * 1000000LL;
+    constexpr int64_t kBehindNs = -15LL * 1000000LL;
     const ClientClockModel model = fittedModel();
     driveOffset(*zone, {living}, model, kRate, kBehindNs, 12);
     const uint64_t line = std::to_underlying(zone->startTimelineNs());
 
     const ClientId kitchen("kitchen");
     CHECK_OK(zone->admit(sessionOf(2), kitchen, offering({formatOf()}), formatOf()));
-    CHECK_EQ(std::to_underlying(zone->startTimelineNs()), line - 80ULL * 1000000ULL);
+    CHECK_EQ(std::to_underlying(zone->startTimelineNs()), line - 15ULL * 1000000ULL);
     CHECK(!zone->syncStatus(living).hasOffset);
 
     // Two rooms on the line now: a third joining moves nothing, however far
@@ -5072,6 +5075,46 @@ MULTIROOM_TEST(a_room_joining_one_that_drifts_alone_is_placed_where_that_room_is
     CHECK_OK(zone->admit(sessionOf(3), ClientId("hall"), offering({formatOf()}), formatOf()));
     CHECK_EQ(std::to_underlying(zone->startTimelineNs()), twoRooms);
     CHECK_EQ(zone->rejoins(living), 0ULL);
+    CHECK(zone->state() != ZoneState::Failed);
+}
+
+MULTIROOM_TEST(the_line_follows_a_lone_uncorrected_room_as_it_drifts)
+{
+    // Nothing pulls a lone bitperfect room to the line, and the line bounds
+    // what it is sent and what the store keeps for it: left to drift for a day
+    // it would run dry or be evicted, and a room joining it would find it
+    // seconds off. So the line follows it, once it is steadily further off
+    // than kFollowLoneRoomNs, and the room is never moved or sent anything.
+    ZoneRig rig;
+    rig.clock.setNs(90ULL * kNanosecondsPerSecond);
+    auto zone = rig.zone(joinable(rig, [] { return RoomAudioSettings{}; }));
+    CHECK_OK(zone->stage(segmentOf("one", "ramp")));
+    CHECK_OK(zone->play());
+
+    const ClientId living("livingroom");
+    CHECK_OK(zone->admit(sessionOf(1), living, offering({formatOf()}), formatOf()));
+    CHECK(!zone->member(living)->driftCorrected());
+    reportBuffer(*zone, living, 0, 1500 * 1000000ULL);
+    zone->pump();
+    CHECK(zone->started());
+
+    const uint64_t line = std::to_underlying(zone->startTimelineNs());
+    const uint64_t instant = zone->startServerTimeNs();
+    const ClientClockModel model = fittedModel();
+    driveOffset(*zone, {living}, model, kRate, 0, 12);
+    CHECK_EQ(std::to_underlying(zone->startTimelineNs()), line);
+
+    // 300 ms ahead of the line as it was: moved onto once, by exactly that.
+    constexpr int64_t kAheadNs = 300LL * 1000000LL;
+    // Heard where it is, which then is the line: nothing more moves.
+    reportFrom(*zone, living, model, line, instant, kAheadNs, 12);
+    CHECK_EQ(zone->startServerTimeNs(), instant);
+    CHECK_EQ(std::to_underlying(zone->startTimelineNs()), line + kAheadNs);
+    CHECK_NEAR(static_cast<double>(zone->syncStatus(living).offsetNs), 0.0, 1e3);
+
+    CHECK_EQ(zone->rejoins(living), 0ULL);
+    CHECK_EQ(rig.starts->of(RoomCommandKind::Start, "livingroom").size(), size_t{1});
+    CHECK(zone->roomStart(living) == RoomStartState::Playing);
     CHECK(zone->state() != ZoneState::Failed);
 }
 

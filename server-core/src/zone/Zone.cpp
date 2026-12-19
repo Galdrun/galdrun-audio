@@ -2436,10 +2436,8 @@ void Zone::switchAloneRooms(TimelineNs at, const AudioFormat& format, bool trans
     }
 }
 
-void Zone::alignLineToLoneRoom(const char* why)
+void Zone::alignLineToLoneRoom(const char* why, uint64_t smallestMoveNs)
 {
-    constexpr uint64_t kSmallestMoveNs = 1000000ULL;
-
     std::lock_guard<std::mutex> lock(mutex_);
     if (scheduler_.transport() != TransportState::Playing)
         return;
@@ -2474,7 +2472,7 @@ void Zone::alignLineToLoneRoom(const char* why)
     const int64_t moveNs = *steady - lone->sync->status().targetOffsetNs;
     const uint64_t magnitude =
         moveNs < 0 ? static_cast<uint64_t>(-moveNs) : static_cast<uint64_t>(moveNs);
-    if (magnitude < kSmallestMoveNs || magnitude > settings_.output.targetBufferNs)
+    if (magnitude < smallestMoveNs || magnitude > settings_.output.targetBufferNs)
         return;
     if (!scheduler_.alignLineTo(loneId, moveNs))
         return;
@@ -3550,6 +3548,11 @@ void Zone::onPlaybackReport(const ClientId& client, const matp::PlaybackReport& 
 
     if (corrected && !hardware)
         output->setDriftTrim(status.ratio);
+
+    // Nothing pulls this room to the line, so while it is the only room on
+    // it the line follows the room instead (does nothing in a group).
+    if (!corrected)
+        alignLineToLoneRoom("it plays alone, uncorrected", kFollowLoneRoomNs);
 
     // The room's whole sync state in one line: what its card is doing, how far
     // out it is, what the controller asked for, and what it was actually given

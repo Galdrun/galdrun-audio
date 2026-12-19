@@ -908,8 +908,14 @@ private:
     // corrected starts from no offset rather than from the one its card
     // walked to, which past section 32's threshold would be a hard resync on
     // its next report. Nothing happens unless that offset is steady and the
-    // move is between a millisecond and a prebuffer. `why` is for the log.
-    void alignLineToLoneRoom(const char* why);
+    // move is between `smallestMoveNs` and a prebuffer. `why` is for the log.
+    //
+    // Also run on the reports of a lone room nothing corrects, with a coarser
+    // `smallestMoveNs`: the line follows its card, so a day of drift never
+    // becomes seconds between it and the line -- which the line-bound ceiling
+    // and the store's retention would otherwise end in a rejoin.
+    static constexpr uint64_t kFollowLoneRoomNs = 20ULL * 1000000ULL;
+    void alignLineToLoneRoom(const char* why, uint64_t smallestMoveNs = 1000000ULL);
 
     struct Member
     {

@@ -46,6 +46,7 @@
       <a href="#/services"><i data-icon="cloud"></i><span data-i18n="nav.onlineServices"></span></a>
       <a href="#/ai"><i data-icon="sparkle"></i><span data-i18n="nav.aiProviders"></span></a>
       <a href="#/listeners"><i data-icon="rooms"></i><span data-i18n="nav.listeners"></span></a>
+      <a href="#/updates"><i data-icon="update"></i><span data-i18n="nav.updates"></span></a>
     </div>
 
     <button type="button" class="nav-group nav-group-toggle" data-group="diagnostics" data-short="D" data-i18n-title="nav.diagnostics" aria-controls="navDiagnostics" aria-expanded="true"><span data-i18n="nav.diagnostics"></span><i data-icon="forward"></i></button>
@@ -598,6 +599,21 @@
         </div>
       </section>
       </div>
+    </section>
+
+    <!-- The server and every client, a row per device: a line per update (the
+         server, a client, an appliance's kernel) with what it runs, its state
+         and its Update (renderUpdatesPage). -->
+    <section class="page" data-page="updates" data-title="nav.updates" hidden>
+      <div class="page-heading with-tools">
+        <div>
+          <h1 data-i18n="nav.updates"></h1>
+          <p class="subtitle" data-i18n="updates.intro"></p>
+        </div>
+        <button type="button" id="checkUpdates" data-i18n="updates.check"></button>
+      </div>
+      <p id="updatesNote" class="bad small" hidden></p>
+      <div id="updateList"></div>
     </section>
 
 <!-- ============================== DIAGNOSTICS ============================== -->

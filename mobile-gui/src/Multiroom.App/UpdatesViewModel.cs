@@ -147,7 +147,8 @@ public sealed partial class UpdatesViewModel : ObservableObject
         if (!shown) _poll.Stop();
     }
     // Check for updates: the server lists the releases again (POST updates/check; it keeps them an hour otherwise),
-    // then the page reads everything anew. A server without that route is read as it is.
+    // then the page reads everything anew. A server without that route is read as it is. Rooms in deep sleep are
+    // woken first so the server can ask them too: the check lasts until they answer (WakeWait at most).
     [ObservableProperty] private bool _isChecking;
     [RelayCommand] private async Task CheckAsync()
     {
@@ -159,6 +160,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
             catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException) { }
             while (_reading) await Task.Delay(100); // A read already under way began before the check.
             await ReadAsync();
+            await WakeAsync([.. Rows.Where(r => r.WakeFirst && !r.Updating)]);
         }
         finally { IsChecking = false; }
     }
@@ -235,25 +237,29 @@ public sealed partial class UpdatesViewModel : ObservableObject
     // The server updates itself and the core and restarts (the app reconnects, staying here); a client gets its
     // package uploaded by the server and restarts into it; an appliance gets its kernel, writes it and reboots.
     internal Task UpdateAsync(UpdateRow row) => row.WakeFirst ? WakeAndUpdateAsync(row) : SendUpdateAsync(row);
-    // A device in deep sleep: woken by the server, read again until it answers (WakeWait at most, whether or not the
-    // page shows), then updated when it has one; else its line shows it up to date as read.
-    public TimeSpan WakePoll { get; set; } = TimeSpan.FromSeconds(5);
-    public TimeSpan WakeWait { get; set; } = TimeSpan.FromMinutes(3);
+    // A device in deep sleep: woken, then updated when it has one; else its line shows it up to date as read.
     private async Task WakeAndUpdateAsync(UpdateRow row)
     {
-        if (row.Client is not { } client) return;
-        var woken = false;
-        await _execute(async (api, ct) => { await api.WakeRoomAsync(client, ct); woken = true; });
-        if (!woken) return;
-        row.Updating = true; row.State = "Waking…"; row.StateBrush = ClientRow.Warn;
-        for (var until = DateTime.UtcNow + WakeWait; row.WakeFirst && DateTime.UtcNow < until;)
+        await WakeAsync([row]);
+        if (!row.WakeFirst && row.CanUpdate) await SendUpdateAsync(row);
+    }
+    // Devices in deep sleep: woken by the server, read again until each answers (WakeWait at most, whether or not the
+    // page shows). One that does not keeps WakeFirst and says so.
+    public TimeSpan WakePoll { get; set; } = TimeSpan.FromSeconds(5);
+    public TimeSpan WakeWait { get; set; } = TimeSpan.FromMinutes(3);
+    private async Task WakeAsync(IReadOnlyList<UpdateRow> rows)
+    {
+        var woken = new List<UpdateRow>();
+        foreach (var row in rows)
+            if (row.Client is { } client) await _execute(async (api, ct) => { await api.WakeRoomAsync(client, ct); woken.Add(row); });
+        foreach (var row in woken) { row.Updating = true; row.State = "Waking…"; row.StateBrush = ClientRow.Warn; }
+        for (var until = DateTime.UtcNow + WakeWait; woken.Any(r => r.WakeFirst) && DateTime.UtcNow < until;)
         {
             await Task.Delay(WakePoll);
-            row.Updating = true; // Kept through a read that finds it still asleep.
+            foreach (var row in woken.Where(r => r.WakeFirst)) row.Updating = true; // Kept through a read that finds it still asleep.
             await ReadAsync();
         }
-        if (row.WakeFirst) { row.Updating = false; row.State = "It did not wake up: try again"; row.StateBrush = ClientRow.Warn; return; }
-        if (row.CanUpdate) await SendUpdateAsync(row);
+        foreach (var row in woken.Where(r => r.WakeFirst)) { row.Updating = false; row.State = "It did not wake up: try again"; row.StateBrush = ClientRow.Warn; }
     }
     private Task SendUpdateAsync(UpdateRow row) => _execute(async (api, ct) =>
     {
