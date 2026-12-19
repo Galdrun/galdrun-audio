@@ -41,7 +41,7 @@ class Device:
         log = root / 'calls'
         fakes = {
             'uname': 'echo "$FAKE_RELEASE"',
-            'reboot': f'echo reboot >> {log}',
+            'reboot': f'echo reboot "$@" >> {log}',
             'galdrun-tryboot': f'echo tryboot >> {log}',
             'flash_erase': ': > "$2"',
             'nandwrite': 'cat "$4" > "$3"',
@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory(prefix='galdrun-kernel-c2-') as temp:
                  {'kernel.uImage': b'new kernel', 'dts.cramfs': b'new dtb', 'lib/modules/6.12.112-galdrun2/a.ko': b'm'})
     (device.root / 'calls').unlink()
     result = device.run('6.12.112', 'install', str(package), sha, str(device.root / 'bin/client'))
-    assert device.calls() == ['reboot', 'client'], (device.calls(), result.stderr)
+    assert device.calls() == ['reboot', 'reboot -f', 'client'], (device.calls(), result.stderr)
     assert (device.root / 'dev/mtd6').read_bytes() == b'new kernel'
     assert (device.root / 'dev/mtd7').read_bytes() == b'new dtb'
     assert (device.root / 'modules/6.12.112-galdrun2/a.ko').read_bytes() == b'm'
@@ -130,7 +130,7 @@ with tempfile.TemporaryDirectory(prefix='galdrun-kernel-pi-') as temp:
              'lib/modules/6.12.112-galdrun1/a.ko': b'm'}
     sha = bundle(package, 'raspberrypi-rpi4', '6.12.112-galdrun1', files)
     result = device.run('6.12.112-galdrun', 'install', str(package), sha, str(device.root / 'bin/client'))
-    assert device.calls() == ['tryboot', 'reboot', 'client'], (device.calls(), result.stderr)
+    assert device.calls() == ['tryboot', 'reboot', 'reboot -f', 'client'], (device.calls(), result.stderr)
     assert (boot / 'a/Image').read_bytes() == b'new' and (boot / 'a/overlays/README').exists()
     assert (boot / 'tryboot.txt').read_text().splitlines()[0] == 'os_prefix=a/'
     assert 'os_prefix' not in (boot / 'config.txt').read_text()

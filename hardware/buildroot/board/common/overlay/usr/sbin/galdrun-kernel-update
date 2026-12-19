@@ -235,6 +235,11 @@ install_kernel() {
         galdrun-tryboot || { failed 'cannot set the tryboot flag'; abandon; return 1; }
     fi
     reboot
+    # An init without reboot handling (Connector 3 runs a shell as PID 1)
+    # ignores the request: force it, as galdrun-restart does.
+    sleep 10
+    sync
+    reboot -f
 }
 
 case ${1:-} in
