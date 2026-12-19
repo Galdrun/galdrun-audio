@@ -7,7 +7,7 @@
   "preferredSampleRate": 48000,
   "bufferMs": 2500,
   "standbyAfterSeconds": 600,
-  "deepSleepAfterSeconds": 1800,
+  "deepSleepAfterSeconds": 7200,
   "controlPort": 4720,
   "controlBindAddress": "0.0.0.0",
   "inputs": [

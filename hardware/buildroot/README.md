@@ -320,7 +320,7 @@ The board capability file enables these settings in the client page and ServerGu
 - **Buttons:** `POWER` (`KEY_POWER`) click toggles standby, long press enters deep
   sleep; `SETUP` and `RESET` are unassigned and can be bound in the input editor.
 - **Standby and deep sleep:** standby after 600 s idle, deep sleep (system suspend)
-  after 1800 s by default; both adjustable. Wake by POWER press or, over Ethernet,
+  after 7200 s by default; both adjustable. Wake by POWER press or, over Ethernet,
   by Wake-on-LAN (the server sends the magic packet on play or
   `POST /api/v1/rooms/{client}/wake`). The Wi-Fi driver is unloaded during sleep.
   Measured at the plug: playing 2.4 W, standby 2.0 W, deep sleep 0.6 W. POWER is
