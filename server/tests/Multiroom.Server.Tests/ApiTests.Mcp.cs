@@ -166,6 +166,40 @@ public sealed partial class ApiTests
     }
 
     [Fact]
+    public async Task Mcp_sets_a_rooms_listener_name_and_power_and_switches_timed_plays_and_dismisses_proposals()
+    {
+        await StartAsync();
+        await using var mcp = await McpAsync(await NamedClient("all", "read", "control", "modify", "destructive"));
+        await Ok(HttpMethod.Post, "users", """{"name":"Alice"}""");
+
+        Assert.Equal("Alice", (await Call(mcp, "set_room_user", new { room = "roomA", user = "alice" }))["user"]!.GetValue<string>());
+        Assert.Equal("Alice", (await Ok(HttpMethod.Get, "rooms/roomA"))["user"]!.GetValue<string>());
+        Assert.Equal("", (await Call(mcp, "set_room_user", new { room = "roomA" }))["user"]?.GetValue<string>() ?? "");
+        Assert.Contains(": invalidArgument:", ErrorOf(await CallRaw(mcp, "set_room_user", new { room = "roomA", user = "Bob" })),
+            StringComparison.Ordinal);
+
+        await Call(mcp, "rename_room", new { room = "roomA", name = "Kitchen" });
+        Assert.Equal(("client.setName", """{"client":"roomA","name":"Kitchen"}"""), (_core.All[^1].Command, _core.All[^1].Params));
+
+        _core.Answer("client.power", p => new JsonObject { ["client"] = "roomA", ["supported"] = true, ["state"] = "standbyManual" });
+        Assert.Equal("standbyManual", (await Call(mcp, "set_room_standby", new { room = "roomA", standby = true }))["state"]!.GetValue<string>());
+        Assert.Equal(("client.power", """{"client":"roomA","action":"standbyOn"}"""), (_core.All[^1].Command, _core.All[^1].Params));
+        await Call(mcp, "set_room_standby", new { room = "roomA", standby = false });
+        Assert.Equal(("client.power", """{"client":"roomA","action":"standbyOff"}"""), (_core.All[^1].Command, _core.All[^1].Params));
+        await Call(mcp, "wake_room", new { room = "roomA" });
+        Assert.Equal("client.wake", _core.All[^1].Command);
+
+        var playlist = (await Ok(HttpMethod.Post, "playlists", """{"name":"Morning"}"""))["id"]!.GetValue<long>();
+        var play = (await Ok(HttpMethod.Post, "timed-plays", $$"""{"name":"Wake","rooms":["roomA"],"playlist":{{playlist}}}"""))["id"]!
+            .GetValue<long>();
+        var off = await Call(mcp, "set_timed_play_enabled", new { id = play, enabled = false });
+        Assert.True(JsonNode.DeepEquals(await Ok(HttpMethod.Get, $"timed-plays/{play}"), off));
+        Assert.False(off["definition"]!["enabled"]!.GetValue<bool>());
+
+        Assert.Contains(": notFound:", ErrorOf(await CallRaw(mcp, "dismiss_proposal", new { proposal = 999 })), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Mcp_tools_answer_what_the_matching_routes_answer()
     {
         await StartAsync();
@@ -229,6 +263,12 @@ public sealed partial class ApiTests
         Assert.Contains("the stream URL must be an absolute http or https URL",
             ErrorOf(await CallRaw(mcp, "add_station", new { name = "Local", streamUrl = "file:///etc/passwd" })), StringComparison.Ordinal);
         var stationId = station["providerItemId"]!.GetValue<string>();
+        Same(await Ok(HttpMethod.Get, "stations"), await Call(mcp, "list_stations"), "list_stations");
+        var renamed = await Call(mcp, "update_station", new { station = stationId, name = "Smooth Jazz", genre = "" });
+        Assert.Equal((stationId, "Smooth Jazz"), (renamed["providerItemId"]!.GetValue<string>(), renamed["name"]!.GetValue<string>()));
+        Assert.DoesNotContain("radio.example", renamed.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains(": invalidArgument:", ErrorOf(await CallRaw(mcp, "update_station", new { station = stationId })),
+            StringComparison.Ordinal);
         Assert.True((await Call(mcp, "remove_station", new { station = stationId }))["removed"]!.GetValue<bool>());
         Assert.Contains(": notFound:", ErrorOf(await CallRaw(mcp, "remove_station", new { station = stationId })), StringComparison.Ordinal);
 

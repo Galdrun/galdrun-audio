@@ -54,7 +54,8 @@ public enum QueueAddPlacement
 // message ("notFound: no zone x"). Nothing here configures the house or holds
 // a secret: folders, credentials, logins, AI settings, the resampler, room
 // devices and input bindings stay on the REST API. A room's equalizer is
-// sound, as its volume is, and is here.
+// sound, as its volume is, and is here; so are its name, its listener, and
+// standby and wake, which a person asks for by voice.
 public sealed class MultiroomTools
 {
     public const int DefaultLimit = 20;
@@ -90,7 +91,7 @@ public sealed class MultiroomTools
         PlaylistPlayer player, PlaylistStore playlists, LikeStore likes, AddInRegistry addIns, SongResolver resolver,
         PlayHistoryStore history, BookPositionStore bookPositions, ZoneKeeper zones, UserStore users, AudiobookLikes books, IProposals proposals,
         EqualizerProfiles equalizerProfiles, StationStore stations, TimedPlayStore timedPlayStore, TimedPlays timedPlays,
-        JsonSerializerOptions json)
+        CoreLink link, JsonSerializerOptions json)
     {
         _json = json;
         _house = house;
@@ -262,6 +263,10 @@ public sealed class MultiroomTools
             "whether a fill is running, why it waits (repeatAll, shuffle, nothingAdded) and what the last fill added.",
             ([Description(ZoneParameter)] string zone) => Ok(house.AutoFill(zone)));
 
+        Add(McpTier.Read, "list_stations", "The web radio stations the household added, by name, each with the folder " +
+            "it lies in (null: the top level). Each is ready for add_to_queue, update_station and remove_station.",
+            () => Ok(stations.Stations(0, int.MaxValue)).Select(s => new { station = WebRadioProvider.ToStation(s), folder = s.Folder }).ToList());
+
         Add(McpTier.Read, "list_equalizer_profiles", "The house's equalizer profiles: the built-in ones, then the household's own, " +
             "each a preamp and bands in dB. A room's own equalizer is its desired.equalizer in list_rooms.",
             () => equalizerProfiles.All);
@@ -413,7 +418,52 @@ public sealed class MultiroomTools
                 CancellationToken cancellationToken = default) =>
                 AroundCurrent(Ok(await zones.SetClientsAsync(zone, rooms, cancellationToken).ConfigureAwait(false))));
 
+        Add(McpTier.Control, "set_room_user", "Sets who listens in a room, so that their likes, favourites, history and " +
+            "proposals are meant there; empty for the household. A zone's listener follows from its rooms'.",
+            ([Description("The room's client id, from list_rooms.")] string room, [Description(UserParameter)] string? user = null) =>
+                Ok(house.SetUser(room, user ?? "")));
+
+        Add(McpTier.Control, "wake_room", "Wakes a room from its deep sleep (powerState sleep in list_rooms) over the network.",
+            async ([Description("The room's client id, from list_rooms.")] string room, CancellationToken cancellationToken = default) =>
+                Ok(await link.SendAsync(new ClientWake(room), cancellationToken).ConfigureAwait(false)));
+
+        Add(McpTier.Control, "set_room_standby", "Puts a room in standby or brings it out of it. A room in deep sleep " +
+            "cannot be reached: wake it with wake_room.",
+            async ([Description("The room's client id, from list_rooms.")] string room, bool standby,
+                CancellationToken cancellationToken = default) =>
+                Ok(await link.SendAsync(new ClientPower(room, standby ? "standbyOn" : "standbyOff"), cancellationToken)
+                    .ConfigureAwait(false)));
+
         // --- modify --------------------------------------------------------------
+
+        Add(McpTier.Modify, "rename_room", "Renames a room; the room keeps its name itself.",
+            async ([Description("The room's client id, from list_rooms.")] string room, string name,
+                CancellationToken cancellationToken = default) =>
+                Ok(await house.RenameAsync(room, name, cancellationToken).ConfigureAwait(false)));
+
+        Add(McpTier.Modify, "dismiss_proposal", "Dismisses one proposal (the listener is not interested): it goes from " +
+            "get_proposals and is not proposed again.",
+            ([Description("The proposal's id, from get_proposals.")] long proposal) =>
+                new { proposal, dismissed = Ok(proposals.Dismiss(proposal)) });
+
+        Add(McpTier.Modify, "update_station", "Changes a web radio station the household added: its name, stream URL, " +
+            "homepage, genre (empty clears it) or logo; what is left out stays. It keeps its id, so favourites, likes and " +
+            "playlists still name it.",
+            ([Description("The station's id, from list_stations.")] string station, string? name = null,
+                [Description("The stream's URL.")] Uri? streamUrl = null, Uri? homepage = null, string? genre = null,
+                [Description("The station's logo image URL.")] Uri? logo = null) =>
+            {
+                if (WebRadioProvider.IdOf(station) is not { } id)
+                    throw Refused("notFound", $"no station {station}");
+                if (name is null && streamUrl is null && homepage is null && genre is null && logo is null)
+                    throw Refused("invalidArgument", "name, streamUrl, homepage, genre, logo, or more of them");
+                return WebRadioProvider.ToStation(Ok(stations.Update(id, new StationUpdate(name, streamUrl, homepage, genre, logo))));
+            });
+
+        Add(McpTier.Modify, "set_timed_play_enabled", "Switches a timed play on or off, the rest of it kept; off stops " +
+            "what it plays now.",
+            ([Description("The timed play id, from list_timed_plays.")] long id, bool enabled) =>
+                Ok(timedPlayStore.SetEnabled(id, enabled)));
 
         Add(McpTier.Modify, "create_playlist", "Creates an empty stored playlist, in a folder or at the top level.",
             (string name, [Description("A playlist folder id, from list_playlists; the top level when empty.")] long? folder = null) =>

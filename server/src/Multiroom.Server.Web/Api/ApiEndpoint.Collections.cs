@@ -43,6 +43,10 @@ public sealed partial class ApiEndpoint
         app.MapDelete("/api/v1/playlists/{playlist}/entries/{entry}", (string playlist, string entry) =>
             WithId(playlist, "playlist", id =>
                 WithId(entry, "entry", e => Task.FromResult(Answer(playlists.RemoveEntry(id, e))))));
+        // Some entries, all or none, or with no entries every one; answers what is left.
+        app.MapPost("/api/v1/playlists/{playlist}/entries/remove", (string playlist, HttpContext c) =>
+            WithId(playlist, "playlist", id => Sync<EntriesRemoveRequest, IReadOnlyList<PlaylistEntry>>(c,
+                r => playlists.RemoveEntries(id, r.Entries))));
 
         app.MapGet("/api/v1/favorites", (Delegate)((HttpContext c) =>
         {
@@ -87,8 +91,11 @@ public sealed partial class ApiEndpoint
             WebRadioProvider.IdOf(station) is { } id
                 ? Sync<StationPatch, StationEntry>(c, r =>
                 {
-                    var moved = stations.MoveTo(id, Folder(r.Folder));
-                    return moved.IsSuccess ? ToEntry(moved.Value) : moved.Failure;
+                    if (r is { Name: null, StreamUrl: null, Homepage: null, Genre: null, Logo: null, Folder: null })
+                        return Result.Fail(LibraryError.InvalidArgument,
+                            "a station patch needs name, streamUrl, homepage, genre, logo, folder, or more of them");
+                    var updated = stations.Update(id, new StationUpdate(r.Name, r.StreamUrl, r.Homepage, r.Genre, r.Logo, r.Folder));
+                    return updated.IsSuccess ? ToEntry(updated.Value) : updated.Failure;
                 })
                 : Task.FromResult(Error(Result.Fail(LibraryError.NotFound, $"no station {station}"))));
 

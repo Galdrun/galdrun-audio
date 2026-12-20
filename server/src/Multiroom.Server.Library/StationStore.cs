@@ -14,6 +14,11 @@ public sealed record StoredStation(long Id, string Name, Uri StreamUrl, Uri? Hom
 public sealed record NewStation(string Name, Uri StreamUrl, Uri? Homepage = null, string? Genre = null,
     Uri? Logo = null, long? Folder = null);
 
+// What a station's update changes: null keeps each, an empty genre clears it,
+// and Folder 0 moves it to the top.
+public sealed record StationUpdate(string? Name = null, Uri? StreamUrl = null, Uri? Homepage = null, string? Genre = null,
+    Uri? Logo = null, long? Folder = null);
+
 // Radio stations and their folders, in the library's database (Migrations/0004,
 // 0028). As the playlist store: one connection per call, one transaction per
 // write, committed only on success.
@@ -122,6 +127,37 @@ public sealed class StationStore(LibraryDatabase database)
             return Execute(c, t, "UPDATE station SET folder_id = $folder WHERE id = $id", ("$folder", folder), ("$id", id)) == 0
                 ? NoStation(id)
                 : ById(c, t, id)!;
+        });
+
+    // Its name, stream, homepage, genre or logo; null keeps each, and an empty
+    // genre clears it. Its id stays, so favourites, likes and playlist entries
+    // still name it. A stream URL another station has is AlreadyExists.
+    public Result<StoredStation, LibraryError> Update(long id, StationUpdate update) =>
+        Write<StoredStation>((c, t) =>
+        {
+            if (ById(c, t, id) is not { } current)
+                return NoStation(id);
+            var genre = update.Genre is null ? current.Genre
+                : string.IsNullOrWhiteSpace(update.Genre) ? null : update.Genre.Trim();
+            var changed = new NewStation(update.Name?.Trim() ?? current.Name, update.StreamUrl ?? current.StreamUrl,
+                update.Homepage ?? current.Homepage, genre, update.Logo ?? current.Logo);
+            if (Invalid(changed) is { } invalid)
+                return Result.Fail(LibraryError.InvalidArgument, invalid);
+            var folder = update.Folder switch { null => current.Folder, 0 => null, var moved => moved };
+            if (folder is { } target && !FolderTable.Exists(c, t, target))
+                return FolderTable.NotFound(target);
+            if (Rows(c, t, "SELECT id FROM station WHERE stream_url = $url AND id <> $id", r => r.GetInt64(0),
+                    ("$url", changed.StreamUrl.AbsoluteUri), ("$id", id)).Count > 0)
+                return Result.Fail(LibraryError.AlreadyExists, $"another station streams from {changed.StreamUrl}");
+            Execute(c, t, """
+                UPDATE station SET name = $name, stream_url = $url, homepage = $homepage, genre = $genre, logo = $logo,
+                    folder_id = $folder
+                WHERE id = $id
+                """, ("$id", id), ("$folder", folder), ("$name", changed.Name), ("$url", changed.StreamUrl.AbsoluteUri),
+                ("$homepage", changed.Homepage?.AbsoluteUri), ("$genre", changed.Genre), ("$logo", changed.Logo?.AbsoluteUri));
+            Execute(c, t, "UPDATE station_search SET name = $name, genre = $genre WHERE rowid = $id",
+                ("$id", id), ("$name", changed.Name), ("$genre", changed.Genre));
+            return ById(c, t, id)!;
         });
 
     // --- folders ------------------------------------------------------------

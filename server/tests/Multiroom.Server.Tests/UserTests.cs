@@ -83,4 +83,27 @@ public sealed class UserTests : IDisposable
         Assert.All(history.Page(null, 0, 10).Value.Items, p => Assert.Equal("", p.User));
         Assert.Equal(LibraryError.InvalidArgument, history.Page(null, 0, 10, "Alice").Failure.Code);
     }
+
+    [Fact]
+    public void Plays_are_deleted_one_by_one_or_by_zone_and_by_whose_own_they_are()
+    {
+        Assert.True(_database.Migrate().IsSuccess);
+        Assert.True(new UserStore(_database).Add("Alice").IsSuccess);
+        var history = new PlayHistoryStore(_database);
+        var track = new Track("fake", "t1", "One");
+        var first = history.Record("living", track, DateTimeOffset.UtcNow).Value;
+        history.Record("kitchen", track, DateTimeOffset.UtcNow);
+        history.Record("living", track, DateTimeOffset.UtcNow, "Alice");
+        history.Record("kitchen", track, DateTimeOffset.UtcNow, "Alice");
+
+        Assert.True(history.Delete(first.Id).Value);
+        Assert.Equal(LibraryError.NotFound, history.Delete(first.Id).Failure.Code);
+        // Alice's own, not the household's she sees with them.
+        Assert.Equal(1, history.Clear("living", "Alice").Value);
+        Assert.Equal(0, history.Clear("living", "Alice").Value);
+        Assert.Equal(1, history.Clear(null).Value);
+        Assert.Equal(LibraryError.InvalidArgument, history.Clear(null, "Bob").Failure.Code);
+        Assert.Equal("kitchen", Assert.Single(history.Page(null, 0, 10, UserStore.Everyone).Value.Items).Zone);
+        Assert.Equal(1, history.Clear(null, UserStore.Everyone).Value);
+    }
 }

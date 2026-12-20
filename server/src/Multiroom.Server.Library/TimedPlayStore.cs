@@ -119,6 +119,13 @@ public sealed class TimedPlayStore(LibraryDatabase database)
         return Get(id);
     }
 
+    // The definition kept, only switched on or off.
+    public Result<TimedPlay, LibraryError> SetEnabled(long id, bool enabled)
+    {
+        var found = Get(id);
+        return found.IsSuccess ? Update(id, found.Value.Definition with { Enabled = enabled }) : found.Failure;
+    }
+
     public Result<bool, LibraryError> Delete(long id)
     {
         var deleted = Execute("DELETE FROM timed_play WHERE id = $id", ("$id", id));

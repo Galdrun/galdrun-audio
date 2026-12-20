@@ -21,6 +21,18 @@ public sealed partial class ApiEndpoint
         });
         app.MapMethods("/api/v1/zones/{zone}", [HttpMethods.Patch], PatchZoneAsync);
         app.MapGet("/api/v1/history", (Delegate)History);
+        // One play, or with ?zone= and ?user= as GET reads them (only the
+        // user's own; "*" everyone's) every such play: answers how many went.
+        app.MapDelete("/api/v1/history/{play}", (string play) =>
+            WithId(play, "play", id => Task.FromResult(Deleted(history.Delete(id)))));
+        app.MapDelete("/api/v1/history", (Delegate)((HttpContext c) =>
+        {
+            if (UnknownQuery(c.Request, "zone", "user") is { } unknown)
+                return Error(unknown);
+            var zone = c.Request.Query["zone"].ToString();
+            var cleared = history.Clear(zone.Length == 0 ? null : zone, c.Request.Query["user"].ToString());
+            return cleared.IsSuccess ? Json(new { removed = cleared.Value }) : Error(cleared.Failure);
+        }));
         app.MapGet("/api/v1/books/positions", (Delegate)BookPositionsPage);
         // The reference is the book's ("local:book:3", "local:folder:<path>"),
         // percent-encoded where it holds a slash; ?user= whose place, absent

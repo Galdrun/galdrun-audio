@@ -82,6 +82,26 @@ public sealed class PlayHistoryStore(LibraryDatabase database)
             return (items, (int)(long)count.ExecuteScalar()!);
         });
 
+    public Result<bool, LibraryError> Delete(long id) =>
+        Run<bool>(c =>
+        {
+            using var delete = Command(c, "DELETE FROM play_history WHERE id = $id", ("$id", id));
+            return delete.ExecuteNonQuery() > 0 ? true : Result.Fail(LibraryError.NotFound, $"no play {id}");
+        });
+
+    // One zone's plays or the house's, of one user's own (the household's
+    // with "", everyone's with UserStore.Everyone); answers how many went.
+    public Result<int, LibraryError> Clear(string? zone, string? user = UserStore.Household) =>
+        Run<int>(c =>
+        {
+            var scope = UserStore.Canonical(c, null, user, everyone: true);
+            if (!scope.IsSuccess)
+                return scope.Failure;
+            using var delete = Command(c, "DELETE FROM play_history WHERE " + UserStore.Scope(scope.Value, only: true) +
+                (zone is null ? "" : " AND zone = $zone"), ("$zone", zone), ("$user", scope.Value));
+            return delete.ExecuteNonQuery();
+        });
+
     private static List<PlayedTrack> Rows(SqliteConnection c, string sql, params (string Name, object? Value)[] parameters)
     {
         using var command = Command(c, sql, parameters);

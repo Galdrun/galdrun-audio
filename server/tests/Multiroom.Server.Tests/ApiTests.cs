@@ -865,6 +865,17 @@ public sealed partial class ApiTests : IAsyncDisposable
         Assert.Equal("NotFound: no provider gone", refused["reason"]!.GetValue<string>());
 
         Assert.Equal(["B", "A"], Entries(await Ok(HttpMethod.Delete, $"playlists/{id}/entries/{entryIds[1]}")));
+
+        // Some entries, all or none, or every one.
+        var again = (await Ok(HttpMethod.Post, $"playlists/{id}/entries", $$"""{"tracks":[{{Json(a)}},{{Json(b)}}]}"""))
+            .AsArray().Select(e => e!["id"]!.GetValue<long>()).ToArray();
+        await Refused(HttpMethod.Post, $"playlists/{id}/entries/remove", $$"""{"entries":[{{again[2]}},{{entryIds[1]}}]}""",
+            HttpStatusCode.NotFound, "notFound");
+        Assert.Equal(4, Entries(await Ok(HttpMethod.Get, $"playlists/{id}/entries")).Count);
+        Assert.Equal(["B", "B"], Entries(await Ok(HttpMethod.Post, $"playlists/{id}/entries/remove",
+            $$"""{"entries":[{{again[2]}},{{entryIds[0]}}]}""")));
+        await Refused(HttpMethod.Post, $"playlists/{id}/entries/remove", """{"entries":[]}""", HttpStatusCode.BadRequest, "invalidArgument");
+        Assert.Empty(Entries(await Ok(HttpMethod.Post, $"playlists/{id}/entries/remove", "{}")));
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"playlists/{id}")).Status);
 
         await Refused(HttpMethod.Get, $"playlists/{id}/entries", HttpStatusCode.NotFound, "notFound");
@@ -1140,6 +1151,21 @@ public sealed partial class ApiTests : IAsyncDisposable
         Assert.DoesNotContain("radio.example", (await Send(HttpMethod.Get, "stations")).Text, StringComparison.Ordinal);
         await Refused(HttpMethod.Patch, $"stations/{jazz}", """{"folder":999}""", HttpStatusCode.NotFound, "notFound", "no station folder 999");
         await Refused(HttpMethod.Patch, "stations/station:999", """{"folder":0}""", HttpStatusCode.NotFound, "notFound");
+
+        // Edited, a station keeps its id and its folder; its stream URL is never answered.
+        var edited = await Send(HttpMethod.Patch, $"stations/{jazz}",
+            """{"name":" Smooth Jazz ","streamUrl":"http://radio.example/smooth","genre":"jazz"}""");
+        Assert.Equal(HttpStatusCode.OK, edited.Status);
+        Assert.Equal(("Smooth Jazz", jazz, news), (edited.Body!["station"]!["name"]!.GetValue<string>(),
+            edited.Body["station"]!["providerItemId"]!.GetValue<string>(), Of(edited.Body, "folder")));
+        Assert.DoesNotContain("radio.example", edited.Text, StringComparison.Ordinal);
+        Assert.Single((await Ok(HttpMethod.Get, "search?q=smooth&types=all"))["items"]!["stations"]!.AsArray());
+        await Refused(HttpMethod.Patch, $"stations/{jazz}", """{"streamUrl":"http://radio.example/city"}""",
+            HttpStatusCode.Conflict, "alreadyExists");
+        await Refused(HttpMethod.Patch, $"stations/{jazz}", """{"name":" "}""", HttpStatusCode.BadRequest, "invalidArgument");
+        await Refused(HttpMethod.Patch, $"stations/{jazz}", "{}", HttpStatusCode.BadRequest, "invalidArgument");
+        await Ok(HttpMethod.Patch, $"stations/{jazz}", """{"name":"Jazz","folder":0}""");
+        await Ok(HttpMethod.Patch, $"stations/{jazz}", $$"""{"folder":{{news}}}""");
         await Refused(HttpMethod.Patch, $"station-folders/{news}", $$"""{"parent":{{local}}}""", HttpStatusCode.BadRequest, "invalidArgument");
         await Refused(HttpMethod.Post, "station-folders", """{"name":"news"}""", HttpStatusCode.Conflict, "alreadyExists");
         Assert.Null(Of(await Ok(HttpMethod.Patch, $"station-folders/{local}", """{"name":"Town","parent":0}"""), "parent"));

@@ -166,8 +166,16 @@ public sealed record RecommendRequest(Track? Track = null, long? Playlist = null
 // The text of an M3U or PLS file; Folder: where its stations go, null or 0 the top.
 public sealed record StationImport(string Playlist, long? Folder = null);
 
-// Folder 0 moves it to the top.
-public sealed record StationPatch(long Folder);
+// Any of a station's fields; null keeps each, an empty genre clears it, and
+// Folder 0 moves it to the top. Its id stays.
+public sealed record StationPatch(long? Folder = null, string? Name = null, Uri? StreamUrl = null, Uri? Homepage = null,
+    string? Genre = null, Uri? Logo = null);
+
+// Some of a playlist's entries, or every entry when null.
+public sealed record EntriesRemoveRequest(IReadOnlyList<long>? Entries = null);
+
+// A timed play switched on or off, the rest of it kept.
+public sealed record TimedPlayPatch(bool Enabled);
 
 // A station of the webradio provider and the folder it lies in, null at the top.
 public sealed record StationEntry(RadioStation Station, long? Folder);

@@ -350,6 +350,29 @@ public sealed class PlaylistStore(LibraryDatabase database)
             return EntriesOf(c, t, playlist);
         });
 
+    // These entries, all or none, or every entry when null.
+    public Result<IReadOnlyList<PlaylistEntry>, LibraryError> RemoveEntries(long playlist, IReadOnlyList<long>? entries) =>
+        Write((c, t) =>
+        {
+            if (!Exists(c, t, playlist))
+                return NoPlaylist(playlist);
+            if (entries is null)
+            {
+                Execute(c, t, "DELETE FROM playlist_item WHERE playlist_id = $id", ("$id", playlist));
+                return EntriesOf(c, t, playlist);
+            }
+            if (entries.Count == 0)
+                return Result.Fail(LibraryError.InvalidArgument, "entries is empty");
+            foreach (var entry in entries.Distinct())
+            {
+                if (EntryPosition(c, t, playlist, entry) is not { } position)
+                    return NoEntry(playlist, entry);
+                Execute(c, t, "DELETE FROM playlist_item WHERE id = $id", ("$id", entry));
+                Shift(c, t, "playlist_item", "playlist_id = $scope", position + 1, int.MaxValue, -1, playlist);
+            }
+            return EntriesOf(c, t, playlist);
+        });
+
     public Result<IReadOnlyList<PlaylistEntry>, LibraryError> MoveEntry(long playlist, long entry, int index) =>
         Write((c, t) =>
         {

@@ -71,6 +71,36 @@ public sealed partial class ApiTests
     }
 
     [Fact]
+    public async Task A_timed_play_switched_off_keeps_its_definition_and_stops_its_run_at_the_next_tick()
+    {
+        await StartAsync();
+        var scheduler = _host!.Services.GetRequiredService<TimedPlays>();
+        var track = _fake.AddTrack(_dir.Write("A.flac", "A"), "A");
+        var playlist = (await Ok(HttpMethod.Post, "playlists", """{"name":"Morning"}"""))["id"]!.GetValue<long>();
+        await Ok(HttpMethod.Post, $"playlists/{playlist}/entries", Json(new { tracks = new[] { track } }));
+        await Ok(HttpMethod.Put, "zones/living/clients", """{"clients":["roomA"]}""");
+        var day = DateTime.Today.AddDays(3);
+        var dayName = day.DayOfWeek.ToString().ToLowerInvariant();
+        var id = (await Ok(HttpMethod.Post, "timed-plays", $$"""
+            {"name":"Wake","rooms":["roomA"],"playlist":{{playlist}},"volume":0.4,"fadeInSeconds":0,"fadeOutSeconds":0,
+             "blocks":[{"day":"{{dayName}}","start":600,"end":660}]}
+            """))["id"]!.GetValue<long>();
+        await scheduler.TickAsync(day.AddHours(10.5), Ct);
+        Assert.NotNull((await Ok(HttpMethod.Get, $"timed-plays/{id}"))["run"]);
+
+        var off = await Ok(HttpMethod.Patch, $"timed-plays/{id}", """{"enabled":false}""");
+        Assert.Equal((false, 0.4, "Wake"), (off["definition"]!["enabled"]!.GetValue<bool>(),
+            off["definition"]!["volume"]!.GetValue<double>(), off["definition"]!["name"]!.GetValue<string>()));
+        await scheduler.TickAsync(day.AddHours(10.6), Ct);
+        await Until(() => Task.FromResult(_core.All.Any(r => r.Command == "zone.stop")));
+        Assert.Null((await Ok(HttpMethod.Get, $"timed-plays/{id}"))["run"]);
+
+        Assert.True((await Ok(HttpMethod.Patch, $"timed-plays/{id}", """{"enabled":true}"""))["definition"]!["enabled"]!.GetValue<bool>());
+        await Refused(HttpMethod.Patch, $"timed-plays/{id}", "{}", HttpStatusCode.BadRequest, "invalidRequest");
+        await Refused(HttpMethod.Patch, "timed-plays/999", """{"enabled":true}""", HttpStatusCode.NotFound, "notFound");
+    }
+
+    [Fact]
     public async Task A_timed_play_starts_in_rooms_whose_queue_played_to_its_end()
     {
         await StartAsync();
