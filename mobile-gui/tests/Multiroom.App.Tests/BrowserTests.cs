@@ -140,6 +140,30 @@ public sealed class BrowserTests
     }
 
     [Fact]
+    public async Task Section_list_grows_in_place_as_more_loads()
+    {
+        var section = new BrowseNode("qobuz", "new", "New releases", Kind: BrowseKind.Section);
+        BrowseNode Album(int i) => new("qobuz", $"album:{i}", $"Album {i}", Kind: BrowseKind.Album, Playable: true);
+        Track Song(int i) => new("qobuz", $"track:{i}", $"Song {i}", "Artist");
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => Task.FromResult(Reply(
+            r.RequestUri!.Query.Contains("offset=0&", StringComparison.Ordinal)
+                ? new BrowsePage([Album(0), Album(1)], Empty with { Tracks = [Song(0)] }, Node: section, Total: 5)
+                : new BrowsePage([Album(2)], Empty with { Tracks = [Song(1)] }, Node: section, Total: 5)))));
+        var vm = Browser(api); HomeItem? sheet = null; vm.SheetRequested += item => sheet = item;
+        await vm.OpenNodeAsync(new NodeReference("qobuz", "new"), "New releases");
+        var list = vm.SectionList!; var first = list.Rows[0]; var firstTrack = list.Tracks[0];
+
+        await vm.MoreCommand.ExecuteAsync(null);
+        // The rows shown stay (the page would build them all again), the new ones are added.
+        Assert.Same(list, vm.SectionList); Assert.Same(first, list.Rows[0]); Assert.Same(firstTrack, list.Tracks[0]);
+        Assert.Equal(["Album 0", "Album 1", "Album 2"], list.Rows.Select(r => r.Title));
+        Assert.Equal([1, 2], list.Tracks.Select(t => t.Number));
+        // A track plays in the whole list loaded so far.
+        vm.PlayTrackCommand.Execute(firstTrack);
+        Assert.Equal(["Song 0", "Song 1"], sheet!.Items.Tracks!.Select(t => t.Title));
+    }
+
+    [Fact]
     public async Task Browse_lists_the_providers_opens_one_at_its_root_lists_and_climbs_back_up()
     {
         var lists = new BrowseNode[] { new("tidal", "collection", "My collection", Kind: BrowseKind.Root), new("tidal", "mixes", "Mixes", Kind: BrowseKind.Root) };
@@ -156,10 +180,9 @@ public sealed class BrowserTests
             new("qobuz", ProviderState.AuthRequired, "", "Qobuz", ["browse"]),
             new("off", ProviderState.Disabled, "", "Off", ["browse"]),
             new("ai", ProviderState.Ready, "", "No browsing", ["search"])]);
-        Assert.Equal(["Tidal", "TuneIn", "Qobuz"], vm.Sources.Select(s => s.Title));
+        Assert.Equal(["Tidal", "TuneIn"], vm.Sources.Select(s => s.Title));
         Assert.Equal("My collection, Mixes", vm.Sources[0].Summary);
         Assert.Equal(BrowseSource.Radio, vm.Sources[1].Icon);
-        Assert.Equal("Sign in under Providers first", vm.Sources[2].Summary);
         Assert.True(vm.IsSources); Assert.False(vm.IsBrowsing);
 
         // A provider's root is its lists, read from nothing; a list opens as Browse's page.
@@ -288,6 +311,24 @@ public sealed class BrowserTests
         }));
         var vm = Browser(api); await vm.OpenProviderAsync(Provider()); Assert.True(vm.HasMore);
         await vm.MoreCommand.ExecuteAsync(null); Assert.False(vm.HasMore); Assert.Equal(63, vm.Items.Count);
+    }
+
+    [Fact]
+    public async Task Spinner_shows_while_the_next_part_loads()
+    {
+        var call = 0; var next = new TaskCompletionSource<HttpResponseMessage>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => call++ == 0
+            ? Task.FromResult(Reply(new BrowsePage(Enumerable.Range(0, 60).Select(i => new BrowseNode("fourth", i.ToString(), $"Album {i}")).ToArray(), Empty)))
+            : next.Task));
+        var vm = Browser(api); await vm.OpenProviderAsync(Provider());
+        Assert.False(vm.IsLoadingMore);
+        var more = vm.MoreCommand.ExecuteAsync(null);
+        Assert.True(vm.IsLoadingMore);
+        var first = vm.Bands[0];
+        next.SetResult(Reply(new BrowsePage([new BrowseNode("fourth", "60", "Album 60")], Empty))); await more;
+        Assert.False(vm.IsLoadingMore);
+        // The bands shown already are kept (the list would rebuild their rows), the new one added.
+        Assert.Same(first, vm.Bands[0]); Assert.Equal(61, vm.Bands.Count);
     }
 
     [Fact]

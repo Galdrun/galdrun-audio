@@ -450,7 +450,8 @@ public static class ConfigLoader
     }
 
     // Null without an app id. An app id needs its secret, which signs every
-    // stream request, and a secret without an app id would be ignored.
+    // stream request, and a secret without an app id would be ignored. The
+    // private key is optional: without it the sign-in is refused by name.
     private static Result<QobuzSettings?, ConfigError> ResolveQobuz(QobuzOptions qobuz)
     {
         var appId = string.IsNullOrWhiteSpace(qobuz.AppId) ? null : qobuz.AppId.Trim();
@@ -470,7 +471,8 @@ public static class ConfigLoader
             return Result.Fail(ConfigError.OutOfRange,
                 $"providers.qobuz.artworkCacheBytes: at least {QobuzSettings.MinimumArtworkCacheBytes}, was {qobuz.ArtworkCacheBytes}");
         }
-        return new QobuzSettings(appId, secret, qobuz.Quality, qobuz.ArtworkCacheBytes);
+        return new QobuzSettings(appId, secret, qobuz.Quality, qobuz.ArtworkCacheBytes,
+            string.IsNullOrWhiteSpace(qobuz.PrivateKey) ? null : qobuz.PrivateKey.Trim());
     }
 
     // A folder need not exist: a share that is down at startup is the

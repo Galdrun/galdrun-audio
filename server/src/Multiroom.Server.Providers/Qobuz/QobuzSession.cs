@@ -14,14 +14,19 @@ namespace Multiroom.Server.Providers.Qobuz;
 // account holds no streaming subscription).
 internal sealed record QobuzToken(string UserAuthToken, long UserId, string? CountryCode, string? Plan);
 
-// The account is linked by signing in once with its email and password,
-// which go to Qobuz and nowhere else: only the user token Qobuz answers is
-// kept, in `tokenPath`, readable by this account only. Qobuz's token does not
-// expire on a clock; one Qobuz refuses (401) is forgotten, and the owner
-// signs in again.
+// A sign-in started: the Qobuz page to open, and when its state lapses.
+public sealed record QobuzLoginStart(Uri AuthorizeUrl, DateTimeOffset ExpiresAt);
+
+// The account is linked by signing in once on Qobuz's own page, as Qobuz's
+// web player does: the page returns the browser to the redirect with
+// ?code_autorisation=, the code is traded (with the app's private key) for
+// the user token, and only that token is kept, in `tokenPath`, readable by
+// this account only. The redirect carries a single-use state of ours, which
+// alone authorises the callback. Qobuz's token does not expire on a clock;
+// one Qobuz refuses (401) is forgotten, and the owner signs in again.
 //
-// No password, token, app secret or signed URL goes in a message or a log
-// line (rule 7).
+// No code, token, private key, app secret or signed URL goes in a message or
+// a log line (rule 7).
 internal sealed partial class QobuzSession
 {
     private readonly HttpClient _http;
@@ -29,8 +34,13 @@ internal sealed partial class QobuzSession
     private readonly QobuzEndpoints _endpoints;
     private readonly string _tokenPath;
     private readonly ILogger _log;
+    public static readonly TimeSpan LoginLifetime = TimeSpan.FromMinutes(10);
+    public const string CodeParameter = "code_autorisation";
+    private const string SignIn = "sign in on Qobuz's page (POST /api/v1/providers/qobuz/login)";
+
     private volatile QobuzToken? _token;
-    private volatile string _waiting = "sign in with POST /api/v1/providers/qobuz/login";
+    private volatile string _waiting = SignIn;
+    private volatile Pending? _pending;
 
     public QobuzSession(HttpClient http, QobuzSettings settings, QobuzEndpoints endpoints, string tokenPath, ILogger log)
     {
@@ -48,29 +58,83 @@ internal sealed partial class QobuzSession
 
     public void Start() => _token = Load();
 
-    // Signs in with the account's email and password. Qobuz takes the
-    // password as its MD5 hex digest; neither is kept.
-    public async Task<Result<QobuzToken, ProviderError>> LoginAsync(string email, string password,
+    // A new sign-in: Qobuz's page, returning to `redirect` with our state
+    // (an earlier sign-in's state stops counting).
+    public Result<QobuzLoginStart, ProviderError> StartLogin(Uri redirect)
+    {
+        if (_settings.PrivateKey is null)
+            return Result.Fail(ProviderError.InvalidArgument, "providers.qobuz.privateKey is not set in the config file; a Qobuz sign-in needs it");
+        if (!redirect.IsAbsoluteUri || redirect.Scheme is not ("http" or "https"))
+            return Result.Fail(ProviderError.InvalidArgument, "redirectUri: an absolute http or https URL");
+        var state = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        var until = DateTimeOffset.UtcNow + LoginLifetime;
+        _pending = new Pending(state, until);
+        var back = new UriBuilder(redirect);
+        back.Query = (back.Query.Length > 1 ? back.Query[1..] + "&" : "") + $"state={state}";
+        var url = new UriBuilder(_endpoints.SignIn)
+        {
+            Query = $"ext_app_id={Uri.EscapeDataString(_settings.AppId)}&redirect_url={Uri.EscapeDataString(back.Uri.AbsoluteUri)}",
+        };
+        return new QobuzLoginStart(url.Uri, until);
+    }
+
+    // The code from what the owner pasted: the address Qobuz returned to, or
+    // the code alone. Null when there is none.
+    public static string? CodeIn(string? text)
+    {
+        text = text?.Trim();
+        if (string.IsNullOrEmpty(text))
+            return null;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+            return text.Any(char.IsWhiteSpace) ? null : text;
+        foreach (var pair in uri.Query.TrimStart('?').Split('&'))
+        {
+            var at = pair.IndexOf('=', StringComparison.Ordinal);
+            if (at > 0 && pair[..at] == CodeParameter && pair[(at + 1)..] is { Length: > 0 } code)
+                return Uri.UnescapeDataString(code);
+        }
+        return null;
+    }
+
+    // Trades a sign-in's code for the user token. `state` is the redirect's
+    // (the callback, which takes no bearer token); null when the caller is
+    // authorised otherwise (a pasted code). Either way the started sign-in
+    // is used up.
+    public async Task<Result<QobuzToken, ProviderError>> CompleteLoginAsync(string? state, string? code,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
-            return Result.Fail(ProviderError.InvalidArgument, "a Qobuz sign-in needs the email and the password");
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoints.Api, "user/login"));
-        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        var pending = Interlocked.Exchange(ref _pending, null);
+        if (state is not null && (pending is null || pending.Until < DateTimeOffset.UtcNow
+            || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(state), Encoding.UTF8.GetBytes(pending.State))))
         {
-            ["email"] = email.Trim(),
-            ["password"] = Md5(password),
-            ["app_id"] = _settings.AppId,
-        });
-        request.Content = content;
-        var answer = await ExchangeAsync(request, null, cancellationToken).ConfigureAwait(false);
-        if (answer.Status is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest && answer.Json is not null)
-            return Result.Fail(ProviderError.InvalidArgument, $"Qobuz refused the sign-in: {answer.Error}");
-        if (answer.Status != HttpStatusCode.OK || answer.Json is not { } json)
-            return Result.Fail(ProviderError.Unavailable, $"cannot sign in to Qobuz: {answer.Error ?? $"HTTP {(int)answer.Status}"}");
-        var user = json.Get("user");
-        if (json.Text("user_auth_token") is not { } token || user?.Number("id") is not { } userId)
+            return Result.Fail(ProviderError.InvalidArgument, "this Qobuz sign-in is unknown or has expired; start it again");
+        }
+        if (_settings.PrivateKey is not { } privateKey)
+            return Result.Fail(ProviderError.InvalidArgument, "providers.qobuz.privateKey is not set in the config file; a Qobuz sign-in needs it");
+        if (string.IsNullOrWhiteSpace(code))
+            return Result.Fail(ProviderError.InvalidArgument, $"no Qobuz sign-in code ({CodeParameter})");
+
+        var query = $"code={Uri.EscapeDataString(code)}&private_key={Uri.EscapeDataString(privateKey)}";
+        using var callback = new HttpRequestMessage(HttpMethod.Get, new Uri(_endpoints.Api, $"oauth/callback?{query}"));
+        var granted = await ExchangeAsync(callback, null, cancellationToken).ConfigureAwait(false);
+        if (granted.Status is HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest && granted.Json is not null)
+            return Result.Fail(ProviderError.InvalidArgument, $"Qobuz refused the sign-in code: {granted.Error}");
+        if (granted.Status != HttpStatusCode.OK || granted.Json is not { } grant)
+            return Result.Fail(ProviderError.Unavailable, $"cannot sign in to Qobuz: {granted.Error ?? $"HTTP {(int)granted.Status}"}");
+        if (grant.Text("token") is not { } first)
             return Result.Fail(ProviderError.Failed, "Qobuz's sign-in answer has no token");
+
+        // The account behind the token, as the web player reads it next.
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoints.Api, "user/login?extra=partner"));
+        using var empty = new FormUrlEncodedContent([]);
+        request.Content = empty;
+        var answer = await ExchangeAsync(request, new QobuzToken(first, 0, null, null), cancellationToken).ConfigureAwait(false);
+        if (answer.Status != HttpStatusCode.OK || answer.Json is not { } json)
+            return Result.Fail(ProviderError.Unavailable, $"cannot read the Qobuz account: {answer.Error ?? $"HTTP {(int)answer.Status}"}");
+        var user = json.Get("user");
+        var token = json.Text("user_auth_token") ?? first;
+        if (user?.Number("id") is not { } userId)
+            return Result.Fail(ProviderError.Failed, "Qobuz's account answer has no user");
         var parameters = user.Value.Get("credential")?.Get("parameters");
         var plan = parameters is { } p ? p.Text("short_label") ?? p.Text("label") ?? "subscribed" : null;
         var linked = new QobuzToken(token, userId, user.Value.Text("country_code"), plan);
@@ -126,7 +190,7 @@ internal sealed partial class QobuzSession
     {
         if (!ReferenceEquals(Interlocked.CompareExchange(ref _token, null, refused), refused))
             return;
-        _waiting = "Qobuz ended the sign-in; sign in again with POST /api/v1/providers/qobuz/login";
+        _waiting = $"Qobuz ended the sign-in; {SignIn}";
         LogForgotten(_log);
         try
         {
@@ -222,7 +286,7 @@ internal sealed partial class QobuzSession
         }
     }
 
-    // Qobuz's protocol names MD5 for the password and the request signature;
+    // Qobuz's protocol names MD5 for the request signature;
     // nothing here relies on it for security.
 #pragma warning disable CA5351
     private static string Md5(string text) =>
@@ -239,4 +303,9 @@ internal sealed partial class QobuzSession
     private static partial void LogTokenFileFailed(ILogger log, string path, string reason);
 
     private readonly record struct Answer(HttpStatusCode Status, JsonElement? Json, string? Error);
+
+    private sealed record Pending(string State, DateTimeOffset Until)
+    {
+        public override string ToString() => nameof(Pending);
+    }
 }

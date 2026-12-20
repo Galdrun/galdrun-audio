@@ -93,8 +93,10 @@ public sealed partial class SearchViewModel(Func<Func<MultiroomClient, Cancellat
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasQuery), nameof(ShowClear))] private string _query = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsTracks), nameof(IsArtists), nameof(IsAlbums), nameof(IsMore), nameof(MoreLabel), nameof(RecentOfKind), nameof(HasRecent))]
     private SearchKind _kind = Tracks;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowClear))] private bool _isSearching;
-    [ObservableProperty] private bool _hasMore;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowClear), nameof(IsLoadingMore))] private bool _isSearching;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsLoadingMore))] private bool _hasMore;
+    // The next part of the results is read: a spinner as their last row.
+    public bool IsLoadingMore => HasMore && IsSearching;
     // What was searched and how much was found, over the results.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasStatus))] private string _status = "";
     // The providers that failed to answer.

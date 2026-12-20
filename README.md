@@ -111,11 +111,12 @@ to third parties, can stop working at any time, and Qobuz's terms may not permit
 
 - You need your own paid Qobuz streaming subscription; tracks your account may
   only preview are not played.
-- Galdrun ships **no** Qobuz app ID or secret; you enter your own in the server's
-  config file (`providers.qobuz.appId`, `appSecret`). Please don't ask for or
-  post them in issues.
-- You sign in once on the server's Services page with your Qobuz email and
-  password. They are sent to Qobuz only; the server keeps just Qobuz's sign-in token.
+- Galdrun ships **no** Qobuz app ID, secret or private key; you enter your own in
+  the server's config file (`providers.qobuz.appId`, `appSecret`, `privateKey`).
+  Please don't ask for or post them in issues.
+- You sign in once on Qobuz's own page, opened from the server's Services page or
+  the app. If that page cannot return to the server, paste the address it shows
+  afterwards into the field below the button. The server keeps just Qobuz's sign-in token.
 - Tracks are held only while they play, as with Tidal. Galdrun is not a downloader.
 - You use it at your own risk and are responsible for following Qobuz's terms.
 

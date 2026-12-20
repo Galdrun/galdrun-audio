@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Multiroom.Server.Abstractions;
 using Multiroom.Server.Providers.Tidal;
 
@@ -17,7 +18,8 @@ namespace Multiroom.Server.Providers.Qobuz;
 // - "collection": the account's own playlists and favourite albums, artists
 //   and tracks, as sections; each "collection/<part>" is paged.
 // - "artist:<id>": albums and similar artists, as sections; each
-//   "artist:<id>/<part>" is paged.
+//   "artist:<id>/<part>" is paged. The albums are those the artist is a main
+//   artist of (ArtistAlbumsAsync).
 // - "album:<id>", "playlist:<id>": their tracks, with a header.
 // Albums, playlists and the collection's tracks can be queued as a whole:
 // ExpandAsync pages through them.
@@ -101,6 +103,16 @@ public sealed partial class QobuzProvider
         if (ArtistPart(nodeId) is { } artistPart)
         {
             var p = ArtistParts.First(a => a.Part == artistPart.Part);
+            if (p.Part == "albums")
+            {
+                var albums = await ArtistAlbumsAsync(artistPart.Artist, request.Offset, request.Limit, nodeId, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!albums.IsSuccess)
+                    return albums.Failure;
+                var section = Section(p.Title, albums.Value, p.Holds, null);
+                return new BrowsePage(section.Nodes, section.Items, Node(nodeId, p.Title, BrowseKind.Section), section.Total,
+                    Layout: section.Layout);
+            }
             return await ListAsync(p.Path, [("artist_id", Invariant(artistPart.Artist)), .. p.Query], p.Holds, nodeId,
                 p.Title, request, cancellationToken).ConfigureAwait(false);
         }
@@ -234,8 +246,10 @@ public sealed partial class QobuzProvider
     {
         if (request.Offset != 0)
             return Result.Fail(ProviderError.InvalidArgument, $"{nodeId} is a page of sections; each pages on its own");
-        var asked = ArtistParts.Select(p => Get(p.Path, [("artist_id", Invariant(artist)), .. p.Query], 0, request.Limit,
-            $"{nodeId} {p.Title}", cancellationToken)).ToList();
+        var asked = ArtistParts.Select(p => p.Part == "albums"
+            ? ArtistAlbumsAsync(artist, 0, request.Limit, $"{nodeId} {p.Title}", cancellationToken)
+            : Get(p.Path, [("artist_id", Invariant(artist)), .. p.Query], 0, request.Limit,
+                $"{nodeId} {p.Title}", cancellationToken)).ToList();
         var answers = await Task.WhenAll(asked).ConfigureAwait(false);
         // The artist's own answer (its albums) must come; similar artists
         // Qobuz does not have (404) are left out.
@@ -257,6 +271,52 @@ public sealed partial class QobuzProvider
                 Unplayable: "an artist is opened, not queued")
             : Node(nodeId, "Artist", BrowseKind.Artist);
         return new BrowsePage([], CatalogItems.Empty, header, Sections: sections);
+    }
+
+    // The artist's answer with only the albums it is a main artist of (with
+    // co-main artists too): Qobuz lists its featured, remixer and uncredited
+    // ones among them. The whole list is read, 500 at a time and at most
+    // MaxArtistAlbums, so that the page and the total count only those.
+    private const int MaxArtistAlbums = 2000;
+
+    private async Task<Result<JsonElement, ProviderError>> ArtistAlbumsAsync(long artist, int offset, int limit, string what,
+        CancellationToken cancellationToken)
+    {
+        JsonElement? first = null;
+        var kept = new List<JsonElement>();
+        var read = 0;
+        while (read < MaxArtistAlbums)
+        {
+            var answer = await _session.GetAsync("artist/get", [("artist_id", Invariant(artist)), ("extra", "albums"),
+                ("offset", Invariant(read)), ("limit", "500")], what, cancellationToken).ConfigureAwait(false);
+            if (!answer.IsSuccess)
+                return answer.Failure;
+            first ??= answer.Value;
+            var list = answer.Value.Get("albums");
+            var items = Items(list).ToList();
+            kept.AddRange(items.Where(a => IsMainArtist(a, artist)));
+            read += items.Count;
+            if (items.Count == 0 || read >= (Total(list) ?? 0))
+                break;
+        }
+        var page = JsonNode.Parse(first!.Value.GetRawText())!.AsObject();
+        page["albums"] = new JsonObject
+        {
+            ["offset"] = offset,
+            ["limit"] = limit,
+            ["total"] = kept.Count,
+            ["items"] = new JsonArray([.. kept.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 100)).Select(a => JsonNode.Parse(a.GetRawText()))]),
+        };
+        return JsonSerializer.SerializeToElement(page);
+    }
+
+    // An album without the credits list is kept: nothing says it is not the artist's.
+    private static bool IsMainArtist(JsonElement album, long artist)
+    {
+        if (album.Get("artists") is not { ValueKind: JsonValueKind.Array } artists)
+            return true;
+        return artists.EnumerateArray().Any(a => a.Number("id") == artist && a.Get("roles") is { ValueKind: JsonValueKind.Array } roles
+            && roles.EnumerateArray().Any(r => r.ValueKind == JsonValueKind.String && r.GetString() == "main-artist"));
     }
 
     // An album's or a playlist's tracks, under its own node as the header.

@@ -193,6 +193,7 @@
         <TextBlock Text="{Binding Summary}" Classes="muted" IsVisible="{Binding Summary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="8,0,0,8" />
         <ItemsControl ItemsSource="{Binding SectionList.Rows, FallbackValue={x:Null}}" ItemTemplate="{StaticResource NodeRow}" />
         <ItemsControl ItemsSource="{Binding SectionList.Tracks, FallbackValue={x:Null}}" ItemTemplate="{StaticResource TrackRow}" />
+        <Arc Classes="busy" Width="28" Height="28" IsVisible="{Binding IsLoadingMore}" Margin="0,12" AutomationProperties.Name="Loading more" />
       </StackPanel>
     </ScrollViewer>
     <!-- The list: covers as Home's (artwork with its title on a shade), other rows as an artist page's. A tap opens
@@ -204,6 +205,15 @@
           <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="Transparent" /></Style>
         </ListBox.Styles>
+        <!-- Fluent's template with a last row under the items: a spinner while more of the list is read. -->
+        <ListBox.Template><ControlTemplate TargetType="ListBox">
+          <ScrollViewer Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
+            <StackPanel>
+              <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+              <Arc Classes="busy" Width="28" Height="28" IsVisible="{Binding IsLoadingMore}" x:DataType="vm:BrowserViewModel" Margin="0,12" AutomationProperties.Name="Loading more" />
+            </StackPanel>
+          </ScrollViewer>
+        </ControlTemplate></ListBox.Template>
         <ListBox.ItemTemplate><DataTemplate x:DataType="vm:MediaBand">
           <ItemsControl ItemsSource="{Binding Cards}" HorizontalAlignment="Stretch">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding Columns}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

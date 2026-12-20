@@ -17,6 +17,20 @@ public partial class BrowserView : UserControl
         FastScroll.PointerMoved += (_, e) => { if (_scrubbing) Scrub(e.GetPosition(FastScroll).Y); };
         FastScroll.PointerReleased += (_, _) => EndScrub();
         FastScroll.PointerCaptureLost += (_, _) => EndScrub();
+        DataContextChanged += (_, _) =>
+        {
+            if (_model is { } old) old.PropertyChanged -= ModelChanged;
+            _model = DataContext as BrowserViewModel;
+            if (_model is { } now) now.PropertyChanged += ModelChanged;
+        };
+    }
+
+    // Another page opens at its top, not where the last one of its kind was left (not on a refresh or more rows).
+    private BrowserViewModel? _model;
+    private void ModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(BrowserViewModel.IsOpening) || _model is not { IsOpening: true }) return;
+        foreach (var page in new[] { SectionPage, AlbumPage, ArtistPage, ListScroll }) if (page is not null) page.Offset = default;
     }
 
     // The fast scroller: pressed, the drag is its own (not the list's scroll, not the menu's swipe).

@@ -97,7 +97,11 @@
   <!-- Rows of one height, made once and given result after result while scrolling (RecyclingRowPanel); near the end
        the next page loads. -->
   <ScrollViewer x:Name="ResultScroll" Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
-   <vm:RecyclingRowPanel x:Name="ResultList" ItemsSource="{Binding Results}" VerticalAlignment="Top" />
+   <StackPanel VerticalAlignment="Top">
+    <vm:RecyclingRowPanel x:Name="ResultList" ItemsSource="{Binding Results}" />
+    <!-- While more of the results are read: a spinner as their last row. -->
+    <Arc Classes="busy" Width="28" Height="28" IsVisible="{Binding IsLoadingMore}" Margin="0,12" AutomationProperties.Name="Loading more" />
+   </StackPanel>
   </ScrollViewer>
   <TextBlock Grid.Row="3" Text="Find music, radio and books in all your sources." IsVisible="{Binding !HasQuery}" Classes="muted"
    TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" />

@@ -427,8 +427,18 @@ public sealed partial class PlaybackViewModel : ObservableObject
             if (zone is null) return;
             if (silent) throw new ApiException(System.Net.HttpStatusCode.Conflict, "notConnected",
                 $"No device in {ZoneNameOf(zone)} is connected. Turn a device on and try again.");
-            await api.TransportAsync(zone, action, null, ct);
+            var response = await api.TransportAsync(zone, action, null, ct);
+            ct.ThrowIfCancellationRequested();
+            // At once, not after the event's refresh: the icon flips as the spinner ends.
+            ApplyQueue(zone, response);
         });
+    }
+    private void ApplyQueue(string zone, JsonElement? response)
+    {
+        QueueState? queue = null;
+        try { queue = response?.Deserialize<QueueState>(MultiroomClient.Json); } catch (JsonException) { }
+        if (queue is not null && queue.Zone == zone && SelectedZone == zone)
+            Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
     }
     public Task SetZoneVolumeAsync() => _zoneVolumeSend.SendAsync(() => ZoneVolume, async (volume, api, ct) =>
     {
@@ -475,10 +485,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
                 var response = await api.SeekAsync(zone, item, 0, ct);
                 ct.ThrowIfCancellationRequested();
                 // At once, not at the next event: the position jumps back as the button is pressed.
-                QueueState? queue = null;
-                try { queue = response?.Deserialize<QueueState>(MultiroomClient.Json); } catch (JsonException) { }
-                if (queue is not null && queue.Zone == zone && SelectedZone == zone)
-                    Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
+                ApplyQueue(zone, response);
             });
         }
         finally { PendingTransport = null; }

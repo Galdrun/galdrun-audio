@@ -505,12 +505,16 @@
         </div>
         <form id="qobuzForm" class="room-row-content fields" autocomplete="off">
           <span class="field-label" data-i18n="common.status"></span><div id="qobuzState" class="value" role="status" aria-live="polite"></div>
-          <label for="qobuzEmail" data-i18n="services.qobuzEmail"></label><input id="qobuzEmail" name="email" type="email" autocomplete="username" required>
-          <label for="qobuzPassword" data-i18n="services.qobuzPassword"></label><input id="qobuzPassword" name="password" type="password" autocomplete="current-password" required>
           <span></span>
           <div class="form-actions start">
-            <button class="primary" data-i18n="services.qobuzSignInButton"></button>
+            <button id="qobuzLogin" type="button" class="primary" data-i18n="services.qobuzSignInButton"></button>
           </div>
+          <label for="qobuzCode" data-i18n="services.qobuzCode"></label><input id="qobuzCode" name="code" autocomplete="off" required>
+          <span></span>
+          <div class="form-actions start">
+            <button data-i18n="services.qobuzComplete"></button>
+          </div>
+          <span></span><p id="qobuzLoginNote" class="small"></p>
         </form>
       </section>
       <section class="room-row">

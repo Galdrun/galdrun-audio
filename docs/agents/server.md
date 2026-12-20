@@ -179,8 +179,14 @@ Keep ownership straight when changing settings:
   `Web/Media/MediaHandles.cs` retires handles after the core is done.
 - Online service providers keep their app credentials in the config file only
   (`providers.tidal`, `providers.qobuz`); the account is linked through REST
-  (`Web/Api/ApiEndpoint.Tidal.cs` device code, `ApiEndpoint.Qobuz.cs` email and
-  password, of which only Qobuz's user token is kept in `<dataDirectory>/qobuz/token.json`).
+  (`Web/Api/ApiEndpoint.Tidal.cs` device code; `ApiEndpoint.Qobuz.cs` Qobuz's own
+  sign-in page, as its web player: `POST providers/qobuz/login` starts it, Qobuz
+  returns to `GET providers/qobuz/login/callback` (no bearer token; our single-use
+  `state` authorises it) with `code_autorisation`, or the app posts the pasted
+  address to `providers/qobuz/login/complete`; the code is traded with
+  `providers.qobuz.privateKey` via `oauth/callback`, and only Qobuz's user token is
+  kept in `<dataDirectory>/qobuz/token.json`). Qobuz no longer accepts email and
+  password sign-in.
   Qobuz is registered only with an app id. Encrypted (DRM) streams are refused,
   never decrypted: that is why Deezer, whose full streams are all encrypted, has
   no provider.

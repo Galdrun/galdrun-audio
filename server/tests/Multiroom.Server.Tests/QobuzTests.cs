@@ -5,7 +5,7 @@ using Multiroom.Server.Providers.Streaming;
 
 namespace Multiroom.Server.Tests;
 
-// The Qobuz provider against FakeQobuz: sign-in by email and password, the
+// The Qobuz provider against FakeQobuz: sign-in on Qobuz's page, the
 // catalog normalized into the domain model, signed file URLs streamed through
 // the provider's StreamWindow, and cover art. Nothing here touches the network.
 public sealed class QobuzTests : IAsyncDisposable
@@ -36,22 +36,72 @@ public sealed class QobuzTests : IAsyncDisposable
         var refused = await provider.SearchAsync("miles", SearchKinds.All, 0, 10, Ct);
         Assert.Equal(ProviderError.Unavailable, refused.Failure.Code);
 
-        var wrong = await provider.LoginAsync(FakeQobuz.Email, "wrong", Ct);
-        Assert.Equal(ProviderError.InvalidArgument, wrong.Failure.Code);
-        Assert.Contains("Invalid username", wrong.Failure.Detail, StringComparison.Ordinal);
+        // Qobuz's page, returning to the redirect with our state added.
+        var start = provider.StartLogin(new Uri("http://house.test:4725/back?x=1")).Value;
+        var query = System.Web.HttpUtility.ParseQueryString(start.AuthorizeUrl.Query);
+        Assert.Equal(new Uri(qobuz.BaseUri, "signin/oauth").AbsoluteUri, start.AuthorizeUrl.GetLeftPart(UriPartial.Path));
+        Assert.Equal(FakeQobuz.AppId, query["ext_app_id"]);
+        var back = new Uri(query["redirect_url"]!);
+        var state = System.Web.HttpUtility.ParseQueryString(back.Query)["state"]!;
+        Assert.StartsWith("http://house.test:4725/back?x=1&state=", back.AbsoluteUri, StringComparison.Ordinal);
 
-        var ready = await provider.LoginAsync(FakeQobuz.Email, FakeQobuz.Password, Ct);
+        // A wrong state is refused and uses the sign-in up.
+        Assert.Equal(ProviderError.InvalidArgument, (await provider.CompleteLoginAsync("other", FakeQobuz.Code, Ct)).Failure.Code);
+        Assert.Equal(ProviderError.InvalidArgument, (await provider.CompleteLoginAsync(state, FakeQobuz.Code, Ct)).Failure.Code);
+        Assert.Empty(qobuz.Logins);
+
+        state = System.Web.HttpUtility.ParseQueryString(new Uri(System.Web.HttpUtility.ParseQueryString(
+            provider.StartLogin(new Uri("http://house.test/cb")).Value.AuthorizeUrl.Query)["redirect_url"]!).Query)["state"]!;
+        var wrong = await provider.CompleteLoginAsync(state, "bad-code", Ct);
+        Assert.Equal(ProviderError.InvalidArgument, wrong.Failure.Code);
+        Assert.Contains("Invalid code", wrong.Failure.Detail, StringComparison.Ordinal);
+
+        // A pasted code needs no state.
+        var ready = await provider.CompleteLoginAsync(null, FakeQobuz.Code, Ct);
         Assert.Equal(ProviderState.Ready, ready.Value.State);
         Assert.StartsWith("user 4711 (DE, Studio), quality Lossless;", ready.Value.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain(qobuz.Token!, ready.Value.Detail, StringComparison.Ordinal);
-        // Qobuz is sent the password's digest only, and nothing keeps it.
-        Assert.All(qobuz.Logins, l => Assert.NotEqual(FakeQobuz.Password, l["password"]));
+        Assert.Equal(FakeQobuz.PrivateKey, qobuz.Logins.Last()["private_key"]);
         var kept = await File.ReadAllTextAsync(Path.Combine(Directory, "token.json"), Ct);
         Assert.Contains(qobuz.Token!, kept, StringComparison.Ordinal);
-        Assert.DoesNotContain(FakeQobuz.Password, kept, StringComparison.Ordinal);
-        Assert.DoesNotContain(FakeQobuz.Md5(FakeQobuz.Password), kept, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeQobuz.Code, kept, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeQobuz.PrivateKey, kept, StringComparison.Ordinal);
 
         Assert.Equal(ProviderState.Ready, (await Provider().GetStatusAsync(Ct)).State);
+    }
+
+    [Theory]
+    [InlineData("http://house.test/back?state=s&code_autorisation=ab%2Bc", "ab+c")]
+    [InlineData("  sign-in-code ", "sign-in-code")]
+    [InlineData("https://play.qobuz.com/discover", null)]
+    [InlineData("two words", null)]
+    [InlineData("", null)]
+    public void A_pasted_address_or_code_gives_the_code(string text, string? code) =>
+        Assert.Equal(code, QobuzProvider.CodeIn(text));
+
+    [Fact]
+    public async Task Without_the_private_key_no_sign_in_starts()
+    {
+        var qobuz = await QobuzAsync();
+        using var provider = new QobuzProvider(new QobuzSettings(FakeQobuz.AppId, FakeQobuz.AppSecret, QobuzQuality.Lossless, 1024 * 1024),
+            new StreamingSettings(TrackBuffer.Memory, StreamingSettings.DefaultWindowBytes, Path.Combine(_dir.Path, "streams")),
+            Directory, NullLogger.Instance, qobuz.Endpoints);
+        Assert.Contains("providers.qobuz.privateKey", provider.StartLogin(new Uri("http://house.test/")).Failure.Detail, StringComparison.Ordinal);
+        Assert.Equal(ProviderError.InvalidArgument, (await provider.CompleteLoginAsync(null, FakeQobuz.Code, Ct)).Failure.Code);
+    }
+
+    [Fact]
+    public async Task An_artists_albums_are_those_it_is_a_main_artist_of()
+    {
+        await SignedInAsync();
+        var provider = Provider();
+        var page = (await provider.BrowseAsync(new BrowseRequest("artist:55", 0, 10), Ct)).Value;
+        var albums = Assert.Single(page.Sections!);
+        Assert.Equal(["Kind of Blue", "Shared", "Uncredited"], albums.Nodes.Select(n => n.Title));
+        Assert.Equal(3, albums.Total);
+
+        var second = (await provider.BrowseAsync(new BrowseRequest("artist:55/albums", 1, 1), Ct)).Value;
+        Assert.Equal(("Shared", 3), (Assert.Single(second.Nodes).Title, second.Total));
     }
 
     [Fact]
@@ -156,13 +206,14 @@ public sealed class QobuzTests : IAsyncDisposable
     private async Task<FakeQobuz> SignedInAsync()
     {
         var qobuz = await QobuzAsync();
-        Assert.True((await Provider().LoginAsync(FakeQobuz.Email, FakeQobuz.Password, Ct)).IsSuccess);
+        Assert.True((await Provider().CompleteLoginAsync(null, FakeQobuz.Code, Ct)).IsSuccess);
         return qobuz;
     }
 
     private QobuzProvider Provider()
     {
-        var provider = new QobuzProvider(new QobuzSettings(FakeQobuz.AppId, FakeQobuz.AppSecret, QobuzQuality.Lossless, 1024 * 1024),
+        var provider = new QobuzProvider(new QobuzSettings(FakeQobuz.AppId, FakeQobuz.AppSecret, QobuzQuality.Lossless, 1024 * 1024,
+            FakeQobuz.PrivateKey),
             new StreamingSettings(TrackBuffer.Memory, StreamingSettings.DefaultWindowBytes, Path.Combine(_dir.Path, "streams")),
             Directory, NullLogger.Instance, _qobuz!.Endpoints);
         provider.Start();

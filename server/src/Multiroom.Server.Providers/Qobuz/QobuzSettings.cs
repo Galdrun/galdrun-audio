@@ -13,8 +13,10 @@ public enum QobuzQuality
 
 // providers.qobuz, resolved. A class, not a record: a record's ToString would
 // print the app secret (rule 7). The provider is registered only with an
-// app id; the secret signs the file URL requests.
-public sealed class QobuzSettings(string appId, string appSecret, QobuzQuality quality, long artworkCacheBytes)
+// app id; the secret signs the file URL requests, the private key trades a
+// sign-in's code for the user token (null: the account cannot be signed in).
+public sealed class QobuzSettings(string appId, string appSecret, QobuzQuality quality, long artworkCacheBytes,
+    string? privateKey = null)
 {
     public const long DefaultArtworkCacheBytes = 64L * 1024 * 1024;
     public const long MinimumArtworkCacheBytes = 1024 * 1024;
@@ -23,15 +25,19 @@ public sealed class QobuzSettings(string appId, string appSecret, QobuzQuality q
 
     public string AppSecret { get; } = appSecret;
 
+    public string? PrivateKey { get; } = privateKey;
+
     public QobuzQuality Quality { get; } = quality;
 
     public long ArtworkCacheBytes { get; } = artworkCacheBytes;
 }
 
-// Where Qobuz is. Only a test points these anywhere else.
-public sealed record QobuzEndpoints(Uri Api, Uri Images)
+// Where Qobuz is: its API, its images and the page the owner signs in on.
+// Only a test points these anywhere else.
+public sealed record QobuzEndpoints(Uri Api, Uri Images, Uri SignIn)
 {
     public static QobuzEndpoints Default { get; } = new(
         new Uri("https://www.qobuz.com/api.json/0.2/"),
-        new Uri("https://static.qobuz.com/images/"));
+        new Uri("https://static.qobuz.com/images/"),
+        new Uri("https://www.qobuz.com/signin/oauth"));
 }

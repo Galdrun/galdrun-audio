@@ -331,14 +331,37 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         TidalState = ServiceState(ClientRow.Property(result, "status")?.Clone());
         if (ClientRow.Property(result, "login") is null) { _tidalPoll.Stop(); TidalCode = ""; UpdateSummaries(); }
     });
-    [ObservableProperty] private string _qobuzEmail = "";
-    [ObservableProperty] private string _qobuzPassword = "";
-    // The email and password go to the server once; only Qobuz's token is kept.
+    // The address Qobuz's page returned to (or its code), pasted when that page cannot reach the server.
+    [ObservableProperty] private string _qobuzCode = "";
+    // How the sign-in goes: waiting, or the server's refusal in its own words (they name no secret).
+    [ObservableProperty] private string _qobuzNote = "";
+    // Qobuz signs in on its own page, which returns to the server's callback at the address this app reaches it;
+    // meanwhile the server is asked every 2 s until Qobuz is ready or the sign-in expired, while Qobuz shows.
     [RelayCommand] private Task QobuzSignInAsync() => Execute(async (api, ct) =>
     {
-        var body = new { email = QobuzEmail.Trim(), password = QobuzPassword };
-        QobuzPassword = "";
-        QobuzState = ServiceState(await api.SendJsonAsync(HttpMethod.Post, "providers/qobuz/login", body, ct));
+        var redirect = new Uri(api.BaseUri, "/api/v1/providers/qobuz/login/callback").AbsoluteUri;
+        JsonElement? start;
+        try { start = await api.SendJsonAsync(HttpMethod.Post, "providers/qobuz/login", new { redirectUri = redirect }, ct); }
+        catch (ApiException refused) { QobuzNote = refused.ServerMessage ?? refused.Message; return; }
+        if (ClientRow.Text(start, "authorizeUrl") is not { } text || !Uri.TryCreate(text, UriKind.Absolute, out var url)) return;
+        QobuzNote = "Sign in on the Qobuz page. If it then shows an error or cannot load, copy its address into the field below.";
+        OpenUrl?.Invoke(url);
+        var until = DateTimeOffset.TryParse(ClientRow.Text(start, "expiresAt"), out var e) ? e : DateTimeOffset.Now.AddMinutes(10);
+        while (DateTimeOffset.Now < until && Section == Qobuz)
+        {
+            await Task.Delay(2000, ct);
+            var status = await api.JsonAsync("providers/qobuz/login", ct);
+            if (ClientRow.Text(status, "state") != "ready") continue;
+            QobuzState = ServiceState(status); QobuzNote = ""; UpdateSummaries();
+            break;
+        }
+    });
+    [RelayCommand] private Task QobuzCompleteAsync() => Execute(async (api, ct) =>
+    {
+        var body = new { code = QobuzCode.Trim() };
+        QobuzCode = "";
+        try { QobuzState = ServiceState(await api.SendJsonAsync(HttpMethod.Post, "providers/qobuz/login/complete", body, ct)); QobuzNote = ""; }
+        catch (ApiException e) { QobuzNote = e.ServerMessage ?? e.Message; }
         UpdateSummaries();
     });
 

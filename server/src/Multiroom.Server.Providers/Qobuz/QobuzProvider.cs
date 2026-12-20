@@ -88,11 +88,21 @@ public sealed partial class QobuzProvider : IProvider, ISearchProvider, IBrowseP
     // Reads the kept sign-in.
     public void Start() => _session.Start();
 
-    // Signs the account in; the answer is the status after it.
-    public async Task<Result<ProviderStatus, ProviderError>> LoginAsync(string email, string password,
+    // The redirect's parameter that carries the sign-in's code.
+    public const string CodeParameter = QobuzSession.CodeParameter;
+
+    // The code in what the owner pasted (the address or the code alone).
+    public static string? CodeIn(string? text) => QobuzSession.CodeIn(text);
+
+    // Starts a sign-in on Qobuz's page, which returns to `redirect`.
+    public Result<QobuzLoginStart, ProviderError> StartLogin(Uri redirect) => _session.StartLogin(redirect);
+
+    // Completes it with the code Qobuz returned; the answer is the status
+    // after it. `state` as QobuzSession.CompleteLoginAsync takes it.
+    public async Task<Result<ProviderStatus, ProviderError>> CompleteLoginAsync(string? state, string? code,
         CancellationToken cancellationToken)
     {
-        var login = await _session.LoginAsync(email, password, cancellationToken).ConfigureAwait(false);
+        var login = await _session.CompleteLoginAsync(state, code, cancellationToken).ConfigureAwait(false);
         return login.IsSuccess ? await GetStatusAsync(cancellationToken).ConfigureAwait(false) : login.Failure;
     }
 

@@ -374,6 +374,28 @@ public sealed class LayoutTests
     }
 
     [AvaloniaFact]
+    public async Task Another_section_opens_at_its_top()
+    {
+        BrowsePage Section(string id) => new(Enumerable.Range(0, 60).Select(i => new BrowseNode("qobuz", $"{id}:{i}", $"Album {i}", Kind: BrowseKind.Album, Playable: true)).ToArray(),
+            BrowserTests.Empty, Node: new BrowseNode("qobuz", id, id, Kind: BrowseKind.Section), Total: 60);
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => Task.FromResult(BrowserTests.Reply(
+            Section(r.RequestUri!.Query.Contains("node=popular", StringComparison.Ordinal) ? "popular" : "new")))));
+        var model = BrowserTests.Browser(api);
+        var browser = new BrowserView { DataContext = model }; var window = new Window { Width = 460, Height = 800, Content = browser };
+        try
+        {
+            window.Show();
+            await model.OpenNodeAsync(new NodeReference("qobuz", "new"), "New releases"); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            var page = browser.FindControl<ScrollViewer>("SectionPage")!;
+            page.Offset = new Vector(0, 2000); window.UpdateLayout();
+            Assert.True(page.Offset.Y > 0);
+            await model.OpenNodeAsync(new NodeReference("qobuz", "popular"), "Most streamed"); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, page.Offset.Y);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task Grid_sections_are_rendered_and_large_pages_are_virtualized()
     {
         using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => Task.FromResult(BrowserTests.Reply(

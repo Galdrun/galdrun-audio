@@ -137,6 +137,31 @@ public sealed class SettingsPagesTests
         Assert.Equal("", settings.RestartNote);
     }
 
+    // Qobuz's sign-in: the pasted address goes to the server once and is cleared; a refusal shows the server's words.
+    [Fact]
+    public async Task Qobuz_completes_with_the_pasted_address_and_shows_why_it_was_refused()
+    {
+        var sent = new List<string>();
+        var refuse = true;
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
+        {
+            sent.Add($"{r.Method} {r.RequestUri!.AbsolutePath} {(r.Content is null ? "" : await r.Content.ReadAsStringAsync(ct))}".Trim());
+            return refuse
+                ? FakeHttp.Json("""{"error":"invalidArgument","message":"Qobuz refused the sign-in code"}""", HttpStatusCode.BadRequest)
+                : FakeHttp.Json("""{"state":"ready","detail":"user 1"}""");
+        }));
+        var providers = new ProvidersViewModel(a => a(api, Ct)) { SendDelay = TimeSpan.Zero };
+        providers.QobuzCode = " https://play.qobuz.com/discover?code_autorisation=c1 ";
+        await providers.QobuzCompleteCommand.ExecuteAsync(null);
+        Assert.Equal("""POST /api/v1/providers/qobuz/login/complete {"code":"https://play.qobuz.com/discover?code_autorisation=c1"}""", sent.Single());
+        Assert.Equal("", providers.QobuzCode);
+        Assert.Equal("Qobuz refused the sign-in code", providers.QobuzNote);
+
+        refuse = false; providers.QobuzCode = "c2";
+        await providers.QobuzCompleteCommand.ExecuteAsync(null);
+        Assert.Equal(("Ready", ""), (providers.QobuzState, providers.QobuzNote));
+    }
+
     [Fact]
     public async Task Providers_read_the_server_and_send_one_setting_at_a_time()
     {

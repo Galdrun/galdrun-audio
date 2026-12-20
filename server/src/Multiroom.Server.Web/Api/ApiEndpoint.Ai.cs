@@ -141,7 +141,7 @@ public sealed partial class ApiEndpoint
         }
         else
         {
-            redirect = LoginCallbackUri;
+            redirect = LocalUri(LoginCallbackPath);
         }
         return Answer(ai.StartLogin(id, redirect));
     }
@@ -164,21 +164,20 @@ public sealed partial class ApiEndpoint
     private async Task<IResult> RemoveClientAsync(string id, HttpContext context) =>
         Answer(await ai.RemoveClientAsync(id, context.RequestAborted).ConfigureAwait(false));
 
-    // The callback as a browser on this machine reaches it: a wildcard bind
+    // A callback as a browser on this machine reaches it: a wildcard bind
     // is reached on loopback.
-    private Uri LoginCallbackUri
+    private Uri LocalUri(string path)
     {
-        get
-        {
-            var builder = new UriBuilder(BaseUri!);
-            if (options.Bind.Equals(IPAddress.Any) || options.Bind.Equals(IPAddress.IPv6Any))
-                builder.Host = "127.0.0.1";
-            return new Uri(builder.Uri, LoginCallbackPath);
-        }
+        var builder = new UriBuilder(BaseUri!);
+        if (options.Bind.Equals(IPAddress.Any) || options.Bind.Equals(IPAddress.IPv6Any))
+            builder.Host = "127.0.0.1";
+        return new Uri(builder.Uri, path);
     }
 
+    // The AI and Qobuz logins' redirects.
     private static bool IsLoginCallback(HttpRequest request) =>
-        HttpMethods.IsGet(request.Method) && request.Path.Equals(LoginCallbackPath, StringComparison.Ordinal);
+        HttpMethods.IsGet(request.Method) && (request.Path.Equals(LoginCallbackPath, StringComparison.Ordinal)
+            || request.Path.Equals(QobuzCallbackPath, StringComparison.Ordinal));
 
     // The assistant's microphone (speech.recognition server): WAV in, the
     // words spoken out, by the speech settings' provider and model.

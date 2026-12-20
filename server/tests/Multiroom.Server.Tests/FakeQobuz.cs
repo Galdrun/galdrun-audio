@@ -20,8 +20,8 @@ internal sealed class FakeQobuz : IAsyncDisposable
 {
     public const string AppId = "fixture-app";
     public const string AppSecret = "fixture-secret";
-    public const string Email = "listener@example.test";
-    public const string Password = "pass-word";
+    public const string PrivateKey = "fixture-private";
+    public const string Code = "sign-in-code";
     public const long UserId = 4711;
     public const string Cover = "covers/a1/a1_600.jpg";
     public const int AlbumTracks = 3;
@@ -39,7 +39,7 @@ internal sealed class FakeQobuz : IAsyncDisposable
 
     public Uri BaseUri { get; }
 
-    public QobuzEndpoints Endpoints => new(new Uri(BaseUri, "api/"), new Uri(BaseUri, "images/"));
+    public QobuzEndpoints Endpoints => new(new Uri(BaseUri, "api/"), new Uri(BaseUri, "images/"), new Uri(BaseUri, "signin/oauth"));
 
     public static byte[] TrackBytes { get; } = [.. Enumerable.Range(0, 300_000).Select(i => (byte)(i * 7))];
 
@@ -47,7 +47,7 @@ internal sealed class FakeQobuz : IAsyncDisposable
 
     public int ImageFetches => Volatile.Read(ref _images);
 
-    // Every login form, and every file URL request's query.
+    // Every code trade's query, and every file URL request's query.
     public ConcurrentQueue<Dictionary<string, string>> Logins { get; } = new();
 
     public ConcurrentQueue<Dictionary<string, string>> FileUrls { get; } = new();
@@ -65,7 +65,7 @@ internal sealed class FakeQobuz : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _app.DisposeAsync();
 
-    // Qobuz's own protocol: the password's and the signature's digest.
+    // Qobuz's own protocol: the signature's digest.
 #pragma warning disable CA5351
     public static string Md5(string text) => Convert.ToHexStringLower(MD5.HashData(Encoding.UTF8.GetBytes(text)));
 #pragma warning restore CA5351
@@ -94,16 +94,28 @@ internal sealed class FakeQobuz : IAsyncDisposable
             await Error(context, 400, "Invalid or missing app_id parameter");
             return;
         }
-        if (path == "user/login")
+        // The sign-in page's code (the owner signed in there), traded with the
+        // app's private key for a user token.
+        if (path == "oauth/callback")
         {
-            var form = (await context.Request.ReadFormAsync()).ToDictionary(f => f.Key, f => f.Value.ToString());
-            Logins.Enqueue(form);
-            if (form.GetValueOrDefault("email") != Email || form.GetValueOrDefault("password") != Md5(Password))
+            var query = context.Request.Query.ToDictionary(f => f.Key, f => f.Value.ToString());
+            Logins.Enqueue(query);
+            if (query.GetValueOrDefault("code") != Code || query.GetValueOrDefault("private_key") != PrivateKey)
             {
-                await Error(context, 401, "Invalid username/email and password combination");
+                await Error(context, 400, "Invalid code");
                 return;
             }
             _valid = $"user-token-{Interlocked.Increment(ref _issued)}";
+            await Json(context, new { token = _valid, user_id = UserId.ToString(CultureInfo.InvariantCulture) });
+            return;
+        }
+        if (_valid is null || context.Request.Headers["X-User-Auth-Token"] != _valid)
+        {
+            await Error(context, 401, "User authentication is required.");
+            return;
+        }
+        if (path == "user/login" && context.Request.Query["extra"] == "partner")
+        {
             await Json(context, new
             {
                 user = new
@@ -113,11 +125,6 @@ internal sealed class FakeQobuz : IAsyncDisposable
                 },
                 user_auth_token = _valid,
             });
-            return;
-        }
-        if (_valid is null || context.Request.Headers["X-User-Auth-Token"] != _valid)
-        {
-            await Error(context, 401, "User authentication is required.");
             return;
         }
 
@@ -143,6 +150,22 @@ internal sealed class FakeQobuz : IAsyncDisposable
                 break;
             case "favorite/getUserFavorites" when q["type"] == "tracks":
                 await Json(context, new { tracks = Page([Track(1001, withAlbum: true)], offset, limit) });
+                break;
+            // Miles's albums as Qobuz credits them: his own, one shared as
+            // main artists, one featuring him, one he remixed, one without
+            // the credits list.
+            case "artist/get" when q["artist_id"] == "55" && q["extra"] == "albums":
+                await Json(context, new
+                {
+                    id = 55, name = "Miles",
+                    albums = Page([
+                        Credited("a1", "Kind of Blue", 55, (55, "main-artist")),
+                        Credited("a2", "Shared", 9, (9, "main-artist"), (55, "main-artist")),
+                        Credited("a3", "Guest", 9, (9, "main-artist"), (55, "featured-artist")),
+                        Credited("a4", "Remix", 9, (9, "main-artist"), (55, "remixer")),
+                        new { id = "a5", title = "Uncredited", artist = new { id = 55, name = "Miles" } },
+                    ], offset, int.Parse(q["limit"].FirstOrDefault() ?? "50", CultureInfo.InvariantCulture)),
+                });
                 break;
             case "track/get" when q["track_id"] == "1001":
                 await Json(context, Track(1001));
@@ -203,6 +226,12 @@ internal sealed class FakeQobuz : IAsyncDisposable
     {
         id = "a1", title = "Kind of Blue", artist = new { id = 55, name = "Miles" }, release_date_original = "1959-08-17",
         tracks_count = AlbumTracks, image = new { small = Image("covers/a1/a1_230.jpg"), large = Image(Cover) }, tracks,
+    };
+
+    private static object Credited(string id, string title, long main, params (long Id, string Role)[] credits) => new
+    {
+        id, title, artist = new { id = main, name = main == 55 ? "Miles" : "Other" },
+        artists = credits.Select(c => new { id = c.Id, name = c.Id == 55 ? "Miles" : "Other", roles = new[] { c.Role } }),
     };
 
     // A track as Qobuz lists it; on an album's own page without the album.

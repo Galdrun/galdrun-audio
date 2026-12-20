@@ -53,14 +53,15 @@ public sealed class ConfigLoaderTests : IDisposable
     {
         Assert.Null(ConfigLoader.Load(["--config", Config("{}")], _dir.Path).Value.Qobuz);
         var result = ConfigLoader.Load(["--config", Config("""
-            { "providers": { "qobuz": { "appId": " 123 ", "appSecret": "app-secret", "quality": "hiRes192" } } }
+            { "providers": { "qobuz": { "appId": " 123 ", "appSecret": "app-secret", "privateKey": " key-1 ", "quality": "hiRes192" } } }
             """)], _dir.Path);
 
         Assert.True(result.IsSuccess, result.ToString());
         var qobuz = result.Value.Qobuz!;
-        Assert.Equal(("123", "app-secret", QobuzQuality.HiRes192), (qobuz.AppId, qobuz.AppSecret, qobuz.Quality));
+        Assert.Equal(("123", "app-secret", "key-1", QobuzQuality.HiRes192), (qobuz.AppId, qobuz.AppSecret, qobuz.PrivateKey, qobuz.Quality));
         Assert.Equal(QobuzSettings.DefaultArtworkCacheBytes, qobuz.ArtworkCacheBytes);
         Assert.DoesNotContain("app-secret", result.Value.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("key-1", result.Value.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

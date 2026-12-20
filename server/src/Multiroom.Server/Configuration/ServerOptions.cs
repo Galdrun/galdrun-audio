@@ -101,14 +101,17 @@ public sealed class TidalOptions
 }
 
 // Qobuz is registered only with an app id. The app id and secret are those of
-// a Qobuz app; the secret signs the stream requests and is never logged
-// (rule 7). Both are only ever read from here; the account signs in through
-// POST /api/v1/providers/qobuz/login.
+// a Qobuz app; the secret signs the stream requests and the private key
+// trades a sign-in's code for the user token. None is ever logged (rule 7) and
+// all are only ever read from here; the account signs in on Qobuz's page,
+// started by POST /api/v1/providers/qobuz/login.
 public sealed class QobuzOptions
 {
     public string? AppId { get; set; }
 
     public string? AppSecret { get; set; }
+
+    public string? PrivateKey { get; set; }
 
     public QobuzQuality Quality { get; set; } = QobuzQuality.Lossless;
 

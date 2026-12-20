@@ -6685,8 +6685,10 @@ function renderTidalState(st) {
     : h('span', { class: 'muted' }, tt('services.tidalIsNot')));
 }
 
-// Qobuz signs in by email and password, sent to the server once and kept by
-// neither page nor server (only Qobuz's token is). Not in the request log.
+// Qobuz signs in on its own page, which returns to the server's callback (at
+// the API address the proxy names); where it cannot, the owner pastes the
+// address it returned to. Only Qobuz's token is kept, by the server.
+let qobuzLoginTimer = null;
 function renderQobuzState(st) {
   const p = st.providers.find((x) => x.id === 'qobuz');
   const label = { ready: 'services.tidal.ready', authRequired: 'services.tidal.authRequired', unavailable: 'services.tidal.unavailable', disabled: 'services.tidal.disabled' };
@@ -6695,14 +6697,39 @@ function renderQobuzState(st) {
     : h('span', { class: 'muted' }, tt('services.qobuzNotSetUp')));
   for (const el of $('#qobuzForm').elements) el.disabled = !p;
 }
+async function pollQobuzLogin(until) {
+  clearTimeout(qobuzLoginTimer);
+  try {
+    const status = await api('GET', 'providers/qobuz/login', undefined, { quiet: true });
+    renderQobuzState({ providers: [{ id: 'qobuz', ...status }] });
+    if (status.state === 'ready') { patch($('#qobuzLoginNote'), tt('services.accountLinked')); return; }
+  } catch { /* checked again below */ }
+  if (Date.now() < until) qobuzLoginTimer = setTimeout(() => pollQobuzLogin(until), 2000);
+}
+$('#qobuzLogin').addEventListener('click', () => {
+  const popup = window.open('', '_blank');
+  if (popup) popup.opener = null;
+  act(async () => {
+    try {
+      const body = AI.api ? { redirectUri: `${AI.api}/api/v1/providers/qobuz/login/callback` } : undefined;
+      const login = await api('POST', 'providers/qobuz/login', body);
+      if (popup) popup.location.href = login.authorizeUrl;
+      else flash('ai.browserBlockedLogin', true);
+      patch($('#qobuzLoginNote'), tt('services.qobuzWaiting'));
+      pollQobuzLogin(Date.parse(login.expiresAt));
+    } catch (e) { popup?.close(); throw e; }
+  });
+});
 $('#qobuzForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const form = e.target;
-  const body = { email: form.elements.email.value, password: form.elements.password.value };
-  form.elements.password.value = '';
+  const body = { code: form.elements.code.value };
+  form.elements.code.value = '';
   act(async () => {
-    const status = await api('POST', 'providers/qobuz/login', body, { quiet: true });
+    const status = await api('POST', 'providers/qobuz/login/complete', body, { quiet: true });
+    clearTimeout(qobuzLoginTimer);
     renderQobuzState({ providers: [{ id: 'qobuz', ...status }] });
+    patch($('#qobuzLoginNote'), '');
   }, () => tt('services.accountLinked'));
 });
 

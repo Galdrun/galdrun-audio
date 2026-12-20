@@ -114,19 +114,19 @@
       </StackPanel></Border>
      </StackPanel>
 
-     <!-- Qobuz: email and password, sent once. -->
+     <!-- Qobuz: signed in on Qobuz's page; its address pasted where that page cannot reach the server. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Qobuz}">
       <Border Classes="setting"><StackPanel Classes="field">
        <TextBlock Classes="label" Text="Status" />
        <TextBlock Text="{Binding QobuzState}" FontWeight="SemiBold" TextWrapping="Wrap" />
       </StackPanel></Border>
       <Border Classes="setting" IsVisible="{Binding HasQobuz}"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Email" />
-       <TextBox Text="{Binding QobuzEmail}" AutomationProperties.Name="Qobuz email" />
-       <TextBlock Classes="label" Text="Password" Margin="0,6,0,0" />
-       <TextBox Classes="revealPasswordButton" Text="{Binding QobuzPassword}" PasswordChar="●" AutomationProperties.Name="Qobuz password" />
-       <Button Classes="galdrun" Content="Sign in to Qobuz" Command="{Binding QobuzSignInCommand}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
-       <TextBlock Text="The password goes to the server once; only Qobuz's token is kept." Classes="note" />
+       <Button Classes="galdrun" Content="Sign in with Qobuz" Command="{Binding QobuzSignInCommand}" HorizontalAlignment="Stretch" />
+       <TextBlock Text="{Binding QobuzNote}" Classes="note" IsVisible="{Binding QobuzNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+       <TextBlock Classes="label" Text="Address after sign-in" Margin="0,10,0,0" />
+       <TextBox Text="{Binding QobuzCode}" AutomationProperties.Name="Qobuz address after sign-in" />
+       <Button Classes="galdrun" Content="Complete sign-in" Command="{Binding QobuzCompleteCommand}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
+       <TextBlock Text="Only Qobuz's sign-in token is kept, on the server." Classes="note" />
       </StackPanel></Border>
      </StackPanel>
 
