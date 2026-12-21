@@ -124,10 +124,16 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         await ReloadAsync(api, ct);
     });
 
-    [RelayCommand] private void Play()
+    [RelayCommand] private void Play() { if (Open is { } p) PlayPlaylist(p); }
+    // A long press on a playlist's row: its play sheet; false for a folder.
+    public bool PlayRow(PlaylistRow row)
     {
-        if (Open is { } p) PlayRequested?.Invoke(new HomeItem(p.Name, OpenDetail, null, new AddItems(Playlist: p.Id), new MediaGroup(p.Name)));
+        if (row.IsFolder || _playlists.FirstOrDefault(p => p.Id == row.Id) is not { } playlist) return false;
+        PlayPlaylist(playlist);
+        return true;
     }
+    private void PlayPlaylist(Playlist p) => PlayRequested?.Invoke(new HomeItem(p.Name,
+        $"{p.Count} {(p.Count == 1 ? "entry" : "entries")}", null, new AddItems(Playlist: p.Id), new MediaGroup(p.Name)));
     // Edit: rows marked by a check box, then deleted together (one request each: there is no bulk delete).
     [RelayCommand] private void ToggleEdit()
     {

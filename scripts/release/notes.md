@@ -8,7 +8,7 @@ Galdrun is a self-hosted multiroom audio system: a server on your network plays 
 
 ## What's in it
 
-- **Music sources:** local folders and SMB shares, Tidal ([unofficial](https://github.com/Galdrun/galdrun-audio#tidal), bring your own client ID), TuneIn and web radio, one search across all of them.
+- **Music sources:** local folders and SMB shares, Tidal ([unofficial](https://github.com/Galdrun/galdrun-audio#tidal), bring your own client ID), TuneIn and your own stations (My stations), one search across all of them.
 - **Zones and rooms:** one queue per zone, per-room volume and equalizer.
 - **In sync:** each room's clock is measured and its drift corrected.
 - **Control:** browser UI, REST API, or an AI assistant via MCP.

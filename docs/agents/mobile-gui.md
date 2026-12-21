@@ -67,7 +67,7 @@ web interface.
   dragged, a bubble names the letter under the finger and the list moves to it, or
   loads from that letter when its rows are not loaded (scrolling up then stops at that letter). Albums and
   artists opened from Home or Search go back to where they came from.
-- The menu (`ShellViewModel.MenuPages`) lists Home, Browse, Playlists, Timed plays, Assistant,
+- The menu (`ShellViewModel.MenuPages`) lists Home, Browse, Playlists, My stations, Timed plays, Assistant,
   Clients, Providers, Updates, Settings and Servers; the other pages stay reachable from the header, zone bar
   and Home. The hamburger opens `MainView`'s `MenuRail` (icons from
   `MenuIcons.cs`), open from page to page until the hamburger closes it (back
@@ -145,12 +145,19 @@ web interface.
   and when the menu opens (at most once a minute), never on a timer. The first connect since the app started
   with any available says so in a note (`ShellViewModel.AnnounceUpdatesAsync`).
 - Playlists (`PlaylistsView`/`PlaylistsViewModel`), as the web interface's:
-  folders (`playlist-folders`) and playlists as rows, a folder opened in
-  place (back leaves it); an open playlist as the queue: numbered rows (a tap
+  folders (`playlist-folders`) and playlists as rows (no chevrons), a folder opened in
+  place (back leaves it), a playlist held gives its play sheet (`PlayRow`); an open playlist as the queue: numbered rows (a tap
   opens the entry's sheet, as Search's), its play (Home's item sheet), move to
   a folder and Edit in the header bar (marking, delete marked, the grip to
   move a row, as the queue's), renamed in place by the pencil beside its title (as a client's
   name) and deleted beside it.
+- My stations (`StationsView`/`StationsViewModel`, menu page), as the web interface's: the household's own stations
+  (provider `webradio`, named "My stations" so it is not taken for TuneIn) and their folders (`stations`,
+  `station-folders`) as rows, a folder opened in place. A tap on a station opens its page (a long press Home's item
+  sheet, to play): play, move to a folder, delete, and its fields saved together (`PATCH stations/{id}`, only what changed). `GET stations` answers each
+  station's stream and logo URL without a login (`StoredStation.WithoutLogin`); an unchanged URL is not sent, so the
+  login stays. Add and Import (M3U/PLS pasted or picked as a file, `stations/import`) are popups; both go into the
+  folder shown.
 - Drag-to-reorder (the queue, an open playlist) is `RowReorder.cs`, one for
   both: the grip's press taken before the scroll viewer (tunnel handlers, no
   gesture recognition), the row following the finger over the others sliding

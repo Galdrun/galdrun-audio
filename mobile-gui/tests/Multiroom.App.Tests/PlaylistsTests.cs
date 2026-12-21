@@ -28,6 +28,13 @@ public sealed class PlaylistsTests
         var playlists = new PlaylistsViewModel(a => a(api, Ct));
         await playlists.LoadAsync();
         Assert.Equal([("Moods", true), ("Road", false)], playlists.Rows.Select(r => (r.Name, r.IsFolder)));
+        // A long press gives a playlist's play sheet; a folder has none.
+        HomeItem? sheet = null;
+        playlists.PlayRequested += item => sheet = item;
+        Assert.False(playlists.PlayRow(playlists.Rows[0]));
+        Assert.True(playlists.PlayRow(playlists.Rows[1]));
+        Assert.Equal(1, sheet?.Items.Playlist); Assert.False(playlists.IsOpen);
+
 
         await playlists.OpenRowCommand.ExecuteAsync(playlists.Rows[0]);
         Assert.Equal("Moods", playlists.Heading); Assert.Equal(["Jazz"], playlists.Rows.Select(r => r.Name));

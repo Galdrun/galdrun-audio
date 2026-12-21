@@ -1,0 +1,158 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.StationsView" x:DataType="vm:StationsViewModel">
+ <!-- My stations (StationsViewModel), as the Playlists page: folders and stations as rows with a line between; a
+      station opened as a page of its own with its fields. A new station, an import and names are asked in popups. -->
+ <UserControl.Resources>
+  <!-- A folder or station of the overview (StationList): a line below each. -->
+  <DataTemplate x:Key="StationRow" x:DataType="vm:StationRow">
+   <Border Classes="setting" BorderThickness="0,0,0,1" Background="Transparent" AutomationProperties.Name="{Binding Name}">
+    <Grid ColumnDefinitions="Auto,*" Margin="4,0">
+     <Path Classes="icon" IsVisible="{Binding IsFolder}" Data="M 3,7 L 9,7 L 11,9 L 21,9 L 21,19 L 3,19 Z" VerticalAlignment="Center" />
+     <Path Classes="icon" IsVisible="{Binding !IsFolder}" Data="M 3,9 L 21,9 L 21,20 L 3,20 Z M 6,9 L 17,3.5 M 12,14.5 A 2.5,2.5 0 1 0 7,14.5 A 2.5,2.5 0 1 0 12,14.5 M 15,13 L 18,13 M 15,16.5 L 18,16.5" VerticalAlignment="Center" />
+     <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+      <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+      <TextBlock Text="{Binding Detail}" Classes="note" />
+     </StackPanel>
+    </Grid>
+   </Border>
+  </DataTemplate>
+ </UserControl.Resources>
+ <UserControl.Styles>
+  <StyleInclude Source="/SettingsStyles.axaml" />
+  <!-- The overview runs to the window's sides, so its scroll bar is at the right edge; its rows keep the page's width. -->
+  <Style Selector="vm|StationList vm|VirtualListPanel"><Setter Property="MaxWidth" Value="760" /></Style>
+ </UserControl.Styles>
+ <Grid>
+  <!-- The overview: folders, then stations, here (the top or a folder); a tap opens a folder or a station's page, a
+       long press gives a station's play sheet. -->
+  <vm:StationList x:Name="StationRows" ItemsSource="{Binding Rows}" IsVisible="{Binding IsOverview}" RowsMargin="16,0,16,16">
+   <vm:StationList.Header>
+    <StackPanel Margin="16,0" MaxWidth="760">
+     <TextBlock Text="Your own stations, each by its stream URL; TuneIn's are found in Browse and Search." Classes="note" Margin="0,0,0,8" />
+     <WrapPanel>
+      <Button x:Name="AddStationButton" Classes="action" Content="Add station" Command="{Binding AskStationCommand}" />
+      <Button Classes="action" Content="Import" Command="{Binding AskImportCommand}" />
+      <Button Classes="action" Content="New folder" Command="{Binding AskNameCommand}" CommandParameter="folder" />
+      <Button Classes="action" Content="Rename folder" Command="{Binding AskNameCommand}" CommandParameter="rename" IsVisible="{Binding InFolder}" />
+      <Button Classes="action danger" Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsVisible="{Binding InFolder}" />
+     </WrapPanel>
+     <TextBlock Text="No stations here yet: add one, or import an M3U or PLS file." Classes="note" IsVisible="{Binding !Rows.Count}" Margin="0,8,0,0" />
+    </StackPanel>
+   </vm:StationList.Header>
+  </vm:StationList>
+
+  <!-- An open station: its name with play, move and delete beside it, then its fields, saved together. -->
+  <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsOpen}">
+   <StackPanel MaxWidth="760" Margin="16,0,16,16">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,8">
+     <StackPanel VerticalAlignment="Center" Spacing="2">
+      <TextBlock Text="{Binding Heading}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+      <TextBlock Text="{Binding OpenDetail}" Classes="note" />
+     </StackPanel>
+     <Button x:Name="PlayStationButton" Grid.Column="1" Classes="mute" BorderThickness="0" Command="{Binding PlayCommand}" AutomationProperties.Name="Play" ToolTip.Tip="Play">
+      <Path Classes="speaker" Stroke="#CBEC97" Data="M 6,4 L 18,12 L 6,20 Z" />
+     </Button>
+     <Button Grid.Column="2" Classes="mute" BorderThickness="0" Margin="4,0,0,0" Command="{Binding AskMoveCommand}" AutomationProperties.Name="Move to folder" ToolTip.Tip="Move to folder">
+      <Path Classes="speaker" Data="M 3,6 L 9,6 L 11,8 L 21,8 L 21,19 L 3,19 Z M 9,13.5 L 15,13.5 M 12.5,11 L 15,13.5 L 12.5,16" />
+     </Button>
+     <Button Grid.Column="3" Classes="mute" BorderThickness="0" Margin="4,0,0,0" Command="{Binding DeleteCommand}" AutomationProperties.Name="{Binding DeleteLabel}" ToolTip.Tip="Delete station">
+      <Grid>
+       <Path Classes="speaker off" IsVisible="{Binding !ConfirmDelete}" Data="M 3,5 L 17,5 M 8,5 L 8,3 L 12,3 L 12,5 M 5,5 L 6,18 L 14,18 L 15,5 M 8.5,8.5 L 8.5,15 M 11.5,8.5 L 11.5,15" />
+       <TextBlock IsVisible="{Binding ConfirmDelete}" Text="Sure?" Foreground="#F4BA9D" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </Grid>
+     </Button>
+    </Grid>
+    <Border Classes="setting"><StackPanel Classes="field" Spacing="6">
+     <TextBlock Classes="label" Text="Name" />
+     <TextBox x:Name="StationName" Text="{Binding EditName}" MaxLength="200" AutomationProperties.Name="Name" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field" Spacing="6">
+     <TextBlock Classes="label" Text="Genre" />
+     <TextBox Text="{Binding EditGenre}" MaxLength="200" AutomationProperties.Name="Genre" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field" Spacing="6">
+     <TextBlock Classes="label" Text="Homepage" />
+     <TextBox Text="{Binding EditHomepage}" PlaceholderText="https://…" AutomationProperties.Name="Homepage" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field" Spacing="6">
+     <TextBlock Classes="label" Text="Stream URL" />
+     <TextBox Text="{Binding EditStreamUrl}" PlaceholderText="http(s)://…" AutomationProperties.Name="Stream URL" />
+     <TextBlock Text="A user and password in it are kept by the server and not shown." Classes="note" />
+    </StackPanel></Border>
+    <Border Classes="setting"><StackPanel Classes="field" Spacing="6">
+     <TextBlock Classes="label" Text="Logo URL" />
+     <TextBox Text="{Binding EditLogo}" PlaceholderText="https://…" AutomationProperties.Name="Logo URL" />
+    </StackPanel></Border>
+    <Button x:Name="SaveStationButton" Classes="galdrun" Content="Save" HorizontalAlignment="Stretch" Margin="0,8,0,0" Command="{Binding SaveCommand}" />
+   </StackPanel>
+  </ScrollViewer>
+
+  <!-- A new station. -->
+  <Grid x:Name="StationDialog" IsVisible="{Binding StationDialog}">
+   <Border Background="#A6000000" Tapped="StationScrimTapped" />
+   <Border Classes="dialog">
+    <ScrollViewer VerticalScrollBarVisibility="Hidden">
+     <StackPanel Spacing="12">
+      <TextBlock Text="Add a station" Classes="section" FontSize="18" />
+      <TextBox x:Name="NewStationName" Text="{Binding NewName}" PlaceholderText="Name" MaxLength="200" AutomationProperties.Name="Name" />
+      <TextBox Text="{Binding NewStreamUrl}" PlaceholderText="Stream URL: http(s)://…" AutomationProperties.Name="Stream URL" />
+      <TextBox Text="{Binding NewHomepage}" PlaceholderText="Homepage (optional)" AutomationProperties.Name="Homepage" />
+      <TextBox Text="{Binding NewGenre}" PlaceholderText="Genre (optional)" MaxLength="200" AutomationProperties.Name="Genre" />
+      <TextBox Text="{Binding NewLogo}" PlaceholderText="Logo URL (optional)" AutomationProperties.Name="Logo URL" />
+      <Grid ColumnDefinitions="*,12,*" Margin="0,8,0,0">
+       <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelStationCommand}" />
+       <Button Grid.Column="2" Classes="galdrun" Content="Add" HorizontalAlignment="Stretch" Command="{Binding AddStationCommand}" />
+      </Grid>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+  <!-- Stations from an M3U or PLS file: pasted, or read from a file picked. -->
+  <Grid x:Name="ImportDialog" IsVisible="{Binding ImportDialog}">
+   <Border Background="#A6000000" Tapped="ImportScrimTapped" />
+   <Border Classes="dialog">
+    <StackPanel Spacing="12">
+     <TextBlock Text="Import stations" Classes="section" FontSize="18" />
+     <TextBox Text="{Binding ImportText}" AcceptsReturn="True" TextWrapping="NoWrap" Height="160" PlaceholderText="Paste an M3U or PLS file" AutomationProperties.Name="M3U or PLS" />
+     <Button Classes="action" Margin="0" Content="Choose a file" HorizontalAlignment="Stretch" Click="ChooseImportFile" />
+     <Grid ColumnDefinitions="*,12,*" Margin="0,8,0,0">
+      <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelImportCommand}" />
+      <Button Grid.Column="2" Classes="galdrun" Content="Import" HorizontalAlignment="Stretch" Command="{Binding ImportCommand}" />
+     </Grid>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <!-- A name: a new folder, or the folder's new name. -->
+  <Grid x:Name="NameDialog" IsVisible="{Binding NameDialog}">
+   <Border Background="#A6000000" Tapped="NameScrimTapped" />
+   <Border Classes="dialog">
+    <StackPanel Spacing="12">
+     <TextBlock Text="{Binding NameTitle}" Classes="section" FontSize="18" />
+     <TextBox Text="{Binding NameText}" PlaceholderText="Name" MaxLength="200" AutomationProperties.Name="Name" />
+     <Grid ColumnDefinitions="*,12,*" Margin="0,8,0,0">
+      <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelNameCommand}" />
+      <Button Grid.Column="2" Classes="galdrun" Content="OK" HorizontalAlignment="Stretch" Command="{Binding SaveNameCommand}" />
+     </Grid>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <!-- Move to a folder. -->
+  <Grid x:Name="MoveDialog" IsVisible="{Binding MoveDialog}">
+   <Border Background="#A6000000" Tapped="MoveScrimTapped" />
+   <Border Classes="dialog" Margin="24,40,24,24">
+    <StackPanel Spacing="12">
+     <TextBlock Text="Move to folder" Classes="section" FontSize="18" />
+     <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Hidden">
+      <ItemsControl ItemsSource="{Binding FolderChoices}">
+       <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:StationRow">
+        <Button Classes="sectionrow" Padding="4,10" Content="{Binding Name}" CommandParameter="{Binding}"
+         Command="{Binding $parent[vm:StationsView].((vm:StationsViewModel)DataContext).MoveToCommand, FallbackValue={x:Null}}" />
+       </DataTemplate></ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </ScrollViewer>
+     <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CancelMoveCommand}" />
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

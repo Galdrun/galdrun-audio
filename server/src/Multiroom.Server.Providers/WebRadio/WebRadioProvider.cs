@@ -65,7 +65,7 @@ public sealed class WebRadioProvider : IProvider, ISearchProvider, IBrowseProvid
 
     public string Id => ProviderId;
 
-    public string DisplayName => "Web radio";
+    public string DisplayName => "My stations";
 
     public ProviderCapabilities Capabilities =>
         ProviderCapabilities.Search | ProviderCapabilities.Browse | ProviderCapabilities.LiveStream |

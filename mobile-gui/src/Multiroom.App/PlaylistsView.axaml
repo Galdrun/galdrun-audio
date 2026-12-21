@@ -7,14 +7,13 @@
   <!-- A folder or playlist of the overview (PlaylistList), in the settings pages' style: a line below each. -->
   <DataTemplate x:Key="PlaylistRow" x:DataType="vm:PlaylistRow">
    <Border Classes="setting" BorderThickness="0,0,0,1" Background="Transparent" AutomationProperties.Name="{Binding Name}">
-    <Grid ColumnDefinitions="Auto,*,Auto" Margin="4,0">
+    <Grid ColumnDefinitions="Auto,*" Margin="4,0">
      <Path Classes="icon" IsVisible="{Binding IsFolder}" Data="M 3,7 L 9,7 L 11,9 L 21,9 L 21,19 L 3,19 Z" VerticalAlignment="Center" />
      <Path Classes="icon" IsVisible="{Binding !IsFolder}" Data="M 4,6 L 15,6 M 4,11 L 15,11 M 4,16 L 11,16 M 18,8 L 18,17 a 2,2 0 1,1 -2,-2 L 18,15" VerticalAlignment="Center" />
      <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
       <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
       <TextBlock Text="{Binding Detail}" Classes="note" />
      </StackPanel>
-     <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
     </Grid>
    </Border>
   </DataTemplate>
@@ -41,6 +40,8 @@
  </UserControl.Resources>
  <UserControl.Styles>
   <StyleInclude Source="/SettingsStyles.axaml" />
+  <!-- The overview runs to the window's sides, so its scroll bar is at the right edge; its rows keep the page's width. -->
+  <Style Selector="vm|PlaylistList vm|VirtualListPanel"><Setter Property="MaxWidth" Value="760" /></Style>
   <!-- An open playlist's entries, as the queue's (QueueView): Edit (class editing on the list) shows each row's check
        box and grip; the dragged row is dimmed over the others, which slide aside to show where it lands. -->
   <Style Selector="Border.entryrow"><Setter Property="Padding" Value="4,6" /><Setter Property="CornerRadius" Value="10" /><Setter Property="Background" Value="Transparent" /><Setter Property="Height" Value="60" /></Style>
@@ -56,10 +57,11 @@
   <Style Selector="vm|RecyclingRowPanel.editing Border.grip"><Setter Property="IsVisible" Value="True" /></Style>
  </UserControl.Styles>
  <Grid>
-  <!-- The overview: folders, then playlists, here (the top or a folder); a tap opens one (or adds what waits to it). -->
-  <vm:PlaylistList x:Name="PlaylistRows" ItemsSource="{Binding Rows}" IsVisible="{Binding IsOverview}" RowsMargin="0,0,0,16" MaxWidth="760">
+  <!-- The overview: folders, then playlists, here (the top or a folder); a tap opens one (or adds what waits to it), a
+       long press gives a playlist's play sheet. -->
+  <vm:PlaylistList x:Name="PlaylistRows" ItemsSource="{Binding Rows}" IsVisible="{Binding IsOverview}" RowsMargin="16,0,16,16">
    <vm:PlaylistList.Header>
-    <StackPanel>
+    <StackPanel Margin="16,0" MaxWidth="760">
      <!-- Something waiting to be added (Browse's "Add to playlist"): the next playlist tapped takes it. -->
      <Border Classes="setting" BorderThickness="0" IsVisible="{Binding IsAdding}" Background="#1B2123" Padding="12" Margin="0,0,0,12">
       <Grid ColumnDefinitions="*,Auto">
@@ -82,7 +84,7 @@
        (a tap opens an entry's sheet, as in Search). Its play (the item sheet), move to a folder and Edit are in the
        header bar, as the queue's; in Edit a tap marks a row and its grip moves it. Its scroll bar is the queue's. -->
   <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsOpen}">
-   <StackPanel MaxWidth="760" Spacing="4">
+   <StackPanel Margin="16,0" MaxWidth="760" Spacing="4">
     <!-- Its name, renamed in place as a client's on its page (the pencil beside it), and its delete. -->
     <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding !IsRenaming}">
      <StackPanel VerticalAlignment="Center" Spacing="2">

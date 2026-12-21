@@ -60,3 +60,10 @@ public sealed class PlaylistList : MediaList
     protected override string? SortKeyOf(object? item) => (item as PlaylistRow)?.Name;
     protected override Control CreateRow(string kind) => ListRow.Build(this, "PlaylistRow");
 }
+
+// My stations' folders and stations, as the Playlists page's rows (StationsView's "StationRow").
+public sealed class StationList : MediaList
+{
+    protected override string? SortKeyOf(object? item) => (item as StationRow)?.Name;
+    protected override Control CreateRow(string kind) => ListRow.Build(this, "StationRow");
+}

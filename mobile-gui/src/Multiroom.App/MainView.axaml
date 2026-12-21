@@ -215,9 +215,11 @@
    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" x:Name="ContentArea">
     <TextBlock Text="{Binding Heading}" Classes="title" Margin="16,16,16,10" IsVisible="{Binding ShowContentHeader}" />
     <Grid Grid.Row="2" x:Name="Pages">
-     <Grid IsVisible="{Binding IsHome}" Margin="16,16,16,12"><vm:HomeView /></Grid>
+     <!-- Home, Playlists and My stations keep their 16 px themselves, so their lists' scroll bars are at the window's edge. -->
+     <Grid IsVisible="{Binding IsHome}" Margin="0,16,0,12"><vm:HomeView /></Grid>
      <Grid IsVisible="{Binding IsCollections}"><vm:CollectionsView DataContext="{Binding Collections}" /></Grid>
-     <Grid IsVisible="{Binding IsPlaylists}" Margin="16,8,16,12"><vm:PlaylistsView DataContext="{Binding Playlists}" /></Grid>
+     <Grid IsVisible="{Binding IsPlaylists}" Margin="0,8,0,12"><vm:PlaylistsView DataContext="{Binding Playlists}" /></Grid>
+     <Grid IsVisible="{Binding IsStations}" Margin="0,8,0,12"><vm:StationsView DataContext="{Binding Stations}" /></Grid>
      <Grid IsVisible="{Binding IsTimedPlays}" Margin="16,16,16,12"><vm:TimedPlaysView DataContext="{Binding TimedPlays}" /></Grid>
      <Grid IsVisible="{Binding IsClients}" Margin="16,16,16,12"><vm:ClientsView DataContext="{Binding Clients}" /></Grid>
      <Grid IsVisible="{Binding IsClient}" Margin="16,16,16,12"><vm:ClientDetailView DataContext="{Binding Clients.Detail}" /></Grid>
@@ -462,10 +464,10 @@
        </Grid>
        <Border Height="1" Background="#2E3638" />
        <StackPanel x:Name="SheetActions" Spacing="8" IsVisible="{Binding Home.IsActionsStep}">
-        <Button Classes="sheet" Content="Add at end" Command="{Binding Home.QueueCommand}" CommandParameter="{Binding Home.SheetItem}" />
-        <Button Classes="sheet" Content="Add as next" Command="{Binding Home.PlayNextCommand}" CommandParameter="{Binding Home.SheetItem}" />
-        <Button Classes="sheet" Content="Play now" Command="{Binding Home.PlayNowCommand}" />
-        <Button Classes="sheet" Content="Play in room" Command="{Binding Home.ChooseZoneCommand}" />
+        <Button Classes="sheet" Content="Add at end" Command="{Binding Home.QueueCommand}" CommandParameter="{Binding Home.SheetItem}" IsVisible="{Binding Home.ShowAddAtEnd}" />
+        <Button Classes="sheet" Content="Add as next" Command="{Binding Home.PlayNextCommand}" CommandParameter="{Binding Home.SheetItem}" IsVisible="{Binding Home.ShowAddNext}" />
+        <Button Classes="sheet" Content="Play now" Command="{Binding Home.PlayNowCommand}" IsVisible="{Binding Home.ShowPlayNow}" />
+        <Button Classes="sheet" Content="Play in room" Command="{Binding Home.ChooseZoneCommand}" IsVisible="{Binding Home.ShowPlayInRoom}" />
         <Button Classes="sheet" Content="Add to playlist" Command="{Binding Home.ChoosePlaylistCommand}" IsVisible="{Binding Home.CanAddToPlaylist}" />
        </StackPanel>
        <StackPanel x:Name="SheetZones" Spacing="8" IsVisible="{Binding Home.IsZonesStep}">

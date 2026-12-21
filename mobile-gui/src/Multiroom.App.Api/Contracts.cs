@@ -122,6 +122,11 @@ public sealed record ApiError(string Error, string Message);
 public sealed record Playlist(long Id, string Name, int Position, DateTimeOffset Created, int Count, long? Folder = null);
 // A folder of playlists (GET playlist-folders); Parent null is the top.
 public sealed record PlaylistFolder(long Id, string Name, long? Parent = null);
+// One of My stations (GET stations), the folder it lies in (a PlaylistFolder of GET station-folders, null the top), its
+// stream URL (without a login, which never leaves the server) and logo URL.
+public sealed record StationEntry(RadioStation Station, long? Folder = null, string? StreamUrl = null, string? Logo = null);
+// What adding or changing one of My stations sends; null leaves a field out.
+public sealed record StationFields(string? Name = null, string? StreamUrl = null, string? Homepage = null, string? Genre = null, string? Logo = null);
 // Skipped: queue items the playlist did not take.
 public sealed record QueueSaved(Playlist Playlist, int Skipped);
 public sealed record PlaylistEntry(long Id, MediaItem Item)

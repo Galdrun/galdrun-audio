@@ -46,7 +46,7 @@ public sealed partial class SettingsViewModel
     {
         ["playlists"] = "Playlists and their folders",
         ["favorites"] = "Favourites",
-        ["stations"] = "Radio stations and their folders",
+        ["stations"] = "My stations and their folders",
         ["likes"] = "Likes",
         ["users"] = "Listeners, server name and pictures",
         ["bookPositions"] = "Audiobook positions",

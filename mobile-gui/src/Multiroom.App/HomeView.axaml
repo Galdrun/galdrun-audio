@@ -64,7 +64,7 @@
  </UserControl.Styles>
  <Grid>
   <ScrollViewer x:Name="HomeScroll" IsVisible="{Binding !Home.IsShelfOpen}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
-   <StackPanel Spacing="16" Margin="0,0,0,16">
+   <StackPanel Spacing="16" Margin="16,0,16,16">
     <ItemsControl x:Name="Shelves" ItemsSource="{Binding Home.Shelves}">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:HomeShelf">
@@ -118,8 +118,9 @@
    </StackPanel>
   </ScrollViewer>
   <!-- "See all": a fixed header (the shelf's icon and title) over every cover of the shelf; the system back closes it. -->
+  <!-- Its header keeps the page's 16 px; the covers' list runs to the window's right edge, where its scroll bar is. -->
   <Grid x:Name="ShelfPage" IsVisible="{Binding Home.IsShelfOpen}" RowDefinitions="Auto,Auto,Auto,*">
-   <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,8">
+   <Grid ColumnDefinitions="Auto,*,Auto" Margin="16,0,16,8">
     <Path Data="{Binding Home.OpenShelf.Icon, FallbackValue={x:Null}}" Stroke="#CBEC97" StrokeThickness="1.8" StrokeJoin="Round" StrokeLineCap="Round" Width="24" Height="24" VerticalAlignment="Center" />
     <TextBlock Grid.Column="1" Text="{Binding Home.OpenShelf.Title, FallbackValue=''}" Classes="section" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
     <!-- For you asks the AI for new proposals; the arrows turn while it chooses. -->
@@ -135,10 +136,10 @@
      </Grid>
     </Button>
    </Grid>
-   <Border x:Name="ShelfDivider" Grid.Row="1" Height="1" Background="#2E3638" Margin="0,0,0,14" />
+   <Border x:Name="ShelfDivider" Grid.Row="1" Height="1" Background="#2E3638" Margin="16,0,16,14" />
    <!-- For you's kinds (All, Tracks, Albums, Artists, Books), as the server GUI's: one full-width row of flat,
         equal tabs divided by vertical lines; the picked one has its own background. -->
-   <Border Grid.Row="2" IsVisible="{Binding Home.OpenShelf.HasTabs, FallbackValue=False}" Background="#1B2123" Margin="0,-6,0,14">
+   <Border Grid.Row="2" IsVisible="{Binding Home.OpenShelf.HasTabs, FallbackValue=False}" Background="#1B2123" Margin="16,-6,16,14">
     <ItemsControl x:Name="ShelfTabs" ItemsSource="{Binding Home.OpenShelf.Tabs, FallbackValue={x:Null}}">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
      <!-- Button.tab: App.axaml. -->
@@ -159,7 +160,7 @@
    <!-- As many columns of covers as fit; each cover is scaled up to fill its column, so no space is left on the right.
         Only the covers on screen have a control and load their artwork (MediaList), so a long shelf or a tab switch
         does not lay out and decode every cover at once. -->
-   <vm:CoverGrid x:Name="ShelfGrid" Grid.Row="3" ItemsSource="{Binding Home.OpenShelf.Shown, FallbackValue={x:Null}}" RowsMargin="0,0,-14,16" />
+   <vm:CoverGrid x:Name="ShelfGrid" Grid.Row="3" ItemsSource="{Binding Home.OpenShelf.Shown, FallbackValue={x:Null}}" RowsMargin="16,0,2,16" />
   </Grid>
   <!-- Shown while "See all" lays out its covers, which takes a moment on a phone. -->
   <Border x:Name="ShelfLoading" IsVisible="False" Background="#B0101315" AutomationProperties.Name="Loading">

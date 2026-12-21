@@ -263,9 +263,10 @@ public sealed class MultiroomTools
             "whether a fill is running, why it waits (repeatAll, shuffle, nothingAdded) and what the last fill added.",
             ([Description(ZoneParameter)] string zone) => Ok(house.AutoFill(zone)));
 
-        Add(McpTier.Read, "list_stations", "The web radio stations the household added, by name, each with the folder " +
-            "it lies in (null: the top level). Each is ready for add_to_queue, update_station and remove_station.",
-            () => Ok(stations.Stations(0, int.MaxValue)).Select(s => new { station = WebRadioProvider.ToStation(s), folder = s.Folder }).ToList());
+        Add(McpTier.Read, "list_stations", "The household's own stations (My stations, apart from TuneIn) by name, each with the folder " +
+            "it lies in (null: the top level) and its stream URL (without any login). Each is ready for add_to_queue, update_station and remove_station.",
+            () => Ok(stations.Stations(0, int.MaxValue)).Select(s => new { station = WebRadioProvider.ToStation(s), folder = s.Folder,
+                streamUrl = StoredStation.WithoutLogin(s.StreamUrl), logo = s.Logo is null ? null : StoredStation.WithoutLogin(s.Logo) }).ToList());
 
         Add(McpTier.Read, "list_equalizer_profiles", "The house's equalizer profiles: the built-in ones, then the household's own, " +
             "each a preamp and bands in dB. A room's own equalizer is its desired.equalizer in list_rooms.",
@@ -447,7 +448,7 @@ public sealed class MultiroomTools
             ([Description("The proposal's id, from get_proposals.")] long proposal) =>
                 new { proposal, dismissed = Ok(proposals.Dismiss(proposal)) });
 
-        Add(McpTier.Modify, "update_station", "Changes a web radio station the household added: its name, stream URL, " +
+        Add(McpTier.Modify, "update_station", "Changes one of the household's own stations (My stations): its name, stream URL, " +
             "homepage, genre (empty clears it) or logo; what is left out stays. It keeps its id, so favourites, likes and " +
             "playlists still name it.",
             ([Description("The station's id, from list_stations.")] string station, string? name = null,
@@ -567,7 +568,7 @@ public sealed class MultiroomTools
             "a new one, or a household profile of that name replaced. Built-in profiles cannot be replaced.",
             (string name, double preampDb, CoreEqBand[] bands) => Ok(equalizerProfiles.Save(name, preampDb, bands)));
 
-        Add(McpTier.Modify, "add_station", "Adds a web radio station by its stream URL (an http or https audio stream); " +
+        Add(McpTier.Modify, "add_station", "Adds a station to My stations by its stream URL (an http or https audio stream); " +
             "a URL already added answers that station. Answers the station, " +
             "ready for add_to_queue. Search first: a station the providers already have needs no adding.",
             ([Description("The station's name.")] string name, [Description("The stream's URL.")] Uri streamUrl,
@@ -615,7 +616,7 @@ public sealed class MultiroomTools
             (long playlist, [Description("The entry id, from get_playlist_entries.")] long entry) =>
                 Ok(playlists.RemoveEntry(playlist, entry)));
 
-        Add(McpTier.Destructive, "remove_station", "Removes a web radio station the household added (add_station).",
+        Add(McpTier.Destructive, "remove_station", "Removes one of the household's own stations (My stations, add_station).",
             ([Description("The station's id, as search or browse answered it.")] string station) =>
                 WebRadioProvider.IdOf(station) is { } id
                     ? new { station, removed = Ok(stations.Remove(id)) }

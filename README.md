@@ -6,7 +6,7 @@ your music; every room plays it **in sync** with the other rooms of its zone,
 an ESP32 audio board or a Teufel Raumfeld Connector 2 with a custom firmware.
 
 - **Music sources**: local folders and SMB shares, Tidal ([unofficial](#tidal)), Qobuz ([unofficial](#qobuz)), TuneIn and
-  web radio, with one search across all of them.
+  your own stations by stream URL (My stations), with one search across all of them.
 - **Zones and rooms**: group rooms into zones, one queue per zone, per-room volume
   and equalizer.
 - **In sync**: each room's clock is measured and its drift corrected, by

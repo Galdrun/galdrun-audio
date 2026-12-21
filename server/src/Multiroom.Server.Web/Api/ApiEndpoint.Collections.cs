@@ -110,7 +110,8 @@ public sealed partial class ApiEndpoint
             WithId(folder, "station folder", id => Task.FromResult(Deleted(stations.DeleteFolder(id)))));
     }
 
-    private static StationEntry ToEntry(StoredStation s) => new(WebRadioProvider.ToStation(s), s.Folder);
+    private static StationEntry ToEntry(StoredStation s) => 
+        new(WebRadioProvider.ToStation(s), s.Folder, StoredStation.WithoutLogin(s.StreamUrl), s.Logo is null ? null : StoredStation.WithoutLogin(s.Logo));
 
     private Result<Playlist, LibraryError> PatchPlaylist(long id, PlaylistPatch patch)
     {

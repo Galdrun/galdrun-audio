@@ -1100,7 +1100,7 @@ public sealed partial class ApiTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Stations_are_added_imported_and_removed_without_their_stream_url_ever_answered()
+    public async Task Stations_are_added_imported_and_removed_and_their_stream_url_is_answered_only_without_its_login()
     {
         await StartAsync();
 
@@ -1110,6 +1110,9 @@ public sealed partial class ApiTests : IAsyncDisposable
         Assert.Equal("webradio", added.Body!["providerId"]!.GetValue<string>());
         Assert.DoesNotContain("radio.example", added.Text, StringComparison.Ordinal);
         var jazz = added.Body["providerItemId"]!.GetValue<string>();
+        var listed = await Send(HttpMethod.Get, "stations");
+        Assert.DoesNotContain("secret", listed.Text, StringComparison.Ordinal);
+        Assert.Equal("http://radio.example/jazz", Assert.Single(listed.Body!.AsArray())!["streamUrl"]!.GetValue<string>());
 
         var imported = await Send(HttpMethod.Post, "stations/import",
             """{"playlist":"#EXTM3U\n#EXTINF:-1,Blues\nhttp://radio.example/blues\n"}""");
@@ -1148,17 +1151,18 @@ public sealed partial class ApiTests : IAsyncDisposable
 
         var moved = await Ok(HttpMethod.Patch, $"stations/{jazz}", $$"""{"folder":{{news}}}""");
         Assert.Equal(("Jazz", news), (moved["station"]!["name"]!.GetValue<string>(), Of(moved, "folder")));
-        Assert.DoesNotContain("radio.example", (await Send(HttpMethod.Get, "stations")).Text, StringComparison.Ordinal);
+        Assert.Equal("http://radio.example/jazz", (await Ok(HttpMethod.Get, "stations")).AsArray()
+            .Single(e => e!["station"]!["providerItemId"]!.GetValue<string>() == jazz)!["streamUrl"]!.GetValue<string>());
         await Refused(HttpMethod.Patch, $"stations/{jazz}", """{"folder":999}""", HttpStatusCode.NotFound, "notFound", "no station folder 999");
         await Refused(HttpMethod.Patch, "stations/station:999", """{"folder":0}""", HttpStatusCode.NotFound, "notFound");
 
-        // Edited, a station keeps its id and its folder; its stream URL is never answered.
+        // Edited, a station keeps its id and its folder.
         var edited = await Send(HttpMethod.Patch, $"stations/{jazz}",
             """{"name":" Smooth Jazz ","streamUrl":"http://radio.example/smooth","genre":"jazz"}""");
         Assert.Equal(HttpStatusCode.OK, edited.Status);
         Assert.Equal(("Smooth Jazz", jazz, news), (edited.Body!["station"]!["name"]!.GetValue<string>(),
             edited.Body["station"]!["providerItemId"]!.GetValue<string>(), Of(edited.Body, "folder")));
-        Assert.DoesNotContain("radio.example", edited.Text, StringComparison.Ordinal);
+        Assert.Equal("http://radio.example/smooth", edited.Body["streamUrl"]!.GetValue<string>());
         Assert.Single((await Ok(HttpMethod.Get, "search?q=smooth&types=all"))["items"]!["stations"]!.AsArray());
         await Refused(HttpMethod.Patch, $"stations/{jazz}", """{"streamUrl":"http://radio.example/city"}""",
             HttpStatusCode.Conflict, "alreadyExists");

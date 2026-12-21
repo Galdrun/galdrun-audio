@@ -38,6 +38,27 @@ public sealed partial class MultiroomClient
         SendAsync(HttpMethod.Patch, $"playlists/{id}/entries/{entry}", new { index }, ct);
     public Task<JsonElement?> RemoveEntryAsync(long id, long entry, CancellationToken ct) =>
         SendAsync(HttpMethod.Delete, $"playlists/{id}/entries/{entry}", null, ct);
+    // My stations: the household's own stations by stream URL (the webradio provider), in folders of their own. A
+    // station's stream URL and logo URL never leave the server: a patch only replaces them.
+    public Task<IReadOnlyList<StationEntry>> StationsAsync(CancellationToken ct) => GetAsync<IReadOnlyList<StationEntry>>("stations", ct);
+    public Task<JsonElement?> AddStationAsync(StationFields station, long folder, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "stations", new { station.Name, station.StreamUrl, station.Homepage, station.Genre, station.Logo, folder }, ct);
+    // An M3U or PLS file's text; the server answers the stations it added.
+    public Task<IReadOnlyList<RadioStation>> ImportStationsAsync(string playlist, long folder, CancellationToken ct) =>
+        SendTypedAsync<IReadOnlyList<RadioStation>>(HttpMethod.Post, "stations/import", new { playlist, folder }, ct);
+    // Null keeps a field, an empty genre clears it.
+    public Task<JsonElement?> PatchStationAsync(string station, StationFields fields, CancellationToken ct) =>
+        SendAsync(HttpMethod.Patch, $"stations/{Escape(station)}", new { fields.Name, fields.StreamUrl, fields.Homepage, fields.Genre, fields.Logo }, ct);
+    // Into a folder; 0 moves it to the top.
+    public Task<JsonElement?> MoveStationToFolderAsync(string station, long folder, CancellationToken ct) =>
+        SendAsync(HttpMethod.Patch, $"stations/{Escape(station)}", new { folder }, ct);
+    public Task<JsonElement?> DeleteStationAsync(string station, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"stations/{Escape(station)}", null, ct);
+    public Task<IReadOnlyList<PlaylistFolder>> StationFoldersAsync(CancellationToken ct) => GetAsync<IReadOnlyList<PlaylistFolder>>("station-folders", ct);
+    public Task<JsonElement?> CreateStationFolderAsync(string name, long? parent, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "station-folders", new { name, parent }, ct);
+    public Task<JsonElement?> RenameStationFolderAsync(long id, string name, CancellationToken ct) =>
+        SendAsync(HttpMethod.Patch, $"station-folders/{id}", new { name }, ct);
+    public Task<JsonElement?> DeleteStationFolderAsync(long id, CancellationToken ct) => SendAsync(HttpMethod.Delete, $"station-folders/{id}", null, ct);
     public Task<IReadOnlyList<Favorite>> FavoritesAsync(CancellationToken ct) => GetAsync<IReadOnlyList<Favorite>>("favorites", ct);
     public Task<Favorite> AddFavoriteAsync(Track? track, RadioStation? station, CancellationToken ct) =>
         SendTypedAsync<Favorite>(HttpMethod.Post, "favorites", new { track, station }, ct);

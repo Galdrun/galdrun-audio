@@ -3728,6 +3728,7 @@ function stationTable(stations) {
       h('span', { class: 'muted' }, tt('library.live')),
       h('span', { class: 'row-tools' }, refButtons({ station: s }, 'row-play'),
         favoriteButton(likeKey('station', s), () => addFavorite(null, s)),
+        s.providerId === 'webradio' && h('button', { title: tt('stations.editStation'), 'aria-label': tt('stations.editStation'), onclick: () => editStation(s) }, icon('edit')),
         // Removed, its row goes at once: the library's page is not read again.
         s.providerId === 'webradio' && h('button', { class: 'danger', title: tt('library.removeStation'), 'aria-label': tt('library.removeStation'), onclick(e) {
           const row = e.currentTarget.closest('tr');
@@ -4469,7 +4470,7 @@ async function loadFavorites() {
 
 async function loadStations() {
   const [stations, folders] = await Promise.all([api('GET', 'stations'), api('GET', 'station-folders')]);
-  S.stations = stations.map((e) => ({ id: e.station.providerItemId, name: e.station.name, folder: e.folder, station: e.station }));
+  S.stations = stations.map((e) => ({ id: e.station.providerItemId, name: e.station.name, folder: e.folder, station: e.station, streamUrl: e.streamUrl, logo: e.logo }));
   S.stationFolders = folders;
   if (!folders.some((f) => f.id === S.stationFolder)) S.stationFolder = null;
   stationTree.render();
@@ -4533,7 +4534,25 @@ const showStationPart = pageParts($('.page[data-page="stations"]'), (part) => (p
 
 for (const dialog of [$('#stationDialog'), $('#importDialog')]) {
   dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { dialog.querySelector('form').reset(); dialog.querySelector('.save-error').hidden = true; });
+  dialog.addEventListener('close', () => { dialog.querySelector('form').reset(); dialog.querySelector('.save-error').hidden = true; stationDialogMode(null); });
+}
+// The station dialog adds a station, or edits one of My stations (editing: its
+// entry in S.stations, whose stream URL comes without a login: the server keeps
+// that, so an unchanged URL is not sent).
+let editingStation = null;
+function stationDialogMode(entry) {
+  editingStation = entry;
+  const d = $('#stationDialog');
+  d.querySelector('h2').textContent = tt(entry ? 'stations.editStation' : 'stations.addStation');
+  d.querySelector('button.primary').textContent = tt(entry ? 'common.save' : 'stations.addStationButton');
+}
+function editStation(s) {
+  const entry = S.stations.find((e) => e.id === s.providerItemId) ?? { station: s };
+  stationDialogMode(entry);
+  const f = $('#stationForm');
+  f.name.value = s.name; f.genre.value = s.genre ?? ''; f.homepage.value = s.homepage ?? '';
+  f.streamUrl.value = entry.streamUrl ?? ''; f.logo.value = entry.logo ?? '';
+  $('#stationDialog').showModal();
 }
 // A refusal is said inside the dialog (a toast is hidden behind the backdrop);
 // the dialog stays open so the entry can be corrected.
@@ -4552,6 +4571,18 @@ async function submitStations(dialog, call, done) {
 }
 $('#stationForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  if (editingStation) {
+    // Only what changed: an emptied genre clears it; an emptied URL keeps the server's.
+    const entry = editingStation, s = entry.station, f = e.target, patch = {};
+    const v = (k) => f[k].value.trim();
+    if (v('name') !== s.name) patch.name = v('name');
+    if (v('genre') !== (s.genre ?? '')) patch.genre = v('genre');
+    if (v('homepage') && v('homepage') !== (s.homepage ?? '')) patch.homepage = v('homepage');
+    for (const k of ['streamUrl', 'logo']) if (v(k) && v(k) !== (entry[k] ?? '')) patch[k] = v(k);
+    if (!Object.keys(patch).length) { $('#stationDialog').close(); return; }
+    submitStations($('#stationDialog'), () => api('PATCH', `stations/${enc(s.providerItemId)}`, patch), 'stations.stationSaved');
+    return;
+  }
   const body = { folder: S.stationFolder ?? 0 };
   for (const [k, v] of new FormData(e.target)) if (String(v).trim()) body[k] = String(v).trim();
   submitStations($('#stationDialog'), () => api('POST', 'stations', body), 'stations.stationAdded');
@@ -5689,7 +5720,7 @@ function trackLines(t, mark = null) {
 // The providers' names and roots are fixed English labels, shown by their keys.
 const SOURCE_LABELS = {
   'Local files': 'library.fixed.localFiles',
-  'Web radio': 'library.fixed.webRadio',
+  'My stations': 'library.fixed.myStations',
   'Album artists': 'library.fixed.albumArtists',
   'Artists': 'library.fixed.artists',
   'Albums': 'library.fixed.albums',

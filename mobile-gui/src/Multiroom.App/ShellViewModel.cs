@@ -29,9 +29,9 @@ public partial class ShellViewModel : ObservableObject
     // The pages left on the way here, oldest first, for back. Opening one of them again returns to it, so a page
     // is in it once at most. Home is where it starts: back on Home leaves the app.
     private readonly List<string> _history = [];
-    public IReadOnlyList<string> Pages { get; } = ["Home", "Search", "Browse", "Playlists", "Timed plays", "Favourites", "Recommendations", "Queue", "Clients", "Client", "Providers", "Updates", "Assistant", "Now Playing", "Volume", "Zone Setup", "Settings", "Servers", "Server"];
+    public IReadOnlyList<string> Pages { get; } = ["Home", "Search", "Browse", "Playlists", "My stations", "Timed plays", "Favourites", "Recommendations", "Queue", "Clients", "Client", "Providers", "Updates", "Assistant", "Now Playing", "Volume", "Zone Setup", "Settings", "Servers", "Server"];
     // The menu's pages, for now only these; the others are reached from the header, the zone bar and Home.
-    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Browse", "Playlists", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"];
+    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Browse", "Playlists", "My stations", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"];
     // The menu: the hamburger opens a rail of icons beside the page, open until the hamburger closes it; its
     // first entry expands it with the pages' names, folded again once a page is picked.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(MenuShown))] private bool _isMenuOpen;
@@ -45,7 +45,7 @@ public partial class ShellViewModel : ObservableObject
     // On a page's sub-page (a section of Settings, Providers or a client, a client's page, an open playlist or
     // folder) the hamburger is a back arrow: one step back, as the phone's back.
     public bool ShowBack => IsClient || IsQueue || IsSearch || IsNowPlaying || IsZoneSetup
-        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsBrowser && !Browser.IsSources;
+        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsStations && (Stations.IsOpen || Stations.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsBrowser && !Browser.IsSources;
     // A page picked in the menu closes it (Settings → App), on by default.
     [ObservableProperty] private bool _closeMenuOnPick = true;
     partial void OnCloseMenuOnPickChanged(bool value) { if (value != (_stored?.CloseMenuOnPick ?? true)) _ = SavePreferencesAsync(); }
@@ -117,6 +117,14 @@ public partial class ShellViewModel : ObservableObject
             if (e.PropertyName == nameof(PlaylistsViewModel.IsOpen)) OnPropertyChanged(nameof(PlaylistOpen));
             if (e.PropertyName is nameof(PlaylistsViewModel.IsOpen) or nameof(PlaylistsViewModel.Folder)) OnPropertyChanged(nameof(ShowBack));
         };
+        Stations = new(WriteAsync);
+        Stations.Notified += Notify;
+        Stations.PlayRequested += item => Home.OpenSheetCommand.Execute(item);
+        Stations.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StationsViewModel.Heading)) OnPropertyChanged(nameof(Heading));
+            if (e.PropertyName is nameof(StationsViewModel.IsOpen) or nameof(StationsViewModel.Folder)) OnPropertyChanged(nameof(ShowBack));
+        };
         TimedPlays = new(WriteAsync, () => Playback.AllRooms);
         TimedPlays.PropertyChanged += (_, e) =>
         {
@@ -163,7 +171,7 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private bool _isCompact;
     [ObservableProperty] private bool _connected;
     [ObservableProperty] private IReadOnlyList<ProviderView> _providers = [];
-    public string Heading => IsClient ? Clients.Detail.Heading : IsPlaylists ? Playlists.Heading : IsTimedPlays ? TimedPlays.PageHeading : Sectioned?.Heading ?? SelectedPage;
+    public string Heading => IsClient ? Clients.Detail.Heading : IsPlaylists ? Playlists.Heading : IsStations ? Stations.Heading : IsTimedPlays ? TimedPlays.PageHeading : Sectioned?.Heading ?? SelectedPage;
     public bool IsHome => SelectedPage == "Home";
     public bool IsSettings => SelectedPage == "Server";
     public bool IsServers => SelectedPage == "Servers";
@@ -176,7 +184,7 @@ public partial class ShellViewModel : ObservableObject
     public bool IsQueue => SelectedPage == "Queue";
     public bool IsNowPlaying => SelectedPage == "Now Playing";
     // An album page starts with its cover, the volume page with its rooms: no brand, connection, heading or refresh above it.
-    public bool ShowContentHeader => !IsHome && !IsClients && !IsClient && !IsUpdates && !IsAssistant && !IsPlaylists && !IsTimedPlays && Sectioned is null && !IsNowPlaying && !IsVolume && !IsZoneSetup && !IsQueue && !IsSearch && !IsBrowser;
+    public bool ShowContentHeader => !IsHome && !IsClients && !IsClient && !IsUpdates && !IsAssistant && !IsPlaylists && !IsStations && !IsTimedPlays && Sectioned is null && !IsNowPlaying && !IsVolume && !IsZoneSetup && !IsQueue && !IsSearch && !IsBrowser;
     // Not on Now Playing: its transport buttons and the waking pill show what it waits for.
     public bool ShowTopProgress => IsBusy && _busyShown && !IsNowPlaying;
     public bool IsVolume => SelectedPage == "Volume";
@@ -193,6 +201,9 @@ public partial class ShellViewModel : ObservableObject
     public bool IsPlaylists => SelectedPage == "Playlists";
     // An open playlist puts its actions in the header bar, as the queue does.
     public bool PlaylistOpen => IsPlaylists && Playlists.IsOpen;
+    // My stations: the household's own stations, a station opened as a page of its own (back closes it).
+    public StationsViewModel Stations { get; }
+    public bool IsStations => SelectedPage == StationsViewModel.Title;
     // Timed plays: a list, one opened as a page of its own (back closes it).
     public TimedPlaysViewModel TimedPlays { get; }
     public bool IsTimedPlays => SelectedPage == "Timed plays";
@@ -415,7 +426,7 @@ public partial class ShellViewModel : ObservableObject
         _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.SetVisible(IsSearch); Clients.SetShown((IsClients || IsClient) && _session is not null); Clients.DetailShown = IsClient; Playback.CancelMarks();
         foreach (var property in new[] { nameof(Heading), nameof(IsHome), nameof(IsSettings), nameof(IsQueue),
             nameof(IsBrowser), nameof(IsSearch), nameof(IsNowPlaying), nameof(ShowSideQueue),
-            nameof(IsCollections), nameof(IsPlaylists), nameof(IsTimedPlays), nameof(PlaylistOpen), nameof(ShowBack), nameof(IsClients), nameof(IsClient), nameof(IsProviders), nameof(IsUpdates), nameof(IsAssistant), nameof(IsAppSettings), nameof(IsVolume), nameof(IsZoneSetup), nameof(IsServers),
+            nameof(IsCollections), nameof(IsPlaylists), nameof(IsStations), nameof(IsTimedPlays), nameof(PlaylistOpen), nameof(ShowBack), nameof(IsClients), nameof(IsClient), nameof(IsProviders), nameof(IsUpdates), nameof(IsAssistant), nameof(IsAppSettings), nameof(IsVolume), nameof(IsZoneSetup), nameof(IsServers),
             nameof(IsChooser), nameof(IsSetup), nameof(ShowZoneBar), nameof(ShowContentHeader), nameof(ShowTopProgress) }) OnPropertyChanged(property);
         if (IsCollections) Collections.Page = value;
         if (!IsHome) { Home.OpenShelf = null; Home.CloseSheet(); }
@@ -423,6 +434,7 @@ public partial class ShellViewModel : ObservableObject
         if (_session is not null && (IsHome || value is "Playlists" or "Favourites")) _ = RefreshAsync();
         if (_session is not null && IsNowPlaying) _ = RefreshCurrentMarksAsync();
         if (Sectioned is { } page) { page.Section = null; if (_session is not null) _ = page.LoadAsync(); }
+        if (IsStations && _session is not null) _ = Stations.LoadAsync();
         if (IsTimedPlays && _session is not null) { TimedPlays.Back(); _ = TimedPlays.LoadAsync(); }
         // A client's page shows its updates too (Updates' rows, read when its Updates opens): polled while one updates.
         Updates.SetShown((IsUpdates || IsClient) && _session is not null);
@@ -442,6 +454,12 @@ public partial class ShellViewModel : ObservableObject
     }
     public void SetWidth(double width) { IsWide = width >= 1200; IsCompact = width < 700; }
     [RelayCommand] private void Navigate(string page) { if (Pages.Contains(page)) SelectedPage = page; }
+    // Now Playing's cover: the sheet for what plays, without the buttons that would queue it again here.
+    [RelayCommand] private void OpenCurrentSheet()
+    {
+        if (Playback.Current is { } current)
+            Home.ShowSheet(HomeItem.Of(current.Item), SheetActions.PlayInRoom | SheetActions.AddToPlaylist);
+    }
     [RelayCommand] private void OpenVolume()
     {
         if (!Playback.HasZone) return;
@@ -470,6 +488,7 @@ public partial class ShellViewModel : ObservableObject
         if (IsAppSettings && Settings.CloseBackupPage()) return true;
         if (Sectioned is { Section: not null } sectioned) { sectioned.Section = null; return true; }
         if (IsPlaylists && Playlists.Back()) return true;
+        if (IsStations && Stations.Back()) return true;
         if (IsTimedPlays && TimedPlays.Back()) return true;
         if (Home.IsSheetOpen) { if (Home.IsActionsStep) Home.CloseSheet(); else Home.SheetBackCommand.Execute(null); return true; }
         if (IsVolume) { CloseVolume(); return true; }
@@ -533,7 +552,7 @@ public partial class ShellViewModel : ObservableObject
             var previous = _session; _session = null; HasSession = false;
             if (previous is not null) await previous.DisposeAsync();
             Browser.Artwork?.Dispose();
-            if (!again) { Browser.Reset(); Search.Reset(); Playback.Apply(new([], [])); Collections.Reset(); Playlists.Reset(); Clients.Reset(); Home.Reset(); }
+            if (!again) { Browser.Reset(); Search.Reset(); Playback.Apply(new([], [])); Collections.Reset(); Playlists.Reset(); Stations.Reset(); Clients.Reset(); Home.Reset(); }
             var session = new ControllerSession(client); _session = session; HasSession = true;
             // Each server keeps its pictures in its own folder beside the preferences; ids are unique per server only.
             var artworkFolder = Path.Combine(Path.GetDirectoryName(_preferencesPath)!, "Artwork", Convert.ToHexStringLower(
@@ -637,6 +656,7 @@ public partial class ShellViewModel : ObservableObject
         if (IsSearch) return Search.RefreshAsync();
         if (IsCollections) return Collections.RefreshAsync();
         if (IsPlaylists) return Playlists.LoadAsync();
+        if (IsStations) return Stations.LoadAsync();
         if (IsTimedPlays) return TimedPlays.LoadAsync();
         if (IsClients) return Clients.ReadDiscoveredAsync();
         return ReadAsync(async (api, ct) => { Providers = await api.ProvidersAsync(ct); _session?.Refresh(); });

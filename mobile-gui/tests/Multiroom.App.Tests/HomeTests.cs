@@ -350,7 +350,11 @@ public sealed class HomeTests
             var columns = grid.Rows.Columns;
             var cells = grid.Rows.GetVisualDescendants().OfType<Viewbox>().Where(v => v.IsEffectivelyVisible && v.GetVisualDescendants().OfType<ArtworkView>().Any()).ToArray();
             Assert.Equal(2, cells.Length);
-            Assert.All(cells, cell => Assert.Equal((grid.Bounds.Width + 14) / columns - 14, cell.Bounds.Width, tolerance: 1.0));
+            var space = grid.Bounds.Width - grid.RowsMargin.Left - grid.RowsMargin.Right;
+            Assert.All(cells, cell => Assert.Equal(space / columns - 14, cell.Bounds.Width, tolerance: 1.0));
+            // The list runs to the right edge (its scroll bar there); its covers keep the page's 16 px.
+            Assert.Equal(home.Bounds.Width, grid.TranslatePoint(new Point(grid.Bounds.Width, 0), home)!.Value.X, 0.5);
+            Assert.Equal(home.Bounds.Width - 16, cells[^1].TranslatePoint(new Point(cells[^1].Bounds.Width, 0), home)!.Value.X + (columns - 2) * (space / columns), 1.0);
             Assert.All(cells, cell => Assert.True(cell.Bounds.Width >= 100));
             if (width == 390) Assert.Equal(3, columns);
             // A few covers keep their own height: rows are not spread over the page.
@@ -447,6 +451,12 @@ public sealed class HomeTests
         // Artists are not added to playlists.
         await home.OpenSheetCommand.ExecuteAsync(HomeItem.From(new ProposalItem(2, new Artist("local", "artist:1", "Singer"))));
         Assert.False(home.CanAddToPlaylist);
+        // The opener chooses the buttons (Now Playing's cover); opened again as usual, all of them show.
+        await home.ShowSheet(HomeItem.From(Station), SheetActions.PlayInRoom | SheetActions.AddToPlaylist);
+        Assert.True(home.CanAddToPlaylist); Assert.True(home.ShowPlayInRoom);
+        Assert.False(home.ShowAddAtEnd); Assert.False(home.ShowAddNext); Assert.False(home.ShowPlayNow);
+        await home.OpenSheetCommand.ExecuteAsync(HomeItem.From(Station));
+        Assert.True(home.ShowAddAtEnd); Assert.True(home.ShowAddNext); Assert.True(home.ShowPlayNow);
     }
 
     [Fact]

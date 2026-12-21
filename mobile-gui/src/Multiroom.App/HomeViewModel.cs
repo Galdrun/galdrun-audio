@@ -62,6 +62,14 @@ public sealed record HomeItem(string Title, string Subtitle, string? Artwork, Ad
     };
 }
 
+// The item sheet's action buttons.
+[Flags]
+public enum SheetActions
+{
+    None = 0, AddAtEnd = 1, AddNext = 2, PlayNow = 4, PlayInRoom = 8, AddToPlaylist = 16,
+    All = AddAtEnd | AddNext | PlayNow | PlayInRoom | AddToPlaylist
+}
+
 // A tab over a shelf's "See all": one kind (null: all of them), with how many it holds. Picking another
 // tab only moves IsSelected, so the tab buttons stay as they are.
 public sealed partial class ShelfTab(string? kind, string label, string count, bool isSelected) : ObservableObject
@@ -193,6 +201,13 @@ public sealed partial class HomeViewModel : ObservableObject
     // the sheet slides out.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanAddToPlaylist))] private HomeItem? _sheetItem;
     [ObservableProperty] private bool _isSheetOpen;
+    // Which action buttons the sheet shows; its opener chooses (ShowSheet), all of them by default.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAddAtEnd), nameof(ShowAddNext), nameof(ShowPlayNow), nameof(ShowPlayInRoom), nameof(CanAddToPlaylist))]
+    private SheetActions _sheetActions = SheetActions.All;
+    public bool ShowAddAtEnd => SheetActions.HasFlag(SheetActions.AddAtEnd);
+    public bool ShowAddNext => SheetActions.HasFlag(SheetActions.AddNext);
+    public bool ShowPlayNow => SheetActions.HasFlag(SheetActions.PlayNow);
+    public bool ShowPlayInRoom => SheetActions.HasFlag(SheetActions.PlayInRoom);
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsActionsStep), nameof(IsZonesStep), nameof(IsPlaylistsStep))] private string _sheetStep = "actions";
     // The sheet item's like and favourite, once read; tracks can be liked, tracks and stations saved.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanLike), nameof(CanFavorite), nameof(IsLiked), nameof(FavoriteSaved))] private ItemStatus? _marks;
@@ -201,7 +216,7 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool IsActionsStep => SheetStep == "actions";
     public bool IsZonesStep => SheetStep == "zones";
     public bool IsPlaylistsStep => SheetStep == "playlists";
-    public bool CanAddToPlaylist => SheetItem?.Media is Track or Album or RadioStation;
+    public bool CanAddToPlaylist => SheetActions.HasFlag(SheetActions.AddToPlaylist) && SheetItem?.Media is Track or Album or RadioStation;
     public bool CanLike => Marks is not null && SheetItem?.Media is Track;
     public bool CanFavorite => Marks is not null && SheetItem?.Media is Track or RadioStation;
     public bool IsLiked => Marks?.Liked == true;
@@ -277,11 +292,12 @@ public sealed partial class HomeViewModel : ObservableObject
     [RelayCommand] private void CloseShelf() => OpenShelf = null;
 
     [RelayCommand]
-    private Task OpenSheet(HomeItem? item)
+    private Task OpenSheet(HomeItem? item) => ShowSheet(item, SheetActions.All);
+    public Task ShowSheet(HomeItem? item, SheetActions actions)
     {
         if (item is null) return Task.CompletedTask;
         var version = ++_sheetVersion;
-        SheetItem = item; SheetStep = "actions"; Marks = null; IsSheetOpen = true;
+        SheetItem = item; SheetActions = actions; SheetStep = "actions"; Marks = null; IsSheetOpen = true;
         return MarkItem(item) is { } mark ? ReadMarksAsync(mark, version) : Task.CompletedTask;
     }
     [RelayCommand] public void CloseSheet() { _sheetVersion++; IsSheetOpen = false; }

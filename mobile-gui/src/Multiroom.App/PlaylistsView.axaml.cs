@@ -20,6 +20,7 @@ public partial class PlaylistsView : UserControl
     {
         InitializeComponent();
         PlaylistRows.ItemTapped += item => { if (item is PlaylistRow row) Model?.OpenRowCommand.Execute(row); };
+        PlaylistRows.ItemHeld += item => item is PlaylistRow row && Model?.PlayRow(row) == true;
         // The entries as the queue's rows: made once, given entry after entry (RecyclingRowPanel), moved by RowReorder.
         var entry = (Avalonia.Controls.Templates.IDataTemplate)Resources["EntryRow"]!;
         EntryRows.CreateRow = () => entry.Build(null)!;

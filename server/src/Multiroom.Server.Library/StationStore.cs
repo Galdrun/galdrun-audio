@@ -4,11 +4,16 @@ using Multiroom.Server.Abstractions;
 namespace Multiroom.Server.Library;
 
 // A radio station as the webradio provider keeps it. StreamUrl is the
-// provider's alone: it never leaves this server (rule 7), because the core
-// fetches the media endpoint's relay instead. Folder is the folder it lies
+// provider's: the core fetches the media endpoint's relay instead, and only
+// the stations' own management (GET/PATCH stations, StationEntry) shows it. Folder is the folder it lies
 // in, null at the top.
 public sealed record StoredStation(long Id, string Name, Uri StreamUrl, Uri? Homepage, string? Genre, Uri? Logo,
-    DateTime Added, long? Folder = null);
+    DateTime Added, long? Folder = null)
+{
+    // A URL as the household is shown it: without a user and password, which never leave the server.
+    public static Uri WithoutLogin(Uri url) => url.UserInfo.Length == 0 ? url
+        : new(url.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped));
+}
 
 // What adding or importing a station takes; Folder is where it goes, null the top.
 public sealed record NewStation(string Name, Uri StreamUrl, Uri? Homepage = null, string? Genre = null,

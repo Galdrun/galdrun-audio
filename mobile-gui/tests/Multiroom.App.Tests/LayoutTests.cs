@@ -141,12 +141,13 @@ public sealed class LayoutTests
             model.Playback.Apply(PlaybackTests.Snapshot());
             model.Clients.Apply(new([], [ClientsTests.Room()]));
             model.Collections.Recommendations = [new(new("fourth", "t:1", "Recommended song"), 1, [new("library", 1, "same artist")])];
-            foreach (var page in new[] { "Playlists", "Favourites", "Recommendations", "Clients" })
+            foreach (var page in new[] { "Playlists", "My stations", "Favourites", "Recommendations", "Clients" })
             {
                 model.SelectedPage = page; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                 var content = view.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible).ToArray();
                 Assert.Contains(content.OfType<TextBlock>(), t => t.Text == page);
                 if (page == "Playlists") Assert.Single(content.OfType<PlaylistsView>());
+                if (page == "My stations") Assert.Single(content.OfType<StationsView>());
                 if (page is "Favourites" or "Recommendations")
                 {
                     var collection = Assert.Single(content.OfType<CollectionsView>());
@@ -170,10 +171,19 @@ public sealed class LayoutTests
                 // stays shown while it slides back up.
                 var queue = view.FindControl<QueueView>("QueuePage")!;
                 Control shown = page == "Queue" ? queue : pages.Children.Single(c => c.IsVisible && c.Name != "QueueHost");
-                Assert.Equal(left, shown.TranslatePoint(new Point(), window)!.Value.X, 0.5);
+                // Home and Playlists keep their 16 px inside, so their lists run to the right edge, where their scroll bars are.
+                var inside = page is "Home" or "Playlists" ? 16 : 0;
+                Assert.Equal(left - inside, shown.TranslatePoint(new Point(), window)!.Value.X, 0.5);
                 var side = view.FindControl<Border>("SideQueue")!;
                 var right = side.IsVisible ? side.TranslatePoint(new Point(), window)!.Value.X - 20 : window.Bounds.Width - (page == "Queue" ? 0 : 16);
-                Assert.Equal(right, shown.TranslatePoint(new Point(shown.Bounds.Width, 0), window)!.Value.X, 0.5);
+                Assert.Equal(right + inside, shown.TranslatePoint(new Point(shown.Bounds.Width, 0), window)!.Value.X, 0.5);
+                if (page == "Playlists")
+                {
+                    var list = view.GetVisualDescendants().OfType<PlaylistList>().Single();
+                    Assert.Equal(right + 16, list.TranslatePoint(new Point(list.Bounds.Width, 0), window)!.Value.X, 0.5);
+                    Assert.True(list.Rows.TranslatePoint(new Point(list.Rows.Bounds.Width, 0), window)!.Value.X <= right + 0.5);
+                    Assert.True(list.Rows.Bounds.Width <= 760);
+                }
             }
         }
         finally { window.Close(); }
@@ -342,10 +352,10 @@ public sealed class LayoutTests
             Assert.Equal(56, view.FindControl<Border>("MenuNamesHost")!.Bounds.X, 0.5); // Beside the rail (both may still be sliding).
             Assert.True(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             var picker = view.FindControl<ListBox>("PagePicker")!;
-            Assert.Equal(["Home", "Browse", "Playlists", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
+            Assert.Equal(["Home", "Browse", "Playlists", "My stations", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
             // Every entry is realized at once (a virtualizing panel once showed only Home until scrolled), its name centred in its row.
-            Assert.Equal(10, picker.GetRealizedContainers().Count());
-            var entry = (ListBoxItem)picker.ContainerFromIndex(5)!;
+            Assert.Equal(11, picker.GetRealizedContainers().Count());
+            var entry = (ListBoxItem)picker.ContainerFromIndex(6)!;
             var name = entry.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Clients");
             var middle = name.TranslatePoint(new Point(0, name.Bounds.Height / 2), entry)!.Value.Y;
             Assert.InRange(middle, entry.Bounds.Height / 2 - 1, entry.Bounds.Height / 2 + 1);

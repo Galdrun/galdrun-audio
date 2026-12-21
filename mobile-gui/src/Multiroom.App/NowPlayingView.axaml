@@ -9,8 +9,8 @@
  </UserControl.Styles>
  <Grid RowDefinitions="*,Auto,Auto,Auto" Margin="0,4,0,8" Classes.edge="{Binding IsCompact}">
   <Viewbox x:Name="CoverSpace" Stretch="Uniform">
-   <Button x:Name="CoverButton" Width="640" Height="640" Padding="0" Background="Transparent"
-    AutomationProperties.Name="Album cover: swipe to change zone" ToolTip.Tip="Swipe left or right to change zone">
+   <Button x:Name="CoverButton" Width="640" Height="640" Padding="0" Background="Transparent" Command="{Binding OpenCurrentSheetCommand}"
+    AutomationProperties.Name="Album cover: tap for actions, swipe to change zone" ToolTip.Tip="Tap for actions; swipe left or right to change zone">
     <Button.KeyBindings>
      <KeyBinding Gesture="Left" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="previous" />
      <KeyBinding Gesture="Right" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="next" />

@@ -177,8 +177,12 @@ public sealed record EntriesRemoveRequest(IReadOnlyList<long>? Entries = null);
 // A timed play switched on or off, the rest of it kept.
 public sealed record TimedPlayPatch(bool Enabled);
 
-// A station of the webradio provider and the folder it lies in, null at the top.
-public sealed record StationEntry(RadioStation Station, long? Folder);
+// A station of the webradio provider (My stations) and the folder it lies in,
+// null at the top. Only here, where the household manages its own stations,
+// do its stream URL (without user and password, which never leave) and logo
+// URL leave the server: the station itself (queues, events, MCP) never carries
+// them.
+public sealed record StationEntry(RadioStation Station, long? Folder, Uri StreamUrl, Uri? Logo);
 
 // A library folder: a local or network one by its full path; an smb one by
 // host, share, the directory inside it (path) and the login. No user is
