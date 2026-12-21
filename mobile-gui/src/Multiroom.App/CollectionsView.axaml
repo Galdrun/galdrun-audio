@@ -1,34 +1,25 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:vm="using:Multiroom.App" xmlns:api="using:Multiroom.App.Api" x:Class="Multiroom.App.CollectionsView" x:DataType="vm:CollectionsViewModel">
- <Grid RowDefinitions="Auto,*,Auto,Auto">
-  <Grid Grid.Row="1" IsVisible="{Binding IsFavorites}" RowDefinitions="Auto,*,Auto">
-   <StackPanel Spacing="6" Margin="0,0,0,8"><TextBlock Text="{Binding PendingMedia.Title}" TextTrimming="CharacterEllipsis" />
-    <Button Content="Favourite selected browser track / station" Command="{Binding AddFavoriteCommand}" IsEnabled="{Binding CanFavorite}" />
-   </StackPanel>
-   <ListBox Grid.Row="1" ItemsSource="{Binding Favorites}" SelectedItem="{Binding SelectedFavorite}" Background="Transparent" AutomationProperties.Name="Favourites">
-    <ListBox.ItemTemplate><DataTemplate x:DataType="api:Favorite"><StackPanel>
-     <TextBlock Text="{Binding Title}" /><TextBlock Text="{Binding Track.ProviderId}" Classes="muted" /><TextBlock Text="{Binding Station.ProviderId}" Classes="muted" />
-    </StackPanel></DataTemplate></ListBox.ItemTemplate>
-   </ListBox>
-   <TextBlock Grid.Row="1" Text="No favourites. Save a track or station from Browse or Search." IsVisible="{Binding NoFavorites}" TextWrapping="Wrap" Classes="muted" VerticalAlignment="Center" Margin="8" />
-   <WrapPanel Grid.Row="2"><Button Content="Remove favourite" Command="{Binding RemoveFavoriteCommand}" Margin="0,6,6,6" />
-    <Button Content="More like this" Command="{Binding MoreLikeCommand}" CommandParameter="favorite" Margin="0,6,6,6" /></WrapPanel>
-  </Grid>
-  <Grid Grid.Row="1" IsVisible="{Binding IsRecommendations}" RowDefinitions="Auto,*,Auto">
-   <TextBlock Text="{Binding RecommendationStatus}" TextWrapping="Wrap" Classes="muted" Margin="0,0,0,8" MaxHeight="100" />
-   <ListBox Grid.Row="1" ItemsSource="{Binding Recommendations}" SelectedItem="{Binding SelectedRecommendation}" Background="Transparent" AutomationProperties.Name="Recommendations">
-    <ListBox.ItemTemplate><DataTemplate x:DataType="api:RecommendedTrack"><StackPanel Spacing="6">
-     <TextBlock Text="{Binding Track.Title}" /><TextBlock Text="{Binding Track.ProviderId}" Classes="muted" />
-     <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Classes="muted" />
-    </StackPanel></DataTemplate></ListBox.ItemTemplate>
-   </ListBox>
-   <Button Grid.Row="2" Content="More like this" Command="{Binding MoreLikeCommand}" CommandParameter="recommendation" Margin="0,6" />
-  </Grid>
-  <WrapPanel Grid.Row="2">
-   <Button Content="Play now" Command="{Binding QueueCommand}" CommandParameter="now" Classes="accent" Margin="0,6,6,0" />
-   <Button Content="Play next" Command="{Binding QueueCommand}" CommandParameter="next" Margin="0,6,6,0" />
-   <Button Content="Add to queue" Command="{Binding QueueCommand}" CommandParameter="end" Margin="0,6,6,0" />
-  </WrapPanel>
-  <TextBlock Grid.Row="3" Text="Refresh to see changes from another controller." TextWrapping="Wrap" Classes="muted" Margin="0,8,0,0" />
+ xmlns:vm="using:Multiroom.App" x:Class="Multiroom.App.CollectionsView" x:DataType="vm:CollectionsViewModel">
+ <!-- Favourites and recommendations as Browse's lists (MediaList): a tap gives a row's play choices (the item sheet,
+      which also removes a favourite), a long press asks for more like its track. -->
+ <Grid>
+  <vm:BrowseList x:Name="FavoriteList" ItemsSource="{Binding FavoriteRows}" IsVisible="{Binding IsFavorites}" RowsMargin="0,0,0,16">
+   <vm:BrowseList.Header>
+    <StackPanel Spacing="8" Margin="0,0,0,8">
+     <!-- Something chosen elsewhere (Browse) to keep as a favourite. -->
+     <StackPanel Spacing="6" IsVisible="{Binding CanFavorite}">
+      <TextBlock Text="{Binding PendingMedia.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
+      <Button Classes="action" Content="Add to favourites" Command="{Binding AddFavoriteCommand}" />
+     </StackPanel>
+     <TextBlock Text="Tap for play choices, hold for more like it." Classes="muted" FontSize="12" IsVisible="{Binding !NoFavorites}" />
+     <TextBlock Text="No favourites. Save a track or station from Browse or Search." IsVisible="{Binding NoFavorites}" TextWrapping="Wrap" Classes="muted" />
+    </StackPanel>
+   </vm:BrowseList.Header>
+  </vm:BrowseList>
+  <vm:BrowseList x:Name="RecommendationList" ItemsSource="{Binding RecommendationRows}" IsVisible="{Binding IsRecommendations}" RowsMargin="0,0,0,16">
+   <vm:BrowseList.Header>
+    <TextBlock Text="{Binding RecommendationStatus}" TextWrapping="Wrap" Classes="muted" Margin="0,0,0,8" />
+   </vm:BrowseList.Header>
+  </vm:BrowseList>
  </Grid>
 </UserControl>

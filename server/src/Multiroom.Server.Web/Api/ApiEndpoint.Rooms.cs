@@ -78,10 +78,11 @@ public sealed partial class ApiEndpoint
         app.MapDelete("/api/v1/rooms/{client}", ForgetRoomAsync);
         app.MapPost("/api/v1/rooms/{client}/rejoin", async (string client, HttpContext c) =>
             Answer(await link.SendAsync(new ClientRejoin(client), c.RequestAborted).ConfigureAwait(false)));
-        // A room asleep with powerState "sleep" (Connector 2 on Ethernet); 409
-        // for any other state.
+        // A room asleep with powerState "sleep" (Connector 2 on Ethernet), or
+        // one away that once said its MAC; 409 for any other state.
         app.MapPost("/api/v1/rooms/{client}/wake", async (string client, HttpContext c) =>
-            Answer(await link.SendAsync(new ClientWake(client), c.RequestAborted).ConfigureAwait(false)));
+            Answer(await link.SendAsync(new ClientWake(client, link.Desired.Rooms.GetValueOrDefault(client)?.Mac),
+                c.RequestAborted).ConfigureAwait(false)));
         // Phase 41: a profile copied into the room and switched on, and the
         // house's profiles.
         app.MapPost("/api/v1/rooms/{client}/equalizer/profile", ApplyEqualizerProfileAsync);

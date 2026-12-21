@@ -86,9 +86,13 @@ public sealed class RecyclingRowPanel : Panel
         MarkInView();
     }
 
+    // Where the panel starts in the scrolled content: 0 for the queue, below its header for an open playlist.
+    private double Origin() => _scroll?.Content is Visual content && !ReferenceEquals(content, this)
+        ? this.TranslatePoint(default, content)?.Y ?? 0 : 0;
+
     private void MarkInView()
     {
-        var top = _scroll?.Offset.Y ?? 0;
+        var top = (_scroll?.Offset.Y ?? 0) - Origin();
         var bottom = _scroll is { Viewport.Height: > 0 } scroll ? top + scroll.Viewport.Height : double.PositiveInfinity;
         for (var at = 0; at < Children.Count; at++)
         {
@@ -102,7 +106,7 @@ public sealed class RecyclingRowPanel : Panel
     {
         var count = Children.Count;
         if (count == 0 || ItemsSource is not { } items) { foreach (var row in Children) Unbind(row); return; }
-        var top = RowHeight > 0 && _scroll is not null ? (int)(_scroll.Offset.Y / RowHeight) - Spare : 0;
+        var top = RowHeight > 0 && _scroll is not null ? (int)((_scroll.Offset.Y - Origin()) / RowHeight) - Spare : 0;
         var first = Math.Clamp(top, 0, Math.Max(0, items.Count - count));
         if (first == _first) return;
         _first = first;

@@ -19,7 +19,12 @@ public partial class PlaylistsView : UserControl
     public PlaylistsView()
     {
         InitializeComponent();
-        _reorder = new RowReorder(EntryRows, PageScroll, Rows, EntryRows.IndexFromContainer);
+        PlaylistRows.ItemTapped += item => { if (item is PlaylistRow row) Model?.OpenRowCommand.Execute(row); };
+        // The entries as the queue's rows: made once, given entry after entry (RecyclingRowPanel), moved by RowReorder.
+        var entry = (Avalonia.Controls.Templates.IDataTemplate)Resources["EntryRow"]!;
+        EntryRows.CreateRow = () => entry.Build(null)!;
+        EntryRows.RowRebound += row => { if (!_reorder!.IsDragging) row.ClearValue(RenderTransformProperty); };
+        _reorder = new RowReorder(EntryRows, PageScroll, () => EntryRows.Rows, EntryRows.IndexOf);
         _reorder.Moved += (item, to) => { if (item.DataContext is PlaylistEntryRow row) _ = Model?.MoveEntryAsync(row, to); };
         // Before the scroll viewer: the grip's press must start a drag, not a scroll.
         EntryRows.AddHandler(PointerPressedEvent, Pressed, RoutingStrategies.Tunnel);
@@ -34,17 +39,12 @@ public partial class PlaylistsView : UserControl
     private void NameScrimTapped(object? sender, TappedEventArgs e) => Model?.CancelNameCommand.Execute(null);
     private void MoveScrimTapped(object? sender, TappedEventArgs e) => Model?.CancelMoveCommand.Execute(null);
 
-    private ContentPresenter? ContainerOf(object? source) => source is Visual visual
-        ? visual.GetSelfAndVisualAncestors().OfType<ContentPresenter>().FirstOrDefault(p => p.GetVisualParent() is Panel panel && panel.GetVisualParent() is ItemsPresenter)
+    // The entry row a pointer event came from.
+    private Control? ContainerOf(object? source) => source is Visual visual
+        ? visual.GetSelfAndVisualAncestors().OfType<Control>().FirstOrDefault(c => ReferenceEquals(c.Parent, EntryRows))
         : null;
     private static bool OnGrip(object? source) =>
         source is Visual visual && visual.GetSelfAndVisualAncestors().OfType<Border>().Any(border => border.Classes.Contains("grip"));
-    private IEnumerable<(Control Row, int Index)> Rows()
-    {
-        for (var i = 0; i < EntryRows.ItemCount; i++)
-            if (EntryRows.ContainerFromIndex(i) is { } row) yield return (row, i);
-    }
-
     // A tap opens an entry's sheet, or in Edit marks it; not one that moved or was on the grip.
     private void RowTapped(object? sender, TappedEventArgs e)
     {

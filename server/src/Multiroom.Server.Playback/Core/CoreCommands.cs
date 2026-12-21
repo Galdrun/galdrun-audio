@@ -112,6 +112,11 @@ public sealed record ClientRejoin(string Client) : CoreCommand<ClientRejoined>("
 // WakeOnLan is this server's copy of it, for a core that restarted since.
 public sealed record ClientWake(string Client, string? WakeOnLan = null) : CoreCommand<ClientWoken>("client.wake");
 
+// A room that went into that deep sleep before the core started: this
+// server's copy of it, so the core holds the room as asleep again and a play
+// of its zone wakes it. Refused for a connected room.
+public sealed record ClientAsleep(string Client, string WakeOnLan) : CoreCommand<ClientHeldAsleep>("client.asleep");
+
 public sealed record ClientSetOutputLatency(string Client, ulong LatencyMs)
     : CoreCommand<OutputLatencySet>("client.setOutputLatency");
 

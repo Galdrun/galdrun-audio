@@ -31,7 +31,7 @@ public sealed class BrowserViewTests
         try
         {
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Button Row(string name) => Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+            Control Row(string name) => Assert.Single(view.GetVisualDescendants().OfType<Control>(),
                 b => b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == name);
             void Click(Visual target, MouseButton button)
             {
@@ -47,6 +47,36 @@ public sealed class BrowserViewTests
             // A tap still opens it.
             Click(Row("Days"), MouseButton.Left);
             Assert.Contains("node=album%3A1", opened[^1]);
+        }
+        finally { window.Close(); }
+    }
+    [AvaloniaFact]
+    public async Task Back_returns_a_list_to_where_it_was_scrolled()
+    {
+        var artists = Enumerable.Range(0, 200).Select(i => new BrowseNode("local", $"artist:{i}", $"Artist {i:000}", Kind: BrowseKind.Artist)).ToArray();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => Task.FromResult(BrowserTests.Reply(
+            r.RequestUri!.Query.Contains("node=artists", StringComparison.Ordinal)
+                ? new BrowsePage(artists, BrowserTests.Empty, Node: new("local", "artists", "Artists"), Total: 200)
+                : new BrowsePage([new("local", "album:1", "Days", Kind: BrowseKind.Album)], BrowserTests.Empty,
+                    Node: new BrowseNode("local", "artist:50", "Artist 050", Kind: BrowseKind.Artist))))));
+        var browser = BrowserTests.Browser(api); await browser.OpenNodeAsync(new NodeReference("local", "artists"), "Artists");
+        var view = new BrowserView { DataContext = browser };
+        var window = new Window { Width = 390, Height = 800, Content = view };
+        try
+        {
+            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            var list = view.FindControl<BrowseList>("MediaList")!;
+            list.Scroll.Offset = new Vector(0, 3000); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal(3000, list.Scroll.Offset.Y, 1);
+            await browser.OpenRowCommand.ExecuteAsync(browser.Items[50]); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.False(list.IsVisible);
+            // In the first layout pass after it loads, nothing queued after it: the list is never drawn at its top first.
+            await browser.BackCommand.ExecuteAsync(null); window.UpdateLayout();
+            Assert.True(list.IsVisible);
+            Assert.Equal(3000, list.Scroll.Offset.Y, 1);
+            // Another page still opens at its top.
+            await browser.OpenRowCommand.ExecuteAsync(browser.Items[50]); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, view.FindControl<BrowseList>("ArtistPage")!.Scroll.Offset.Y);
         }
         finally { window.Close(); }
     }

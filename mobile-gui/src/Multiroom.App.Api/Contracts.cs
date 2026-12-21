@@ -150,11 +150,12 @@ public sealed record ItemStatus(LikeKind Kind, string ProviderId, string Provide
 // Found: for a song liked off the radio, the provider track it was found as.
 public sealed record LikedItem(long Id, DateTimeOffset Added, MediaItem Item, FoundTrack? Found = null);
 public sealed record FoundTrack(Track Track, bool Close);
-// AI proposals (server phase 38): the newest good run's items by kind, each with why.
+// AI proposals (server phase 38): the newest good run's items by kind, each with why; CanPropose: anything can
+// make new ones (today only an AI).
 public enum ProposalRunState { Running, Ok, Partial, Failed }
 public sealed record ProposalRun(long Id, ProposalRunState State);
 public sealed record ProposalItem(long Id, MediaItem Item, string? Reason = null);
-public sealed record ProposalsView(bool AiAvailable, IReadOnlyList<ProposalItem> Tracks, IReadOnlyList<ProposalItem> Albums,
+public sealed record ProposalsView(bool CanPropose, IReadOnlyList<ProposalItem> Tracks, IReadOnlyList<ProposalItem> Albums,
     IReadOnlyList<ProposalItem> Artists, IReadOnlyList<ProposalItem> Audiobooks, string? Reason = null, ProposalRun? Run = null);
 public sealed record PlayedTrack(long Id, string Zone, Track Track, DateTimeOffset Played);
 public sealed record HistoryPage(IReadOnlyList<PlayedTrack> Items, int Offset, int Total);

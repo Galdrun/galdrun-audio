@@ -8,26 +8,12 @@ namespace Multiroom.App;
 
 public partial class SearchView : UserControl
 {
-    // A long press opens the sheet, and its release would click the row too.
-    private bool _held;
-
     public SearchView()
     {
         InitializeComponent();
-        var template = (IDataTemplate)Resources["ResultRow"]!;
-        ResultList.CreateRow = () =>
-        {
-            var row = new ContentControl { ContentTemplate = template, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-            row.DataContextChanged += (_, _) => row.Content = row.DataContext;
-            return row;
-        };
-        ResultScroll.ScrollChanged += (_, _) =>
-        {
-            if (Model is { HasMore: true, IsSearching: false } model
-                && ResultScroll.Offset.Y + ResultScroll.Viewport.Height >= ResultScroll.Extent.Height - 4 * ResultList.RowHeight)
-                _ = model.MoreCommand.ExecuteAsync(null);
-        };
-        AddHandler(PointerPressedEvent, (_, _) => _held = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        ResultList.ItemTapped += item => { if (item is SearchRow row) Model?.OpenCommand.Execute(row); };
+        ResultList.ItemHeld += item => { if (item is not SearchRow row || Model is not { } model) return false; model.RequestActions(row); return true; };
+        ResultList.NearEnd += () => { if (Model is { HasMore: true, IsSearching: false } model) _ = model.MoreCommand.ExecuteAsync(null); };
         // A tap into the box shows the kind's recent searches, also when it already has the focus.
         SearchBox.GotFocus += (_, _) => Model?.ShowRecent();
         SearchBox.AddHandler(PointerReleasedEvent, (_, _) => Model?.ShowRecent(), RoutingStrategies.Tunnel, handledEventsToo: true);
@@ -69,16 +55,4 @@ public partial class SearchView : UserControl
     }
 
     private SearchViewModel? Model => DataContext as SearchViewModel;
-
-    private void OpenRow(object? sender, RoutedEventArgs e)
-    {
-        if (_held) { _held = false; return; }
-        if (sender is Button { Tag: SearchRow row }) Model?.OpenCommand.Execute(row);
-    }
-
-    private void RequestActions(object? sender, ContextRequestedEventArgs e)
-    {
-        e.Handled = true; _held = true;
-        if (sender is Button { Tag: SearchRow row }) Model?.RequestActions(row);
-    }
 }

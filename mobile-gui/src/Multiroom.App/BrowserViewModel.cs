@@ -10,13 +10,18 @@ public sealed partial class BrowserViewModel : ObservableObject
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
     private readonly Func<string?> _zone;
     private readonly Func<string, string> _zoneName;
-    private readonly Stack<(string Provider, string? Node, string Title)> _history = [];
+    // The pages above this one, each with where its list was scrolled when it was left.
+    private readonly Stack<(string Provider, string? Node, string Title, double Offset)> _history = [];
+    // How far the shown page's list is scrolled (BrowserView), kept in the history when another page opens.
+    public Func<double> ScrollOffset { get; set; } = () => 0;
+    // Back: where the page's list was scrolled, for the view to return to once it has loaded (TakeRestoreOffset).
+    private double? _restoreOffset;
+    public double? TakeRestoreOffset() { var offset = _restoreOffset; _restoreOffset = null; return offset; }
     private string? _provider;
     private string? _node;
     private int _offset;
     private string? _letter;
     private CancellationTokenSource? _request;
-    private int _columns = 3;
     public event Action? QueueChanged;
     public event Action<string, MediaRow>? CollectionRequested;
     // The play choices (the shell's item sheet) for the album or one of its tracks.
@@ -32,7 +37,6 @@ public sealed partial class BrowserViewModel : ObservableObject
         Func<string, string>? zoneName = null)
     { _execute = execute; _zone = zone; _zoneName = zoneName ?? (z => z); }
     public ObservableCollection<MediaRow> Items { get; } = [];
-    public ObservableCollection<MediaBand> Bands { get; } = [];
     [ObservableProperty] private MediaRow? _selectedItem;
     [ObservableProperty] private string _title = "Your music";
     [ObservableProperty] private string _filter = "";
@@ -60,24 +64,64 @@ public sealed partial class BrowserViewModel : ObservableObject
             base.OnPropertyChanged(new System.ComponentModel.PropertyChangedEventArgs(nameof(CanFastScroll)));
     }
 
-    // The fast scroller of a long sorted list (BrowserView): the server's letters over the whole list (Total), of
-    // which the rows from _start on are loaded. Dragged, it names the letter under the finger and shows its rows,
-    // loading the list from that letter when they are not loaded yet.
-    private int _start;
+    // A long list with a known total holds all its rows from the start, so it scrolls as one list: a row not read
+    // yet is a blank, and the part (Part rows) of a blank the list shows is read then (Show), the last shown first.
+    // Dragged, the fast scroller (BrowserView) names the letter of the rows shown, from the server's letters.
+    private const int Part = 60;
+    private bool _whole;
+    private int _generation;
+    private readonly HashSet<int> _parts = [];
+    private readonly Stack<int> _wanted = [];
+    private bool _reading;
     [ObservableProperty] private int? _total;
     public bool CanFastScroll => IsBrowsing && Letters.Count > 1 && Total > 60;
     public BrowseLetter? LetterAt(double fraction) => Total is { } total && Letters.Count > 0
         ? Letters.LastOrDefault(l => l.Offset <= fraction * total) ?? Letters[0] : null;
-    // Where the loaded part's position (0 to 1 of what is loaded) is in the whole list.
-    public double FractionOf(double loaded) => Total is > 0 and { } total ? Math.Clamp((_start + loaded * Items.Count) / total, 0, 1) : 0;
-    // The band holding the letter's first row when it is loaded; else null, and the list loads from the letter.
-    public int? JumpTo(BrowseLetter letter)
+    // The list shows a row (BrowserView): the part of a blank is read.
+    public void Show(int index)
     {
-        var index = letter.Offset - _start;
-        if (index >= 0 && index < Items.Count && Bands.Select((band, i) => (band, i)).FirstOrDefault(b => b.band.Cards.Contains(Items[index])) is { band: not null } found)
-            return found.i;
-        _letter = letter.Letter; _offset = 0; _ = LoadAsync(false);
-        return null;
+        if (_whole && index >= 0 && index < Items.Count) Want(index / Part);
+    }
+    private void Want(int part)
+    {
+        if (!_parts.Add(part)) return;
+        _wanted.Push(part);
+        if (!_reading) _ = ReadPartsAsync(_generation);
+    }
+    private async Task ReadPartsAsync(int generation)
+    {
+        _reading = true;
+        try
+        {
+            while (generation == _generation && _wanted.TryPop(out var part))
+                await _execute(async (api, ct) =>
+                {
+                    try
+                    {
+                        if (_provider is null) return;
+                        var page = await api.BrowseAsync(_provider, _node, part * Part, Sort, Filter, null, ct);
+                        if (generation == _generation) Fill(part * Part, RowsOf(page));
+                    }
+                    catch when (generation == _generation) { _parts.Remove(part); throw; }
+                });
+        }
+        finally
+        {
+            _reading = false;
+            if (generation != _generation && _wanted.Count > 0) _ = ReadPartsAsync(_generation);
+        }
+    }
+    // Read rows take their blanks' places; a row showing a blank only gets its item (VirtualListPanel).
+    private void Fill(int from, IReadOnlyList<MediaRow> rows)
+    {
+        var count = Math.Min(rows.Count, Items.Count - from);
+        for (var i = 0; i < count; i++) Items[from + i] = rows[i] with { Cache = Artwork };
+    }
+    private static List<MediaRow> RowsOf(BrowsePage page)
+    {
+        var rows = page.Nodes.Select(n => MediaRow.From(n) with { Grid = page.Layout == BrowseLayout.Grid }).ToList();
+        rows.AddRange(MediaRow.From(page.Items));
+        return rows;
     }
     // A list page that plays as a whole (a playlist, a mix): play beside its title gives its play choices, or plays it.
     public bool CanPlayPage => Header?.Playable == true;
@@ -124,6 +168,10 @@ public sealed partial class BrowserViewModel : ObservableObject
     // (Tidal lists the top tracks first).
     [ObservableProperty] private IReadOnlyList<DetailSection> _artistSections = [];
     public bool IsArtist => ArtistSections.Count > 0;
+    // The artist page's rows (BrowserView): each section's heading, then its rows (as rows, never covers) and its tracks.
+    public IReadOnlyList<object> ArtistItems => [.. ArtistSections.SelectMany(section => (section.HasTitle
+        ? new object[] { new MediaRow(section.Title, "", IsHeading: true) } : [])
+        .Concat(section.Rows.Select(row => row with { Grid = false })).Concat(section.Tracks))];
     public bool IsDetail => IsAlbum || IsArtist;
     // A node opened from Home shows nothing of Browse until it has loaded: an album or artist page would
     // otherwise first show a list page's title, and the shell its header (ShellViewModel.ShowContentHeader).
@@ -159,7 +207,6 @@ public sealed partial class BrowserViewModel : ObservableObject
         if (_provider is not null && source.Lists.Count > 0) { Reset(); Title = source.Title; return true; }
         ShowSources(); return true;
     }
-    public int Columns => _columns;
     public string AlbumSummary
     {
         get
@@ -181,7 +228,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     }
     partial void OnArtistSectionsChanged(IReadOnlyList<DetailSection> value)
     {
-        foreach (var name in new[] { nameof(IsArtist), nameof(IsDetail), nameof(IsBrowsing), nameof(ShowHeader), nameof(ShowCompactHeader), nameof(ShowOptions) })
+        foreach (var name in new[] { nameof(IsArtist), nameof(ArtistItems), nameof(IsDetail), nameof(IsBrowsing), nameof(ShowHeader), nameof(ShowCompactHeader), nameof(ShowOptions) })
             OnPropertyChanged(name);
     }
     public bool HasSorts => Sorts.Count > 0;
@@ -209,32 +256,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     partial void OnLettersChanged(IReadOnlyList<BrowseLetter> value) { OnPropertyChanged(nameof(HasLetters)); OnPropertyChanged(nameof(HasOptions)); OnPropertyChanged(nameof(ShowOptions)); }
     partial void OnFilterableChanged(bool value) { OnPropertyChanged(nameof(HasOptions)); OnPropertyChanged(nameof(ShowOptions)); }
     partial void OnNoticeChanged(string value) { OnPropertyChanged(nameof(HasNotice)); OnPropertyChanged(nameof(HasSelectionOrNotice)); }
-    public void SetWidth(double width)
-    {
-        IsCompact = width < 550;
-        var columns = Math.Clamp((int)(width / 190), 1, 5);
-        if (_columns != columns) { _columns = columns; Regroup(); OnPropertyChanged(nameof(Columns)); }
-    }
-    // Bands that stay as they were are kept: the list rebuilds a replaced band's row, which took seconds on a phone
-    // when every band was replaced after each further part of a long list.
-    private void Regroup()
-    {
-        var bands = new List<MediaBand>();
-        var group = new List<MediaRow>();
-        void Flush() { if (group.Count != 0) { bands.Add(new MediaBand(group.ToArray(), group[0].Grid ? _columns : 1)); group.Clear(); } }
-        foreach (var row in Items)
-        {
-            if (!row.Grid || row.IsHeading) { Flush(); bands.Add(new MediaBand([row], 1)); }
-            else { group.Add(row); if (group.Count == _columns) Flush(); }
-        }
-        Flush();
-        var same = 0;
-        while (same < Math.Min(Bands.Count, bands.Count) && Bands[same].Columns == bands[same].Columns
-            && Bands[same].Cards.SequenceEqual(bands[same].Cards, ReferenceEqualityComparer.Instance)) same++;
-        if (same == 0) Bands.Clear();
-        while (Bands.Count > same) Bands.RemoveAt(Bands.Count - 1);
-        foreach (var band in bands.Skip(same)) Bands.Add(band);
-    }
+    public void SetWidth(double width) => IsCompact = width < 550;
 
     public Task OpenProviderAsync(ProviderView provider)
     {
@@ -260,22 +282,24 @@ public sealed partial class BrowserViewModel : ObservableObject
     // Another page opens empty, never showing the last one (an album, say) while it loads; a refresh keeps it.
     private void ClearPage()
     {
-        Items.Clear(); Bands.Clear(); Header = null; SelectedItem = null; HasMore = false; AlbumTracks = []; ArtistSections = []; SectionList = null; AlbumMarks = null;
-        Summary = ""; Total = null; OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty));
+        Items.Clear(); Header = null; SelectedItem = null; HasMore = false; AlbumTracks = []; ArtistSections = []; SectionList = null; AlbumMarks = null;
+        Summary = ""; Total = null; NewList(); OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty));
     }
+    // Parts of the last list still to read, or being read, are dropped.
+    private void NewList() { _generation++; _whole = false; _parts.Clear(); _wanted.Clear(); }
     private void UpdateBreadcrumb()
     {
         Breadcrumb = string.Join(" / ", _history.Reverse().Select(p => p.Title).Append(Title));
         OnPropertyChanged(nameof(CanBack));
     }
-    private void ResetOptions() { Sort = null; Filter = ""; SelectedLetter = null; _letter = null; _offset = 0; }
+    private void ResetOptions() { Sort = null; Filter = ""; SelectedLetter = null; _letter = null; _offset = 0; _restoreOffset = null; }
 
     [RelayCommand] private Task OpenAsync() => SelectedItem?.Node is { } node ? Open(node) : Task.CompletedTask;
     // A cover or link of an artist's page opens at a tap.
     [RelayCommand] private Task OpenRow(MediaRow? row) => row?.Node is { } node ? Open(node) : Task.CompletedTask;
     private Task Open(BrowseNode node)
     {
-        _history.Push((_provider ?? node.ProviderId, _node, Title));
+        _history.Push((_provider ?? node.ProviderId, _node, Title, ScrollOffset()));
         _provider = node.ProviderId; _node = node.NodeId; Title = node.Title; ResetOptions();
         // Nothing of Browse shows until the page has loaded (IsOpening), as for a node opened from Home.
         UpdateBreadcrumb(); ClearPage(); IsOpening = true; return LoadAsync(false);
@@ -283,7 +307,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     [RelayCommand] private Task BackAsync()
     {
         if (!_history.TryPop(out var page)) return Task.CompletedTask;
-        (_provider, _node, Title) = page; ResetOptions(); UpdateBreadcrumb(); ClearPage(); IsOpening = true; return LoadAsync(false);
+        (_provider, _node, Title, var offset) = page; ResetOptions(); _restoreOffset = offset; UpdateBreadcrumb(); ClearPage(); IsOpening = true; return LoadAsync(false);
     }
     [RelayCommand] private Task ApplyAsync() { _offset = 0; _letter = SelectedLetter?.Letter; return LoadAsync(false); }
     [RelayCommand] private Task MoreAsync() => HasMore && !IsLoading ? LoadAsync(true) : Task.CompletedTask;
@@ -304,8 +328,7 @@ public sealed partial class BrowserViewModel : ObservableObject
                 if (_provider is null) return;
                 var page = await api.BrowseAsync(_provider, _node, append ? _offset : 0, Sort, Filter, append ? null : _letter, ct);
                 ct.ThrowIfCancellationRequested();
-                var list = new List<MediaRow>();
-                list.AddRange(page.Nodes.Select(n => MediaRow.From(n) with { Grid = page.Layout == BrowseLayout.Grid })); list.AddRange(MediaRow.From(page.Items));
+                var list = RowsOf(page);
                 foreach (var section in page.Sections ?? [])
                 {
                     list.Add(new MediaRow(section.Title, section.Total is { } n ? $"{n} items" : "", IsHeading: true));
@@ -315,12 +338,26 @@ public sealed partial class BrowserViewModel : ObservableObject
                         list.Add(MediaRow.From(more) with { Title = $"More {section.Title}" });
                 }
                 rows = list;
+                if (!append) NewList();
                 Sorts = page.Sorts ?? []; Sort = page.Sort; Letters = page.Letters ?? []; Filterable = page.Filterable;
                 IsGrid = page.Layout == BrowseLayout.Grid;
                 var count = page.Nodes.Count + page.Items.Tracks.Count + page.Items.Stations.Count;
-                if (!append) _start = _offset = _letter is null ? 0 : Letters.FirstOrDefault(l => l.Letter == _letter)?.Offset ?? 0;
-                _offset += count;
-                HasMore = page.Sections is not { Count: > 0 } && count > 0 && (page.Total is { } total ? _offset < total : count >= 60);
+                var start = append ? _offset : _letter is null ? 0 : Letters.FirstOrDefault(l => l.Letter == _letter)?.Offset ?? 0;
+                _offset = start + count;
+                // A list page (not an album's, an artist's or a section's) with more rows than read is whole: blanks
+                // stand for the rest, the rows read at their place in it.
+                _whole = !append && page.Sections is not { Count: > 0 } && page.Total > count
+                    && page.Node?.Kind is not (BrowseKind.Album or BrowseKind.Artist or BrowseKind.Section);
+                if (_whole)
+                {
+                    var blank = new MediaRow("", "", Grid: page.Layout == BrowseLayout.Grid);
+                    var whole = new MediaRow[page.Total!.Value];
+                    Array.Fill(whole, blank);
+                    for (var i = 0; i < rows.Count && start + i < whole.Length; i++) whole[start + i] = rows[i];
+                    rows = whole;
+                    for (var part = (start + Part - 1) / Part; (part + 1) * Part <= start + count; part++) _parts.Add(part);
+                }
+                HasMore = !_whole && page.Sections is not { Count: > 0 } && count > 0 && (page.Total is { } total ? _offset < total : count >= 60);
                 Summary = page.Total is { } known ? $"{known} items" : ""; Total = page.Total;
                 Notice = page.Node?.Unplayable ?? "";
                 Header = page.Node is { } node ? MediaRow.From(node) with { Cache = Artwork } : null;
@@ -328,7 +365,6 @@ public sealed partial class BrowserViewModel : ObservableObject
             if (!append) { Items.Clear(); SelectedItem = null; }
             var added = rows.Select(row => row with { Cache = Artwork }).ToArray();
             foreach (var row in added) Items.Add(row);
-            Regroup();
             OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty));
             var tracks = Items.Select(r => r.Track).OfType<Track>().ToArray();
             AlbumTracks = Header?.Node?.Kind == BrowseKind.Album && Items.Count > 0 && tracks.Length == Items.Count
@@ -464,8 +500,6 @@ public sealed record BrowseSource(ProviderView Provider, string Title, string Su
             p.Id == "local" ? Folder : p.Capabilities!.Contains("liveStream") ? Radio : Cloud))];
 }
 
-public sealed record MediaBand(IReadOnlyList<MediaRow> Cards, int Columns);
-
 // One track of an album's (or an artist's) list: its place, title, artist and length, and the whole list it plays in.
 public sealed record AlbumTrack(int Number, MediaRow Row, IReadOnlyList<Track> List)
 {
@@ -504,9 +538,10 @@ public sealed record DetailSection(string Title, IReadOnlyList<MediaRow> Rows, I
     // A section's whole list as one section: its nodes and its tracks, as they came.
     public static DetailSection List(IEnumerable<MediaRow> rows) => new DetailSection([], [], []).Extend(rows);
 
-    // A section's whole list grows as more of it loads: only the new rows are added. The page lays out every row,
-    // and building them all again for each further part froze a phone for over a second.
+    // A section's whole list grows as more of it loads: only the new rows are added. All is the page's list
+    // (BrowserView): the nodes, then the tracks.
     private readonly List<Track> _listed = [];
+    public ObservableCollection<object> All { get; } = [];
     private DetailSection(ObservableCollection<MediaRow> rows, ObservableCollection<AlbumTrack> tracks, List<Track> listed)
         : this("", rows, tracks) => _listed = listed;
     public DetailSection Extend(IEnumerable<MediaRow> rows)
@@ -515,8 +550,13 @@ public sealed record DetailSection(string Title, IReadOnlyList<MediaRow> Rows, I
             throw new InvalidOperationException("Only a section's whole list grows.");
         foreach (var row in rows)
         {
-            if (row.Node is not null) shownRows.Add(row);
-            if (row.Track is { } track) { _listed.Add(track); shownTracks.Add(new AlbumTrack(_listed.Count, row, _listed)); }
+            if (row.Node is not null) { All.Insert(shownRows.Count, row with { Grid = false }); shownRows.Add(row); }
+            if (row.Track is { } track)
+            {
+                _listed.Add(track);
+                var shown = new AlbumTrack(_listed.Count, row, _listed);
+                shownTracks.Add(shown); All.Add(shown);
+            }
         }
         return this;
     }

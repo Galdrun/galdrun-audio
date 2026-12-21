@@ -2018,6 +2018,38 @@ MULTIROOM_TEST(control_api_keeps_the_wake_address_of_a_sleeping_room_and_wakes_i
     CHECK_EQ(text(own, "wakeOnLan"), std::string("02:00:00:00:00:01"));
 }
 
+MULTIROOM_TEST(control_api_holds_a_room_asleep_that_the_caller_kept)
+{
+    ApiRig rig;
+    LineClient caller(rig.listener->port());
+    // A room that went to sleep before this core started: held as asleep from
+    // the caller's copy, and woken from it.
+    const auto asleep = caller.request(
+        R"({"command":"client.asleep","params":{"client":"restored","wakeOnLan":"02:00:00:00:00:03"}})");
+    CHECK(isOk(asleep));
+    const auto clients = caller.request(R"({"command":"clients"})");
+    const auto record = entry(clients, "clients", "clientId", "restored");
+    CHECK(record != nullptr);
+    CHECK_EQ(text(*record, "powerState"), std::string("sleep"));
+    CHECK_EQ(text(*record, "wakeOnLan"), std::string("02:00:00:00:00:03"));
+    const auto woken = caller.request(R"({"command":"client.wake","params":{"client":"restored"}})");
+    CHECK(isOk(woken));
+    CHECK_EQ(text(woken, "wakeOnLan"), std::string("02:00:00:00:00:03"));
+
+    CHECK_EQ(errorOf(caller.request(
+                 R"({"command":"client.asleep","params":{"client":"restored","wakeOnLan":"02:00:00:00:00:0G"}})")),
+             std::string("invalidArgument"));
+    CHECK_EQ(errorOf(caller.request(R"({"command":"client.asleep","params":{"client":"restored"}})")),
+             std::string("invalidArgument"));
+
+    // A connected room is awake.
+    Room room(rig, "awake-room", {formatOf(kRate)}, 1);
+    room.connect();
+    CHECK_EQ(errorOf(caller.request(
+                 R"({"command":"client.asleep","params":{"client":"awake-room","wakeOnLan":"02:00:00:00:00:04"}})")),
+             std::string("unavailable"));
+}
+
 MULTIROOM_TEST(control_api_keeps_sleeping_rooms_within_the_directory_s_ceiling)
 {
     ApiRig rig;

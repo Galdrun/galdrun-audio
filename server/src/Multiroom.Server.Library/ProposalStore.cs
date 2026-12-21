@@ -108,11 +108,12 @@ public interface IProposals
 }
 
 // What a view of the proposals needs to explain itself: whether background
-// runs are on and when the next may come, whether an AI can be asked (and
-// why not), the newest run, and the newest good run's lists.
+// runs are on and when the next may come, whether anything can make new
+// proposals (today only an AI; and why not), the newest run, and the newest
+// good run's lists.
 public sealed record ProposalsView(
     ProposalBackground Background,
-    bool AiAvailable,
+    bool CanPropose,
     string? Reason,
     ProposalRun? Run,
     IReadOnlyList<ProposalItem> Tracks,

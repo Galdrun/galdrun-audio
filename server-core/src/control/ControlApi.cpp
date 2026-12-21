@@ -503,6 +503,8 @@ std::string ControlApi::handleLine(const std::string& line, bool& subscribed)
                                                                     : reply;
     else if (command == "client.wake")
         reply = onlyKeys(params, {"client", "wakeOnLan"}, command, reply) ? clientWake(params) : reply;
+    else if (command == "client.asleep")
+        reply = onlyKeys(params, {"client", "wakeOnLan"}, command, reply) ? clientAsleep(params) : reply;
     else if (command == "client.forget")
         reply = onlyKeys(params, {"client"}, command, reply) ? clientForget(params) : reply;
     else if (command == "client.setInputBindings")
@@ -2048,6 +2050,52 @@ ControlApi::Reply ControlApi::clientWake(const json::Value& params)
     if (!sendMagicPacket(mac, error))
         return Reply::failure(kFailed, "could not send the magic packet: " + error);
     MULTIROOM_INFO("control API: woke {} ({})", name, mac);
+    reply.body["client"] = json::Value(name);
+    reply.body["wakeOnLan"] = json::Value(mac);
+    return reply;
+}
+
+// A room that went into a deep sleep the network can end before this core
+// started: the caller's copy of it, so the room is held as asleep as if this
+// core had seen it go -- a play of its zone wakes it. Refused for a room that
+// is connected: it is awake.
+ControlApi::Reply ControlApi::clientAsleep(const json::Value& params)
+{
+    Reply reply;
+    std::string name;
+    std::string mac;
+    if (!requireString(params, "client", name, reply) ||
+        !requireString(params, "wakeOnLan", mac, reply))
+    {
+        return reply;
+    }
+    if (!isMacAddress(mac))
+        return Reply::failure(kInvalidArgument, "\"wakeOnLan\" must be a lower-case MAC address");
+    bool connected = false;
+    bool changed = false;
+    if (!rooms_.update(ClientId(name), [&](RoomRecord& r) {
+            connected = r.connected;
+            if (connected)
+                return;
+            changed = r.powerState != "sleep" || r.wakeOnLan != mac;
+            r.powerState = "sleep";
+            r.wakeOnLan = mac;
+        }))
+    {
+        return Reply::failure(kUnavailable, "this server keeps " + std::to_string(rooms_.maxRooms()) + " rooms");
+    }
+    if (connected)
+        return Reply::failure(kUnavailable, name + " is connected");
+
+    if (changed)
+    {
+        MULTIROOM_INFO("control API: {} is asleep ({})", name, mac);
+        json::Value event = eventHead("room.powerState");
+        event["client"] = json::Value(name);
+        event["powerState"] = json::Value(std::string("sleep"));
+        event["wakeOnLan"] = json::Value(mac);
+        publish(event);
+    }
     reply.body["client"] = json::Value(name);
     reply.body["wakeOnLan"] = json::Value(mac);
     return reply;

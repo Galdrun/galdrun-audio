@@ -9,9 +9,11 @@ namespace Multiroom.Server.Playback.Core;
 // clips at full scale; it is not a core setting either, only an offset in the
 // volume Effective() sends. WakeOnLan is the MAC the room said before it went
 // into a deep sleep the network can end, kept until it connects again: the
-// core forgets it when it restarts, and Diff() wakes the room with it.
+// core forgets it when it restarts, and Diff() tells it the room is asleep.
 // InputsEnabled: a Bluetooth output room follows the buttons of its device's
-// own room (InputActions); null is no. Not a core setting.
+// own room (InputActions); null is no. Not a core setting. Mac is the last
+// WakeOnLan the room said, kept for good: a room that is away for any reason
+// is woken at it.
 public sealed record DesiredRoom(
     AudioControl? AudioControl = null,
     double? Volume = null,
@@ -21,7 +23,8 @@ public sealed record DesiredRoom(
     CoreEqualizer? Equalizer = null,
     double? MaxVolumeDb = null,
     string? WakeOnLan = null,
-    bool? InputsEnabled = null);
+    bool? InputsEnabled = null,
+    string? Mac = null);
 
 // A zone's volume and mute (phase 15), as Raumfeld has them. Volume is not
 // kept: it is the loudest member's, and setting it moves every member by the
@@ -225,15 +228,16 @@ public sealed class DesiredState
         return isNew;
     }
 
-    // The MAC a sleeping room is woken at, null once it is back; unchanged is
-    // not a change.
+    // The MAC a sleeping room is woken at, null once it is back; Mac keeps the
+    // last one. Unchanged is not a change.
     public void RememberWake(string client, string? wakeOnLan)
     {
         lock (_lock)
         {
-            if (_rooms.GetValueOrDefault(client)?.WakeOnLan == wakeOnLan)
+            var room = _rooms.GetValueOrDefault(client);
+            if (room?.WakeOnLan == wakeOnLan && (wakeOnLan is null || room?.Mac == wakeOnLan))
                 return;
-            SetRoom(client, r => r with { WakeOnLan = wakeOnLan });
+            SetRoom(client, r => r with { WakeOnLan = wakeOnLan, Mac = wakeOnLan ?? r.WakeOnLan ?? r.Mac });
         }
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -371,11 +375,11 @@ public sealed class DesiredState
                 if (wanted.Equalizer is { } equalizer && actual?.Equalizer != equalizer)
                     commands.Add(ClientSetEqualizer.For(client, equalizer));
                 // Asleep, and a core that no longer holds it so has restarted
-                // since: nothing else would wake it.
+                // since: it is told, so a play of the zone wakes the room.
                 if (wanted.WakeOnLan is { } mac &&
                     model.Rooms.GetValueOrDefault(client) is not ({ Connected: true } or { PowerState: "sleep" }))
                 {
-                    commands.Add(new ClientWake(client, mac));
+                    commands.Add(new ClientAsleep(client, mac));
                 }
             }
         }

@@ -24,6 +24,10 @@ public sealed class ArtworkView : Border
     private static readonly TimeSpan FadeTime = TimeSpan.FromMilliseconds(400);
     private static readonly IBrush Empty = Brush.Parse("#303C36");
     private CancellationTokenSource? _load;
+    // A picture asked for while a list scrolls waits this long; one asked again meanwhile is not loaded at all.
+    private static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(150);
+    private long _swapped;
+    private bool _settle;
     // What is shown, newest last: during a crossfade, the pictures fading out beneath the new one.
     private readonly Grid _layers = new();
     private bool _attached;
@@ -40,7 +44,11 @@ public sealed class ArtworkView : Border
         ClipToBounds = true;
         Background = Empty; Child = _layers; Show(Placeholder());
         AttachedToVisualTree += (_, _) => { _attached = true; if (Cache is { } cache) cache.Found += OnFound; Load(); };
-        DetachedFromVisualTree += (_, _) => { _attached = false; if (Cache is { } cache) cache.Found -= OnFound; Cancel(); Show(Placeholder()); };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _attached = false; if (Cache is { } cache) cache.Found -= OnFound; Cancel(); Show(Placeholder());
+            if (_image?.Source is Bitmap bitmap) { _image.Source = null; bitmap.Dispose(); }
+        };
     }
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -49,6 +57,13 @@ public sealed class ArtworkView : Border
         {
             if (change.OldValue is ArtworkCache old) old.Found -= OnFound;
             if (_attached && change.NewValue is ArtworkCache cache) cache.Found += OnFound;
+        }
+        if (change.Property == ReferenceProperty && change.OldValue is string && change.NewValue is string)
+        {
+            // Another picture again so soon: a row of a list scrolling past. Its picture loads once it stays.
+            var now = Environment.TickCount64;
+            _settle = now - _swapped < SettleTime.TotalMilliseconds;
+            _swapped = now;
         }
         if (change.Property == ReferenceProperty || change.Property == CacheProperty) Load();
     }
@@ -75,8 +90,27 @@ public sealed class ArtworkView : Border
         // Opaque, so it covers a picture it fades in over.
         return new Border { Tag = nameof(Placeholder), Background = Empty, Child =new Viewbox { Margin = new Thickness(12), Child = new Border { Padding = new Thickness(24), Child = record } } };
     }
+    // Rows of a list (no crossfade) keep their placeholder, plain panel and image, and only which one shows changes:
+    // adding and removing them styled them anew for every row a list scrolled past.
+    private Image? _image;
+    private Panel? _plain;
+    private void ShowStill(Control content)
+    {
+        if (!_layers.Children.Contains(content)) _layers.Children.Add(content);
+        foreach (var layer in _layers.Children) layer.IsVisible = ReferenceEquals(layer, content);
+    }
+    private void ShowPicture(Bitmap bitmap)
+    {
+        if (Crossfade) { Show(new Image { Source = bitmap, Stretch = Stretch.UniformToFill }); return; }
+        var image = _image ??= new Image { Stretch = Stretch.UniformToFill };
+        var old = image.Source as Bitmap;
+        image.Source = bitmap;
+        ShowStill(image);
+        if (!ReferenceEquals(old, bitmap)) old?.Dispose();
+    }
     private void Show(Control content)
     {
+        if (!Crossfade) { ShowStill(content); return; }
         if (content.Tag is nameof(Placeholder) && _layers.Children.Count > 0 && _layers.Children[^1].Tag is nameof(Placeholder)) return;
         if (!Crossfade || !_attached || _layers.Children.Count == 0)
         {
@@ -100,18 +134,20 @@ public sealed class ArtworkView : Border
     private async void Load()
     {
         Cancel();
-        if (!Crossfade) Show(PlainWhileLoading && _attached && Reference is not null && Cache is not null ? new Panel() : Placeholder());
+        if (!Crossfade) Show(PlainWhileLoading && _attached && Reference is not null && Cache is not null ? _plain ??= new Panel() : Placeholder());
         if (!_attached || Reference is not { } reference || Cache is not { } cache) { if (Crossfade) Show(Placeholder()); return; }
         _load = new(); var token = _load.Token;
+        var settle = _settle; _settle = false;
         try
         {
+            if (settle) await Task.Delay(SettleTime, token);
             // Fetched at the size it is drawn (in device pixels), so a list row never decodes a 1200 px cover.
             var pixels = (double.IsFinite(Width) ? Width : 256) * (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
             var bytes = await cache.GetAsync(reference, ArtworkCache.SizeFor(pixels), token);
             var decodeWidth = Math.Clamp((int)Math.Ceiling(pixels), 64, 1024);
             var bitmap = await Task.Run(() => { using var stream = new MemoryStream(bytes); return Bitmap.DecodeToWidth(stream, decodeWidth); }, token);
             if (token.IsCancellationRequested) { bitmap.Dispose(); return; }
-            Show(new Image { Source = bitmap, Stretch = Stretch.UniformToFill });
+            ShowPicture(bitmap);
         }
         catch (OperationCanceledException) { }
         catch (Exception e) when (e is IOException or HttpRequestException or ApiException or ArgumentException or InvalidOperationException)

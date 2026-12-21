@@ -1,9 +1,13 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Multiroom.App"
              x:Class="Multiroom.App.App" RequestedThemeVariant="Dark">
   <Application.Resources>
-    <!-- A slider's knob is grabbed across this much (a finger), see the Thumb style below. -->
-    <x:Double x:Key="SliderHorizontalThumbHeight">44</x:Double>
-    <x:Double x:Key="SliderVerticalThumbWidth">44</x:Double>
+    <ResourceDictionary>
+      <!-- The rows of the app's lists (MediaList). -->
+      <ResourceDictionary.MergedDictionaries><ResourceInclude Source="/ListRows.axaml" /></ResourceDictionary.MergedDictionaries>
+      <!-- A slider's knob is grabbed across this much (a finger), see the Thumb style below. -->
+      <x:Double x:Key="SliderHorizontalThumbHeight">44</x:Double>
+      <x:Double x:Key="SliderVerticalThumbWidth">44</x:Double>
+    </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />

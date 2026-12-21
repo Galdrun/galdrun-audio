@@ -334,6 +334,7 @@ public sealed class CoreModel(TimeProvider? time = null)
             Zones = r.Zones.ToImmutableDictionary(z => z.Zone, StringComparer.Ordinal),
         },
         (ClientForget c, ClientForgotten) => m with { Rooms = m.Rooms.Remove(c.Client) },
+        (ClientAsleep c, ClientHeldAsleep) => Room(m, c.Client, r => r with { PowerState = "sleep", WakeOnLan = c.WakeOnLan }),
         (ZoneCreate c, ZoneCreated) when !m.Zones.ContainsKey(c.Zone) => m with
         {
             Zones = m.Zones.Add(c.Zone, new CoreZone(c.Zone, ZoneState.Idle, TransportState.Stopped,

@@ -207,31 +207,33 @@ public sealed class BrowserTests
     }
 
     [Fact]
-    public async Task The_fast_scroller_names_letters_over_the_whole_list_and_loads_from_one_not_yet_loaded()
+    public async Task A_long_list_holds_all_its_rows_and_reads_the_parts_it_shows()
     {
         BrowseLetter[] letters = [new("A", 0), new("B", 30), new("M", 500), new("Z", 990)];
-        var asked = new List<string>();
+        var asked = new List<int>();
         using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
         {
-            var query = System.Web.HttpUtility.ParseQueryString(r.RequestUri!.Query);
-            asked.Add(query["letter"] ?? "");
-            var from = query["letter"] is { } l ? letters.First(x => x.Letter == l).Offset : int.Parse(query["offset"]!);
-            return Task.FromResult(Reply(new BrowsePage([.. Enumerable.Range(from, 60).Select(i => new BrowseNode("local", $"album:{i}", $"Album {i}", Kind: BrowseKind.Album))],
+            var from = int.Parse(System.Web.HttpUtility.ParseQueryString(r.RequestUri!.Query)["offset"]!);
+            asked.Add(from);
+            return Task.FromResult(Reply(new BrowsePage([.. Enumerable.Range(from, Math.Min(60, 1000 - from)).Select(i => new BrowseNode("local", $"album:{i}", $"Album {i}", Kind: BrowseKind.Album))],
                 Empty, Total: 1000, Letters: letters)));
         }));
         var vm = Browser(api);
         await vm.OpenNodeAsync(new NodeReference("local", "albums"), "Albums");
+        // All 1000 rows, the first part read, the rest blanks; nothing more to load at the end.
+        Assert.Equal(1000, vm.Items.Count); Assert.False(vm.HasMore);
+        Assert.Equal("Album 59", vm.Items[59].Title); Assert.Equal("", vm.Items[60].Title);
         Assert.True(vm.CanFastScroll);
         Assert.Equal("A", vm.LetterAt(0)!.Letter); Assert.Equal("M", vm.LetterAt(0.6)!.Letter); Assert.Equal("Z", vm.LetterAt(1)!.Letter);
-        Assert.Equal(0.03, vm.FractionOf(0.5), 3);
-        // B is loaded: its band, no request.
-        Assert.Equal(30, vm.JumpTo(letters[1]));
-        Assert.Single(asked);
-        // M is not: the list loads from it, and stands there in the whole list.
-        Assert.Null(vm.JumpTo(letters[2]));
-        await Task.Yield();
-        Assert.Equal("M", asked[^1]); Assert.Equal("Album 500", vm.Items[0].Title);
-        Assert.Equal(0.53, vm.FractionOf(0.5), 3);
+        // A blank shown: its part is read, once, and its band shows the row.
+        vm.Show(612); vm.Show(615);
+        for (var i = 0; i < 100 && vm.Items[612].Title == ""; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.Equal([0, 600], asked);
+        Assert.Equal("Album 612", vm.Items[612].Title); Assert.Equal("Album 659", vm.Items[659].Title);
+        // A read part is not read again; the last, short part fills the end.
+        vm.Show(5); vm.Show(999);
+        for (var i = 0; i < 100 && vm.Items[999].Title == ""; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.Equal([0, 600, 960], asked); Assert.Equal("Album 999", vm.Items[999].Title);
     }
 
     [Fact]
@@ -281,7 +283,7 @@ public sealed class BrowserTests
     }
 
     [Fact]
-    public async Task Letter_jump_and_subsequent_page_use_server_offset_without_counting_header()
+    public async Task Letter_jump_places_its_rows_in_the_whole_list_and_parts_use_server_offsets()
     {
         var calls = new List<string>();
         using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) =>
@@ -295,9 +297,11 @@ public sealed class BrowserTests
         vm.SelectedLetter = vm.Letters[0]; vm.Filter = "a&b";
         await vm.ApplyCommand.ExecuteAsync(null);
         Assert.Contains("offset=0", calls[^1]); Assert.Contains("letter=T", calls[^1]); Assert.Contains("filter=a%26b", calls[^1]);
-        await vm.MoreCommand.ExecuteAsync(null);
-        Assert.Contains("offset=41", calls[^1]); Assert.DoesNotContain("letter=", calls[^1]);
-        Assert.Equal(2, vm.Items.Count);
+        // The list is whole: the row read stands at the letter's place, and a part shown is read at its offset.
+        Assert.Equal(100, vm.Items.Count); Assert.Equal("Tide", vm.Items[40].Title);
+        vm.Show(75);
+        for (var i = 0; i < 100 && calls.Count < 3; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.Contains("offset=60", calls[^1]); Assert.DoesNotContain("letter=", calls[^1]); Assert.Contains("filter=a%26b", calls[^1]);
     }
 
     [Fact]
@@ -324,11 +328,11 @@ public sealed class BrowserTests
         Assert.False(vm.IsLoadingMore);
         var more = vm.MoreCommand.ExecuteAsync(null);
         Assert.True(vm.IsLoadingMore);
-        var first = vm.Bands[0];
+        var first = vm.Items[0];
         next.SetResult(Reply(new BrowsePage([new BrowseNode("fourth", "60", "Album 60")], Empty))); await more;
         Assert.False(vm.IsLoadingMore);
-        // The bands shown already are kept (the list would rebuild their rows), the new one added.
-        Assert.Same(first, vm.Bands[0]); Assert.Equal(61, vm.Bands.Count);
+        // The rows shown already are kept (the list would give their controls them again), the new one added.
+        Assert.Same(first, vm.Items[0]); Assert.Equal(61, vm.Items.Count);
     }
 
     [Fact]

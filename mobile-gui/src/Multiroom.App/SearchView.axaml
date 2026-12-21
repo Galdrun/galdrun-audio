@@ -3,28 +3,9 @@
  <UserControl.Resources>
   <!-- A result as an artist page's row: its picture, title and subtitle. A tap opens an album, artist or playlist
        in Browse and gives a track or station's play choices; a long press or right-click gives the play choices. -->
-  <DataTemplate x:Key="ResultRow" x:DataType="vm:SearchRow">
-   <Button Tag="{Binding}" Click="OpenRow" ContextRequested="RequestActions" Background="Transparent" CornerRadius="0" Padding="16,8"
-    HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Title}">
-    <Grid ColumnDefinitions="Auto,*,Auto">
-     <vm:ArtworkView Reference="{Binding Artwork}" Cache="{Binding Cache}" Width="48" Height="48" />
-     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" Margin="12,0,0,0">
-      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-      <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasSubtitle}" />
-     </StackPanel>
-     <!-- Where it comes from (Local, Tidal, Radio, ...). -->
-     <Border Grid.Column="2" Classes="source" IsVisible="{Binding HasSource}"><TextBlock Text="{Binding Source}" /></Border>
-    </Grid>
-   </Button>
-  </DataTemplate>
  </UserControl.Resources>
  <UserControl.Styles>
   <Style Selector="Button.tab TextBlock"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="FontSize" Value="13" /></Style>
-  <Style Selector="Border.source">
-   <Setter Property="Background" Value="#2C372F" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="6,2" />
-   <Setter Property="Margin" Value="12,0,0,0" /><Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-  <Style Selector="Border.source TextBlock"><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="#CBEC97" /></Style>
   <!-- The box runs edge to edge under the tabs: square, its text centred in its height. -->
   <Style Selector="TextBox#SearchBox">
    <Setter Property="CornerRadius" Value="0" /><Setter Property="Height" Value="52" /><Setter Property="Padding" Value="10,0" />
@@ -94,15 +75,8 @@
    <TextBlock x:Name="SearchStatus" Text="{Binding Status}" IsVisible="{Binding HasStatus}" Classes="muted" TextTrimming="CharacterEllipsis" />
    <TextBlock Text="{Binding Notice}" IsVisible="{Binding HasNotice}" Classes="muted" FontSize="12" TextWrapping="Wrap" MaxHeight="48" />
   </StackPanel>
-  <!-- Rows of one height, made once and given result after result while scrolling (RecyclingRowPanel); near the end
-       the next page loads. -->
-  <ScrollViewer x:Name="ResultScroll" Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
-   <StackPanel VerticalAlignment="Top">
-    <vm:RecyclingRowPanel x:Name="ResultList" ItemsSource="{Binding Results}" />
-    <!-- While more of the results are read: a spinner as their last row. -->
-    <Arc Classes="busy" Width="28" Height="28" IsVisible="{Binding IsLoadingMore}" Margin="0,12" AutomationProperties.Name="Loading more" />
-   </StackPanel>
-  </ScrollViewer>
+  <!-- The results (MediaList's rows); near the end the next page loads, a spinner as their last row. -->
+  <vm:SearchList x:Name="ResultList" Grid.Row="3" ItemsSource="{Binding Results}" IsLoadingMore="{Binding IsLoadingMore}" />
   <TextBlock Grid.Row="3" Text="Find music, radio and books in all your sources." IsVisible="{Binding !HasQuery}" Classes="muted"
    TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" />
   <!-- The kind's recent searches, under the box while it is tapped into; a pick searches it again. The rows take no

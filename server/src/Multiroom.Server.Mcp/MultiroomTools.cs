@@ -425,7 +425,8 @@ public sealed class MultiroomTools
 
         Add(McpTier.Control, "wake_room", "Wakes a room from its deep sleep (powerState sleep in list_rooms) over the network.",
             async ([Description("The room's client id, from list_rooms.")] string room, CancellationToken cancellationToken = default) =>
-                Ok(await link.SendAsync(new ClientWake(room), cancellationToken).ConfigureAwait(false)));
+                Ok(await link.SendAsync(new ClientWake(room, link.Desired.Rooms.GetValueOrDefault(room)?.Mac), cancellationToken)
+                    .ConfigureAwait(false)));
 
         Add(McpTier.Control, "set_room_standby", "Puts a room in standby or brings it out of it. A room in deep sleep " +
             "cannot be reached: wake it with wake_room.",

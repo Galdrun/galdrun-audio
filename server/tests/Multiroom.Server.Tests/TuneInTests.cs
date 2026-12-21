@@ -89,9 +89,13 @@ public sealed class TuneInTests : IAsyncDisposable
         await StartAsync();
 
         var root = Ok(await Provider.BrowseAsync(new BrowseRequest(null), Ct));
-        Assert.Equal(["Local Radio", "Music"], root.Nodes.Select(n => n.Title));
+        // Trending is added under TuneIn's title; popular, which the fake faults, is left out.
+        Assert.Equal(["Local Radio", "Music", "Trending"], root.Nodes.Select(n => n.Title));
         Assert.All(root.Nodes, n => Assert.Equal((BrowseKind.Root, false), (n.Kind, n.Playable)));
         Assert.Equal("node:c=music", root.Nodes[1].NodeId);
+        Assert.Equal("node:c=trending", root.Nodes[2].NodeId);
+        var trending = Ok(await Provider.BrowseAsync(new BrowseRequest("node:c=trending"), Ct));
+        Assert.Equal((BrowseKind.Stations, "s1"), (trending.Node!.Kind, TuneInProvider.GuideIdOf(trending.Items.Stations[0].ProviderItemId)));
 
         var music = Ok(await Provider.BrowseAsync(new BrowseRequest("node:c=music"), Ct));
         Assert.Equal((1, "Music"), (music.Total, music.Node!.Title));

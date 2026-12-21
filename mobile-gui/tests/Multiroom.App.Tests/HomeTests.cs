@@ -196,6 +196,26 @@ public sealed class HomeTests
     }
 
     [Fact]
+    public async Task For_you_hides_without_an_ai_unless_it_keeps_proposals()
+    {
+        var ai = false; ProposalItem[] tracks = [];
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/ai/proposals" => BrowserTests.Reply(new ProposalsView(ai, tracks, [], [], [])),
+            _ => FakeHttp.Json("[]")
+        })));
+        var home = new HomeViewModel(action => action(api, TestContext.Current.CancellationToken), () => "living");
+        await home.RefreshAsync();
+        Assert.False(home.ForYou.IsShown); Assert.True(home.Favourites.IsShown);
+        tracks = [new ProposalItem(1, new Track("tidal", "t1", "Kept"))];
+        await home.RefreshAsync();
+        Assert.True(home.ForYou.IsShown);
+        tracks = []; ai = true;
+        await home.RefreshAsync();
+        Assert.True(home.ForYou.IsShown);
+    }
+
+    [Fact]
     public async Task For_you_liked_and_recent_shelves_queue_what_each_item_is()
     {
         var album = new Album("tidal", "album:7", "Night", "Band");
@@ -320,21 +340,21 @@ public sealed class HomeTests
             // "See all" shows the shelf's covers as a grid on Home under a fixed header with back on its right.
             Assert.Same(model.Home.Favourites, model.Home.OpenShelf);
             Assert.False(home.FindControl<ScrollViewer>("HomeScroll")!.IsEffectivelyVisible);
-            var grid = home.FindControl<ScrollViewer>("ShelfGrid")!;
+            var grid = home.FindControl<CoverGrid>("ShelfGrid")!;
             Assert.True(grid.IsEffectivelyVisible);
             var divider = home.FindControl<Border>("ShelfDivider")!;
             Assert.True(divider.IsEffectivelyVisible); Assert.Equal(1, divider.Bounds.Height);
             Assert.True(divider.TranslatePoint(new Point(), home)!.Value.Y < grid.TranslatePoint(new Point(), home)!.Value.Y);
             Assert.Equal(2, grid.GetVisualDescendants().OfType<ArtworkView>().Count(a => a.IsEffectivelyVisible));
             // The columns fill the width: each cover scales up to its column, never below its shelf size.
-            var columns = home.GridColumns;
-            var cells = home.FindControl<RecyclingRowPanel>("ShelfItems")!.GetVisualDescendants().OfType<Viewbox>().Where(v => v.IsEffectivelyVisible && v.GetVisualDescendants().OfType<ArtworkView>().Any()).ToArray();
+            var columns = grid.Rows.Columns;
+            var cells = grid.Rows.GetVisualDescendants().OfType<Viewbox>().Where(v => v.IsEffectivelyVisible && v.GetVisualDescendants().OfType<ArtworkView>().Any()).ToArray();
             Assert.Equal(2, cells.Length);
             Assert.All(cells, cell => Assert.Equal((grid.Bounds.Width + 14) / columns - 14, cell.Bounds.Width, tolerance: 1.0));
             Assert.All(cells, cell => Assert.True(cell.Bounds.Width >= 100));
             if (width == 390) Assert.Equal(3, columns);
             // A few covers keep their own height: rows are not spread over the page.
-            var items = home.FindControl<RecyclingRowPanel>("ShelfItems")!;
+            var items = grid.Rows;
             Assert.Equal(items.DesiredSize.Height - items.Margin.Bottom, items.Bounds.Height, tolerance: 1.0);
             // No back button: the system back closes the shelf.
             Assert.DoesNotContain(home.GetVisualDescendants().OfType<Button>(), b => b.IsEffectivelyVisible && Equals(b.Content, "Back"));

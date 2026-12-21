@@ -125,6 +125,8 @@ public partial class ShellViewModel : ObservableObject
         };
         Collections.QueueChanged += () => _session?.Refresh();
         Collections.Warned += message => Error = message;
+        Collections.SheetRequested += item => Home.OpenSheetCommand.Execute(item);
+        Collections.Artwork = () => Browser.Artwork;
         Collections.RecommendationsRequested += () => SelectedPage = "Recommendations";
         Browser.CollectionRequested += (page, media) =>
         {

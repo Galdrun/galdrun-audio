@@ -42,6 +42,7 @@ internal sealed class FakeCore : IAsyncDisposable
         ["client.setVolume"] = ["client", "value?", "muted?", "applyAtTimelineNs?"],
         ["client.rejoin"] = ["client"],
         ["client.wake"] = ["client", "wakeOnLan?"],
+        ["client.asleep"] = ["client", "wakeOnLan"],
         ["client.setOutputLatency"] = ["client", "latencyMs"],
         ["client.setEqualizer"] = ["client", "enabled", "preampDb?", "bands?"],
         ["client.setAudioDevice"] = ["client", "deviceId"],
@@ -284,6 +285,7 @@ internal sealed class FakeCore : IAsyncDisposable
         },
         "client.rejoin" => p => new JsonObject { ["client"] = Copy(p, "client"), ["zone"] = "living", ["timelineNs"] = 3 },
         "client.wake" => p => new JsonObject { ["client"] = Copy(p, "client"), ["wakeOnLan"] = "02:00:00:00:00:01" },
+        "client.asleep" => p => new JsonObject { ["client"] = Copy(p, "client"), ["wakeOnLan"] = Copy(p, "wakeOnLan") },
         "client.setPower" or "client.power" or "client.getPower" => p => new JsonObject { ["client"] = Copy(p, "client"),
             ["supported"] = true, ["state"] = "on", ["standbyAfterSeconds"] = 900, ["deepSleepAfterSeconds"] = 3600, ["deepSleep"] = true },
         "client.setOutputLatency" => p => new JsonObject

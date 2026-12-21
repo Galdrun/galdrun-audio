@@ -14,6 +14,10 @@ public sealed partial class CollectionsViewModel(
     private Track? _seedTrack;
     private long? _seedPlaylist;
     public event Action? QueueChanged;
+    // A row tapped: its play choices (the shell's item sheet).
+    public event Action<HomeItem>? SheetRequested;
+    // The pictures of the rows (the shell's artwork cache).
+    public Func<ArtworkCache?> Artwork { get; set; } = () => null;
     public event Action? RecommendationsRequested;
     // A warning for the shell's toast, such as items the zone refused.
     public event Action<string>? Warned;
@@ -37,6 +41,26 @@ public sealed partial class CollectionsViewModel(
     public bool HasPlaylist => SelectedPlaylist is not null;
     public bool NoEntries => Entries.Count == 0;
     public bool NoFavorites => Favorites.Count == 0;
+    // The pages' rows (CollectionsView, a list as Browse's): a favourite's title and artist or genre, a
+    // recommendation's title and why.
+    public IReadOnlyList<MediaRow> FavoriteRows => [.. Favorites.Select(f => new MediaRow(f.Title,
+        f.Track?.Artist ?? f.Station?.Genre ?? "", Track: f.Track, Station: f.Station, Cache: Artwork()))];
+    public IReadOnlyList<MediaRow> RecommendationRows => [.. Recommendations.Select(r => new MediaRow(r.Track.Title,
+        string.Join(" · ", new[] { r.Track.Artist, r.Sources.FirstOrDefault()?.Reason }.Where(t => !string.IsNullOrEmpty(t))),
+        Track: r.Track, Cache: Artwork()))];
+    partial void OnFavoritesChanged(IReadOnlyList<Favorite> value) => OnPropertyChanged(nameof(FavoriteRows));
+    partial void OnRecommendationsChanged(IReadOnlyList<RecommendedTrack> value) => OnPropertyChanged(nameof(RecommendationRows));
+    // A tap gives a row's play choices; a long press asks for more like its track.
+    public void Open(MediaRow row)
+    {
+        if ((row.Track ?? (MediaItem?)row.Station) is { } item && HomeItem.Of(item) is { } sheet) SheetRequested?.Invoke(sheet);
+    }
+    public bool MoreLike(MediaRow row)
+    {
+        if (row.Track is not { } track) return false;
+        _ = Seed(track, null);
+        return true;
+    }
     partial void OnPageChanged(string value)
     { foreach (var p in new[] { nameof(IsPlaylists), nameof(IsFavorites), nameof(IsRecommendations) }) OnPropertyChanged(p); }
     partial void OnPendingMediaChanged(MediaRow? value) { OnPropertyChanged(nameof(CanAddTrack)); OnPropertyChanged(nameof(CanFavorite)); }
@@ -134,6 +158,10 @@ public sealed partial class CollectionsViewModel(
             "recommendation" => SelectedRecommendation?.Track, "pending" => PendingMedia?.Track, _ => null };
         var playlist = source == "playlist" ? SelectedPlaylist?.Id : null;
         if (track is null && playlist is null) return;
+        await Seed(track, playlist);
+    }
+    private async Task Seed(Track? track, long? playlist)
+    {
         _seedTrack = track; _seedPlaylist = playlist;
         Recommendations = []; SelectedRecommendation = null;
         RecommendationsRequested?.Invoke();

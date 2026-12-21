@@ -77,7 +77,7 @@ public sealed partial class ApiTests
 
         // Off by default, and said so.
         var before = await Ok(HttpMethod.Get, "ai/proposals");
-        Assert.Equal((false, true), (before["background"]!["enabled"]!.GetValue<bool>(), before["aiAvailable"]!.GetValue<bool>()));
+        Assert.Equal((false, true), (before["background"]!["enabled"]!.GetValue<bool>(), before["canPropose"]!.GetValue<bool>()));
         Assert.Null(before["run"]);
 
         void Script()
@@ -264,7 +264,7 @@ public sealed partial class ApiTests
     {
         await StartAsync();
         var view = await Ok(HttpMethod.Get, "ai/proposals");
-        Assert.False(view["aiAvailable"]!.GetValue<bool>());
+        Assert.False(view["canPropose"]!.GetValue<bool>());
         Assert.NotNull(view["reason"]);
         await Refused(HttpMethod.Post, "ai/proposals/refresh", HttpStatusCode.Conflict, "notConfigured");
         await Refused(HttpMethod.Patch, "ai/settings", """{"proposals":{"tracks":101}}""", HttpStatusCode.BadRequest,

@@ -23,11 +23,11 @@ public sealed class ArtworkViewTests
         try
         {
             window.Show(); Dispatcher.UIThread.RunJobs();
-            Assert.Empty(plain.GetVisualDescendants().OfType<Ellipse>());
-            Assert.NotEmpty(row.GetVisualDescendants().OfType<Ellipse>());
+            Assert.DoesNotContain(plain.GetVisualDescendants().OfType<Ellipse>(), e => e.IsEffectivelyVisible);
+            Assert.Contains(row.GetVisualDescendants().OfType<Ellipse>(), e => e.IsEffectivelyVisible);
             // Without a picture to load, the placeholder shows.
             plain.Reference = null; Dispatcher.UIThread.RunJobs();
-            Assert.NotEmpty(plain.GetVisualDescendants().OfType<Ellipse>());
+            Assert.Contains(plain.GetVisualDescendants().OfType<Ellipse>(), e => e.IsEffectivelyVisible);
         }
         finally { window.Close(); never.TrySetCanceled(); }
     }

@@ -55,6 +55,9 @@ public sealed partial class TuneInProvider : IProvider, ISearchProvider, IBrowse
     // id may carry.
     private static readonly HashSet<string> BrowseKeys = new(StringComparer.Ordinal) { "c", "id", "filter", "offset", "pivot" };
 
+    // Station lists Browse.ashx answers but its root does not link.
+    private static readonly string[] ExtraRoots = ["trending", "popular"];
+
     private readonly TuneInSettings _settings;
     private readonly TuneInEndpoints _endpoints;
     private readonly int _bufferBytes;
@@ -141,11 +144,16 @@ public sealed partial class TuneInProvider : IProvider, ISearchProvider, IBrowse
             query = parsed;
         }
 
+        var root = r.NodeId is null;
+        // TuneIn's root does not link its trending and popular lists; they are
+        // asked for alongside it, titled as TuneIn titles them.
+        var extraIds = root ? ExtraRoots : [];
+        var extras = extraIds.Select(c => GetAsync("Browse.ashx", [("c", c)], $"the {c} list", cancellationToken)).ToList();
         var answer = await GetAsync("Browse.ashx", query, r.NodeId ?? "the root", cancellationToken).ConfigureAwait(false);
+        await Task.WhenAll(extras).ConfigureAwait(false);
         if (!answer.IsSuccess)
             return answer.Failure;
         var (title, body) = answer.Value;
-        var root = r.NodeId is null;
         // The root has no header, as webradio's has none.
         var header = root ? null : new BrowseNode(ProviderId, r.NodeId!, title ?? "TuneIn", Kind: BrowseKind.Folder,
             Unplayable: Unplayable);
@@ -182,6 +190,11 @@ public sealed partial class TuneInProvider : IProvider, ISearchProvider, IBrowse
         // One list: containers first, then stations, paged as one.
         var all = outlines.Where(o => !IsMore(o)).ToList();
         var containers = all.Select(o => NodeOf(o, root)).OfType<BrowseNode>().ToList();
+        // A list TuneIn did not answer, or answered untitled or empty, is left out.
+        containers.AddRange(extraIds.Zip(extras, (c, t) => (c, t.Result))
+            .Where(e => e.Result.IsSuccess && e.Result.Value.Title is not null && e.Result.Value.Body.GetArrayLength() > 0)
+            .Select(e => new BrowseNode(ProviderId, $"{NodePrefix}c={e.c}", e.Result.Value.Title!, Kind: BrowseKind.Root,
+                Unplayable: Unplayable)));
         var items = all.Select(StationOf).OfType<RadioStation>().ToList();
         var total = containers.Count + items.Count;
         var pageNodes = containers.Skip(r.Offset).Take(r.Limit).ToList();

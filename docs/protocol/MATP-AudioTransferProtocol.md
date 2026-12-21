@@ -842,8 +842,13 @@ its zone is played, and on `client.wake` (server: `POST /api/v1/rooms/{client}/w
 The core forgets a sleeping room when it restarts, so `client.wake` also takes an
 optional `wakeOnLan`, used only for a room the core does not hold as asleep. The
 server keeps each sleeping room's `wakeOnLan` in `playback.json` until the room
-connects again, and sends `client.wake` with it after every sync with a core
-that does not hold the room as connected or asleep -- after a restart of either.
+connects again, and after every sync with a core that does not hold the room as
+connected or asleep -- after a restart of either -- sends `client.asleep` with
+`client` and `wakeOnLan`: the core holds the room as asleep again (record,
+`room.powerState` event) and a play of its zone wakes it; refused `unavailable`
+for a connected room. The server also keeps the last `wakeOnLan` for good as
+the room's `mac`, and sends it with `client.wake` and the post-play wake retries
+for a room that is away for any reason.
 
 A client reporting `"ready": false` is still connected, still answering clock
 sync and still sending telemetry; it simply cannot be scheduled. The server

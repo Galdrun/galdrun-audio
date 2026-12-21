@@ -3807,7 +3807,7 @@ function homeAll(view) {
           h('button', { type: 'button', class: 'home-view-button', 'aria-haspopup': 'menu', title: tt('home.showAnother'), onclick: (e) => e.currentTarget.nextElementSibling.togglePopover() },
             title, icon('forward')),
           h('div', { class: 'pick-popover', popover: 'auto', role: 'menu', 'aria-label': tt('common.show'), ontoggle(e) { if (e.newState === 'open') this.style.cssText = `left: ${this.previousElementSibling.getBoundingClientRect().left}px; top: ${this.previousElementSibling.getBoundingClientRect().bottom + 8}px`; } },
-            Object.entries(HOME_VIEWS).map(([v, [name]]) => h('button', {
+            Object.entries(HOME_VIEWS).filter(([v]) => v !== 'foryou' || v === view || forYouShown()).map(([v, [name]]) => h('button', {
               type: 'button', role: 'menuitemradio', 'aria-pressed': String(v === view), 'aria-checked': String(v === view),
               onclick(e) { e.currentTarget.closest('[popover]').hidePopover(); location.hash = `#/home/${v}`; },
             }, icon({ foryou: 'sparkle', favorites: 'star', liked: 'heart', recent: 'clock' }[v]), name)))),
@@ -3984,7 +3984,7 @@ function forYou() {
     onclick: () => { store.set('vx.homeForYou', k); renderHome(); },
   }, tt(label), k !== 'all' && h('span', { class: 'home-tab-count' }, lists.find(([l]) => l === k)[1].length))));
   const empty = tt(v.run?.state === 'running' ? 'home.aiIsChoosingForYou'
-    : v.aiAvailable ? 'home.noProposalsYet' : 'home.noProposalsConnect');
+    : v.canPropose ? 'home.noProposalsYet' : 'home.noProposalsConnect');
   return { tabs, empty, tiles: shown.map(([kind, p]) => proposalTile(kind, p)) };
 }
 
@@ -3993,7 +3993,7 @@ function forYou() {
 // round its sparkle while the AI works; proposals.running and .changed bring
 // the outcome (onEvent).
 function freshPicksTile() {
-  const v = proposals ?? {}, running = v.run?.state === 'running', can = Boolean(v.aiAvailable);
+  const v = proposals ?? {}, running = v.run?.state === 'running', can = Boolean(v.canPropose);
   const sub = tt(running ? 'home.aiIsChoosing' : can ? 'home.askAiFor' : 'home.connectAiProvider');
   return h('div', { class: 'cover home-tile fresh-picks' + (running ? ' running' : ''), title: `${tt('home.freshPicks')}\n${sub}` },
     h('button', {
@@ -4016,8 +4016,11 @@ function proposalTile(kind, p) {
   return homeTile({ artworkId: x.artworkId, title: x.title, sub: [tt('home.bookLabel'), x.author].filter(Boolean).join(' · '), why: p.reason, ref: b && { node: { provider: b.providerId, id: b.providerItemId } }, like: b && likeButton('audiobook', b) });
 }
 
+// For you only while something can make proposals (an AI) or earlier ones are kept.
+const forYouShown = () => Boolean(proposals && (proposals.canPropose || ['tracks', 'albums', 'artists', 'audiobooks'].some((k) => proposals[k]?.length)));
+
 function homeProposals() {
-  if (!proposals) return null;
+  if (!forYouShown()) return null;
   const f = forYou();
   const [title, about] = HOME_VIEWS.foryou;
   return h('section', { class: 'home-section home-shelf', 'aria-label': title },
@@ -5964,13 +5967,13 @@ async function mbProposals(place) {
   const out = [mbCrumbs(place),
     h('div', { class: 'row' },
       h('button', {
-        type: 'button', class: 'primary', disabled: running || !v.aiAvailable, title: v.aiAvailable ? tt('library.askAiFor') : tt('library.noAi', { reason: v.reason }),
+        type: 'button', class: 'primary', disabled: running || !v.canPropose, title: v.canPropose ? tt('library.askAiFor') : tt('library.noAi', { reason: v.reason }),
         onclick: () => act(() => api('POST', 'ai/proposals/refresh', owner), 'library.aiIsChoosing').then(mbLoad),
       }, icon('sparkle'), ` ${tt('library.freshPicks')}`),
       run?.error && h('span', { class: 'bad small' }, run.error)),
     ...(running ? [h('div', { class: 'proposals-running', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), tt('library.aiIsChoosingProposals'))] : []),
     proposalKinds(v, base)];
-  if (!PROPOSAL_KINDS.some(([k]) => v[k].length) && !running) out.push(h('p', { class: 'muted' }, tt(v.aiAvailable ? 'library.noProposalsYet' : 'library.noProposalsConnect')));
+  if (!PROPOSAL_KINDS.some(([k]) => v[k].length) && !running) out.push(h('p', { class: 'muted' }, tt(v.canPropose ? 'library.noProposalsYet' : 'library.noProposalsConnect')));
   return out;
 }
 
@@ -6904,7 +6907,7 @@ function renderAiStatus() {
     h('div', { class: 'row small' },
       h('span', { class: 'pill ' + (v.background.enabled ? 'good' : 'muted') }, v.background.enabled ? tt('proposals.backgroundOnEvery', { n: v.background.intervalHours }) : tt('proposals.backgroundOff')),
       v.background.nextRunAt && h('span', { class: 'muted' }, tt('proposals.next', { when: when(v.background.nextRunAt) })),
-      h('span', { class: 'pill ' + (v.aiAvailable ? 'good' : 'bad'), title: v.reason ?? '' }, v.aiAvailable ? tt('proposals.aiAvailable') : tt('proposals.noAi', { reason: v.reason }))),
+      h('span', { class: 'pill ' + (v.canPropose ? 'good' : 'bad'), title: v.reason ?? '' }, v.canPropose ? tt('proposals.aiAvailable') : tt('proposals.noAi', { reason: v.reason }))),
     stats ? h('div', { class: 'small', title: 'GET status: ai.proposals' }, tt('proposals.runsFailedNot', stats))
       : h('p', { class: 'muted small' }, tt('proposals.noCountsYet')),
     run ? h('div', { class: 'small' },

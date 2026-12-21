@@ -151,8 +151,10 @@ public sealed class LayoutTests
                 {
                     var collection = Assert.Single(content.OfType<CollectionsView>());
                     Assert.True(collection.Bounds.Height > 200);
-                    Assert.Contains(content.OfType<ListBox>(), l => l.Bounds.Height > 100 && l != view.FindControl<ListBox>("Navigation"));
-                    Assert.Contains(content.OfType<Button>(), b => Equals(b.Content, "Play now") && b.Command == model.Collections.QueueCommand);
+                    Assert.Contains(content.OfType<BrowseList>(), l => l.Bounds.Height > 100);
+                    // A recommendation is a row (a tap gives its play choices).
+                    if (page == "Recommendations")
+                        Assert.Contains(content, c => c.DataContext is MediaRow { Title: "Recommended song" } && c.Parent is VirtualListPanel);
                 }
                 if (page == "Clients") Assert.Contains(content.OfType<TextBlock>(), t => t.Text == "not bit-perfect");
             }
@@ -191,7 +193,7 @@ public sealed class LayoutTests
         {
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.True(browser.IsCompact); Assert.False(browser.OptionsExpanded);
-            Assert.True(control.FindControl<ListBox>("MediaList")!.Bounds.Height > 100,
+            Assert.True(control.FindControl<BrowseList>("MediaList")!.Bounds.Height > 100,
                 string.Join("; ", ((Grid)control.Content!).Children.Select(c => $"{c.GetType().Name}: {c.Bounds}, visible={c.IsVisible}")));
         }
         finally { window.Close(); }
@@ -231,7 +233,8 @@ public sealed class LayoutTests
         var page = new BrowsePage([], BrowserTests.Empty, Node: artist, Sections:
         [
             new("Top tracks", [], BrowserTests.Empty with { Tracks = [new Track("tidal", "track:1", "One", "Aurora")] }),
-            new("Albums", [new("tidal", "album:1", "Days", "album:1", BrowseKind.Album, "Aurora", Playable: true)], BrowserTests.Empty),
+            // Covers in a list page; rows on the artist's page.
+            new("Albums", [new("tidal", "album:1", "Days", "album:1", BrowseKind.Album, "Aurora", Playable: true)], BrowserTests.Empty, Layout: BrowseLayout.Grid),
         ]);
         using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => Task.FromResult(BrowserTests.Reply(page))));
         var browser = BrowserTests.Browser(api); await browser.OpenNodeAsync(new NodeReference("tidal", "artist:5"), "Aurora");
@@ -240,9 +243,9 @@ public sealed class LayoutTests
         try
         {
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Assert.True(control.FindControl<ScrollViewer>("ArtistPage")!.IsEffectivelyVisible);
-            Assert.False(control.FindControl<ScrollViewer>("AlbumPage")!.IsEffectivelyVisible);
-            Assert.False(control.FindControl<ListBox>("MediaList")!.IsEffectivelyVisible);
+            Assert.True(control.FindControl<BrowseList>("ArtistPage")!.IsEffectivelyVisible);
+            Assert.False(control.FindControl<BrowseList>("AlbumPage")!.IsEffectivelyVisible);
+            Assert.False(control.FindControl<BrowseList>("MediaList")!.IsEffectivelyVisible);
             var cover = control.FindControl<Grid>("ArtistHeader")!;
             Assert.Equal(control.Bounds.Width, cover.Bounds.Width, 1); Assert.Equal(cover.Bounds.Width, cover.Bounds.Height, 1);
             Assert.Equal(default, control.FindControl<ArtworkView>("ArtistCover")!.CornerRadius);
@@ -250,9 +253,9 @@ public sealed class LayoutTests
             // The albums, each as a row; the top tracks are left out.
             var shown = control.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Classes.Contains("section")).Select(t => t.Text ?? "").ToArray();
             Assert.Equal(["Albums"], shown);
-            var buttons = control.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
-            Assert.Contains(buttons, b => Avalonia.Automation.AutomationProperties.GetName(b) == "Days" && b.Tag is MediaRow { Title: "Days" });
-            Assert.DoesNotContain(buttons, b => Avalonia.Automation.AutomationProperties.GetName(b) == "One");
+            var rows = control.FindControl<BrowseList>("ArtistPage")!.Rows.Children.Where(r => r.IsVisible).ToArray();
+            Assert.Contains(rows, r => r.DataContext is MediaRow { Title: "Days", IsRow: true });
+            Assert.DoesNotContain(rows, r => r.DataContext is MediaRow { Title: "One" });
         }
         finally { window.Close(); }
     }
@@ -386,7 +389,7 @@ public sealed class LayoutTests
         {
             window.Show();
             await model.OpenNodeAsync(new NodeReference("qobuz", "new"), "New releases"); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            var page = browser.FindControl<ScrollViewer>("SectionPage")!;
+            var page = browser.FindControl<BrowseList>("SectionPage")!.Scroll;
             page.Offset = new Vector(0, 2000); window.UpdateLayout();
             Assert.True(page.Offset.Y > 0);
             await model.OpenNodeAsync(new NodeReference("qobuz", "popular"), "Most streamed"); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
@@ -406,10 +409,11 @@ public sealed class LayoutTests
         try
         {
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            Assert.True(model.Bands.Count >= 200);
-            var list = browser.FindControl<ListBox>("MediaList")!;
-            var realized = list.GetVisualDescendants().OfType<ListBoxItem>().Count();
-            Assert.InRange(realized, 1, 30);
+            Assert.Equal(1000, model.Items.Count);
+            var list = browser.FindControl<BrowseList>("MediaList")!;
+            Assert.True(list.Rows.Columns > 1);
+            var realized = list.Rows.Children.Count(row => row.IsVisible);
+            Assert.InRange(realized, 1, 60);
             Assert.Contains(browser.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Album 0");
         }
         finally { window.Close(); }

@@ -67,6 +67,9 @@ internal sealed class FakeTuneIn : IAsyncDisposable
                  {"element":"outline","type":"link","text":"Music","URL":"{{link}}?c=music","key":"music"},
                  {"element":"outline","type":"link","text":"Podcasts","URL":"{{link}}?c=podcast","key":"podcast"}]}
                 """,
+            ("/Browse.ashx", "", "trending") => $$"""
+                {"head":{"title":"Trending","status":"200"},"body":[{{Station("s1", "Direct FM")}}]}
+                """,
             ("/Browse.ashx", "", "music") => $$"""
                 {"head":{"title":"Music","status":"200"},"body":[
                  {"element":"outline","type":"link","text":"Rock","URL":"{{link}}?id=c57943","guide_id":"c57943"}]}

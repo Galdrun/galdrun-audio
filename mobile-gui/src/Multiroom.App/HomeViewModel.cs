@@ -124,6 +124,8 @@ public sealed partial class HomeShelf : ObservableObject
     // Dummy covers in its place while it is read and has none yet.
     public bool ShowDummies => IsEmpty && IsLoading;
     [ObservableProperty] private string _empty;
+    // Hidden when nothing can fill it (For you without an AI and without stored proposals).
+    [ObservableProperty] private bool _isShown = true;
     // A refresh keeps every cover that still shows the same, in place: the shelf never blanks and its covers
     // never reload (coming back to Home re-reads it). Records compare their track lists by reference, so those by content.
     public void Set(IEnumerable<HomeItem?> items)
@@ -260,13 +262,15 @@ public sealed partial class HomeViewModel : ObservableObject
     private void ShowProposals(ProposalsView? view)
     {
         IsProposing = view?.Run?.State == ProposalRunState.Running;
-        CanPropose = view?.AiAvailable == true;
+        CanPropose = view?.CanPropose == true;
         ForYou.Empty = view?.Run?.State == ProposalRunState.Running ? "The AI is choosing proposals for you…"
-            : view?.AiAvailable == true ? "No proposals yet." : "No proposals: connect an AI provider first.";
+            : view?.CanPropose == true ? "No proposals yet." : "No proposals: connect an AI provider first.";
         IReadOnlyList<ProposalItem>[] lists = view is null ? [] : [view.Tracks, view.Albums, view.Artists, view.Audiobooks];
         var mixed = Enumerable.Range(0, lists.Select(l => l.Count).DefaultIfEmpty().Max())
             .SelectMany(i => lists.Where(l => i < l.Count).Select(l => l[i]));
         ForYou.Set(mixed.Select(HomeItem.From));
+        // Nothing to make proposals (no AI): For you shows only while proposals made earlier are kept.
+        ForYou.IsShown = CanPropose || !ForYou.IsEmpty;
     }
 
     [RelayCommand] private void SeeAll(HomeShelf? shelf) => OpenShelf = shelf;

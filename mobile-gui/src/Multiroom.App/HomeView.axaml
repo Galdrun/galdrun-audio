@@ -68,7 +68,7 @@
     <ItemsControl x:Name="Shelves" ItemsSource="{Binding Home.Shelves}">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:HomeShelf">
-      <StackPanel Spacing="6">
+      <StackPanel Spacing="6" IsVisible="{Binding IsShown}">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
          <Path Data="{Binding Icon}" Stroke="#CBEC97" StrokeThickness="1.8" StrokeJoin="Round" StrokeLineCap="Round" Width="24" Height="24" VerticalAlignment="Center" />
@@ -156,19 +156,10 @@
      </DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>
    </Border>
-   <ScrollViewer x:Name="ShelfGrid" Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
-    <!-- As many columns of covers as fit; each cover is scaled up to fill its column, so no space is left on the right.
-         Rows of covers (HomeView.Rows) in a RecyclingRowPanel: only the rows on screen are built and load their
-         artwork, so a long shelf or a tab switch does not lay out and decode every cover at once. -->
-    <vm:RecyclingRowPanel x:Name="ShelfItems" Margin="0,0,-14,16" VerticalAlignment="Top">
-     <vm:RecyclingRowPanel.ItemsSource>
-      <MultiBinding Converter="{x:Static vm:HomeView.Rows}">
-       <Binding Path="Home.OpenShelf.Shown" FallbackValue="{x:Null}" />
-       <Binding Path="GridColumns" RelativeSource="{RelativeSource AncestorType=vm:HomeView}" />
-      </MultiBinding>
-     </vm:RecyclingRowPanel.ItemsSource>
-    </vm:RecyclingRowPanel>
-   </ScrollViewer>
+   <!-- As many columns of covers as fit; each cover is scaled up to fill its column, so no space is left on the right.
+        Only the covers on screen have a control and load their artwork (MediaList), so a long shelf or a tab switch
+        does not lay out and decode every cover at once. -->
+   <vm:CoverGrid x:Name="ShelfGrid" Grid.Row="3" ItemsSource="{Binding Home.OpenShelf.Shown, FallbackValue={x:Null}}" RowsMargin="0,0,-14,16" />
   </Grid>
   <!-- Shown while "See all" lays out its covers, which takes a moment on a phone. -->
   <Border x:Name="ShelfLoading" IsVisible="False" Background="#B0101315" AutomationProperties.Name="Loading">

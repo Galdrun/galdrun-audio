@@ -199,6 +199,7 @@ private:
     Reply clientSetBuffer(const json::Value& params);
     Reply clientSetName(const json::Value& params);
     Reply clientWake(const json::Value& params);
+    Reply clientAsleep(const json::Value& params);
     Reply clientForget(const json::Value& params);
     Reply clientSetVolumeControl(const json::Value& params);
     Reply clientSetDriftCorrection(const json::Value& params);

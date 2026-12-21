@@ -74,6 +74,32 @@ public sealed class CollectionsTests
     }
 
     [Fact]
+    public async Task A_row_tapped_gives_its_play_choices_and_held_asks_for_more_like_it()
+    {
+        var bodies = new List<string>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
+        {
+            bodies.Add(await r.Content!.ReadAsStringAsync(ct));
+            return FakeHttp.Json("""{"items":[{"track":{"providerId":"fourth","providerItemId":"track:2","title":"Next","artist":"Band"},"score":1,"sources":[{"addIn":"library","score":1,"reason":"same artist"}]}],"sources":[],"failures":[]}""");
+        }));
+        var vm = new CollectionsViewModel(a => a(api, Ct), () => "living")
+        {
+            Favorites = [new(9, DateTimeOffset.UnixEpoch, Track), new(10, DateTimeOffset.UnixEpoch, new RadioStation("radio", "s:1", "Radio", "Jazz"))],
+        };
+        var sheets = new List<HomeItem>(); vm.SheetRequested += sheets.Add;
+        var asked = 0; vm.RecommendationsRequested += () => asked++;
+        Assert.Equal([("Song", ""), ("Radio", "Jazz")], vm.FavoriteRows.Select(r => (r.Title, r.Subtitle)));
+        vm.Open(vm.FavoriteRows[1]);
+        Assert.Equal("Radio", Assert.Single(sheets).Title);
+        // A station has no "more like it"; a track asks the recommendations for its own.
+        Assert.False(vm.MoreLike(vm.FavoriteRows[1]));
+        Assert.True(vm.MoreLike(vm.FavoriteRows[0]));
+        for (var i = 0; i < 100 && vm.Recommendations.Count == 0; i++) await Task.Delay(10, Ct);
+        Assert.Equal(1, asked); Assert.Contains("track:1", bodies[0]);
+        Assert.Equal([("Next", "Band · same artist")], vm.RecommendationRows.Select(r => (r.Title, r.Subtitle)));
+    }
+
+    [Fact]
     public async Task Recommendations_keep_reasons_sources_and_successes_when_an_addin_fails()
     {
         var bodies = new List<string>();

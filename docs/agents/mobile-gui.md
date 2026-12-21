@@ -366,13 +366,21 @@ of frames and timer ticks decides the cost. Hence:
   they visibly change (`SeekSlider`: once a second).
 - **Long lists keep their rows.** Avalonia's `VirtualizingStackPanel` removes
   and re-adds a recycled row and restyles it each time; `ListBox` also clears
-  its content and rebuilds the item template. Use `RecyclingRowPanel` for long
-  lists of one row height (the queue; Home's "See all" grid, as rows of covers
-  whose height it re-measures when the width changes), and give rows what they need from their owner once
-  (`QueueRowView`'s constructor) instead of `$parent[...]` bindings.
+  its content and rebuilds the item template. Every list derives from
+  `MediaList` (`VirtualListPanel`: controls kept per row kind, one height per
+  kind, covers as cells; fast scroll bar (`ShowScrollBar` turns it off),
+  letter bubble where letters exist, tap/long press, near-end paging; rows in
+  `ListRows.axaml`): `BrowseList` (also Collections), `SearchList`,
+  `CoverGrid`, `PlaylistList`. An open playlist's entries use the queue's
+  `RecyclingRowPanel` and `RowReorder`. Measured on a phone (4684 rows): a scroll-bar drag
+  held 120 fps where `ListBox` dropped to 15 frames a drag. Only the queue keeps
+  `RecyclingRowPanel` (rows of one height; give rows what they need from their
+  owner once, `QueueRowView`'s constructor, instead of `$parent[...]` bindings).
 - **Pictures at the size drawn.** `ArtworkView` asks for the server's
   thumbnail size (`ArtworkCache.SizeFor`) and decodes at device pixels;
-  never decode an original for a list row.
+  never decode an original for a list row. A list row's picture that changes
+  again within 150 ms (scrolling past) loads only once it stays; its
+  placeholder and image controls stay and are only shown or hidden.
 - **App builder:** `InputStarvationTimeout` is 50 ms (`MainActivity.cs`): with
   Avalonia's 1 s default a fling's glide starved behind rendering and stopped
   for a second (glide steps run at `Input` priority; cause and

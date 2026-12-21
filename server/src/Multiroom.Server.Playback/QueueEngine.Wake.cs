@@ -49,8 +49,9 @@ public sealed partial class QueueEngine
                     var room = rooms.GetValueOrDefault(client);
                     if (room is { Connected: true })
                         continue;
+                    // Away for any reason: the kept MAC too, as one asleep would be woken.
                     var mac = room is { PowerState: "sleep", WakeOnLan: { } announced } ? announced
-                        : desired.GetValueOrDefault(client)?.WakeOnLan;
+                        : desired.GetValueOrDefault(client) is { } wanted ? wanted.WakeOnLan ?? wanted.Mac : null;
                     if (mac is null)
                         continue;
                     var woken = await Link.SendAsync(new ClientWake(client, mac), retries.Token).ConfigureAwait(false);

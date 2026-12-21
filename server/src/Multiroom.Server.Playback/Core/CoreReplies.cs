@@ -55,6 +55,8 @@ public sealed record ClientRejoined(string Client, string Zone, ulong TimelineNs
 
 public sealed record ClientWoken(string Client, string WakeOnLan);
 
+public sealed record ClientHeldAsleep(string Client, string WakeOnLan);
+
 public sealed record OutputLatencySet(string Client, ulong LatencyMs, bool Changed, bool Rejoined);
 
 public sealed record EqualizerSet(string Client, CoreEqualizer Equalizer, bool Changed);

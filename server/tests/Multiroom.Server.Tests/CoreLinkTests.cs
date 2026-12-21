@@ -71,7 +71,7 @@ public sealed class CoreLinkTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_sleeping_room_is_woken_at_its_kept_address_by_a_core_that_restarted()
+    public async Task A_sleeping_room_is_held_asleep_again_by_a_core_that_restarted_and_its_mac_is_kept()
     {
         await StartAsync();
         await _core.EmitAsync("""{"event":"room.powerState","client":"roomA","powerState":"sleep","wakeOnLan":"02:00:00:00:00:01"}""");
@@ -79,17 +79,22 @@ public sealed class CoreLinkTests : IAsyncDisposable
         await _core.EmitAsync("""{"event":"room.disconnected","client":"roomA","reason":"test"}""");
         await _events.WaitForAsync<RoomDisconnected>();
         Assert.Equal("02:00:00:00:00:01", _link.Desired.Rooms["roomA"].WakeOnLan);
-        Assert.DoesNotContain(_core.All, r => r.Command == "client.wake");
+        Assert.DoesNotContain(_core.All, r => r.Command == "client.asleep");
 
-        // A core that knows nothing of the room, as one does after a restart.
+        // A core that knows nothing of the room, as one does after a restart:
+        // told it is asleep, not woken.
         _core.Drop();
         await _events.WaitForAsync<CoreSynchronised>(s => s.Reconnected);
-        Assert.Contains(_core.All, r => r.Command == "client.wake" &&
+        Assert.Contains(_core.All, r => r.Command == "client.asleep" &&
             r.Params == """{"client":"roomA","wakeOnLan":"02:00:00:00:00:01"}""");
+        Assert.DoesNotContain(_core.All, r => r.Command == "client.wake");
+        var room = _link.Model.Current.Rooms["roomA"];
+        Assert.Equal(("sleep", "02:00:00:00:00:01"), (room.PowerState, room.WakeOnLan));
 
         await _core.EmitAsync("""{"event":"room.connected","client":"roomA","deviceName":"d","reconnect":true}""");
         await _events.WaitForAsync<RoomConnected>();
         Assert.Null(_link.Desired.Rooms["roomA"].WakeOnLan);
+        Assert.Equal("02:00:00:00:00:01", _link.Desired.Rooms["roomA"].Mac);
     }
 
     [Fact]
@@ -141,6 +146,8 @@ public sealed class CoreLinkTests : IAsyncDisposable
             await Send(new ClientSetVolume("roomA", Muted: true), """{"client":"roomA","muted":true}"""));
         Assert.Equal(new ClientRejoined("roomA", "living", 3), await Send(new ClientRejoin("roomA"), """{"client":"roomA"}"""));
         Assert.Equal(new ClientWoken("roomA", "02:00:00:00:00:01"), await Send(new ClientWake("roomA"), """{"client":"roomA"}"""));
+        Assert.Equal(new ClientHeldAsleep("roomA", "02:00:00:00:00:02"),
+            await Send(new ClientAsleep("roomA", "02:00:00:00:00:02"), """{"client":"roomA","wakeOnLan":"02:00:00:00:00:02"}"""));
         Assert.Equal(new ClientPowerSettings("roomA", true, "on", 900, 3600, true),
             await Send(new ClientSetPower("roomA", 900, 3600), """{"client":"roomA","standbyAfterSeconds":900,"deepSleepAfterSeconds":3600}"""));
         Assert.Equal(new ClientPowerSettings("roomA", true, "on", 900, 3600, true),

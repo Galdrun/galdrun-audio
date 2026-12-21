@@ -1,0 +1,81 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="using:Multiroom.App">
+  <!-- The rows of the app's lists (MediaList), each built once and given item after item. A row has one height
+       whatever its item (a missing subtitle keeps its line), as VirtualListPanel measures a kind once. A tap or a
+       long press is the list's (MediaList.ItemTapped, ItemHeld): rows are not buttons and give no touch feedback. -->
+
+  <!-- A heading between a page's parts ("Albums", "Singles & EPs"). -->
+  <DataTemplate x:Key="List.Heading" x:DataType="vm:MediaRow">
+    <TextBlock Text="{Binding Title}" Classes="section" Margin="8,20,0,8" TextTrimming="CharacterEllipsis" />
+  </DataTemplate>
+
+  <!-- A list, album, artist, track or station: its picture, title and subtitle. -->
+  <DataTemplate x:Key="List.Row" x:DataType="vm:MediaRow">
+    <Border Background="Transparent" Padding="8" AutomationProperties.Name="{Binding Title}">
+      <Grid ColumnDefinitions="Auto,*">
+        <vm:ArtworkView Reference="{Binding Artwork}" Cache="{Binding Cache}" Width="48" Height="48" />
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" Margin="12,0,0,0">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </DataTemplate>
+
+  <!-- A cover: artwork with what it is, its title and subtitle on a shade, as Home's covers. -->
+  <DataTemplate x:Key="List.Cover" x:DataType="vm:MediaRow">
+    <Border Background="Transparent" Margin="0,0,10,10" AutomationProperties.Name="{Binding Title}">
+      <Grid>
+        <Viewbox Stretch="Uniform">
+          <vm:ArtworkView Reference="{Binding Artwork}" Cache="{Binding Cache}" Width="200" Height="200" />
+        </Viewbox>
+        <Border VerticalAlignment="Bottom" CornerRadius="0,0,8,8" Padding="8,26,8,7" IsHitTestVisible="False">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+              <GradientStop Offset="0" Color="#00101315" /><GradientStop Offset="0.45" Color="#C0101315" /><GradientStop Offset="1" Color="#F0101315" />
+            </LinearGradientBrush>
+          </Border.Background>
+          <StackPanel Spacing="1">
+            <Border Background="#40CBEC97" CornerRadius="0,4,4,0" Padding="8,2,6,2" Margin="-8,0,0,3" HorizontalAlignment="Left"
+                    IsVisible="{Binding Kind, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Text="{Binding Kind}" FontSize="10" FontWeight="SemiBold" Foreground="#CBEC97" />
+            </Border>
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
+  </DataTemplate>
+
+  <!-- A track of an album's (or an artist's, a section's) list: its place, title, artist and length. -->
+  <DataTemplate x:Key="List.Track" x:DataType="vm:AlbumTrack">
+    <Border Background="Transparent" Padding="8,10" AutomationProperties.Name="{Binding Title}">
+      <Grid ColumnDefinitions="32,*,Auto">
+        <TextBlock Text="{Binding Number}" Classes="muted" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Artist}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <TextBlock Grid.Column="2" Text="{Binding Length}" Classes="muted" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </Grid>
+    </Border>
+  </DataTemplate>
+
+  <!-- A search result: its picture, title, subtitle and where it comes from (Local, Tidal, Radio, ...). -->
+  <DataTemplate x:Key="List.Result" x:DataType="vm:SearchRow">
+    <Border Background="Transparent" Padding="16,8" AutomationProperties.Name="{Binding Title}">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <vm:ArtworkView Reference="{Binding Artwork}" Cache="{Binding Cache}" Width="48" Height="48" />
+        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" Margin="12,0,0,0">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasSubtitle}" />
+        </StackPanel>
+        <Border Grid.Column="2" Background="#2C372F" CornerRadius="4" Padding="6,2" Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="{Binding HasSource}">
+          <TextBlock Text="{Binding Source}" FontSize="11" FontWeight="SemiBold" Foreground="#CBEC97" />
+        </Border>
+      </Grid>
+    </Border>
+  </DataTemplate>
+</ResourceDictionary>

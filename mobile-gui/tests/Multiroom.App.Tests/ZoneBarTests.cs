@@ -346,7 +346,7 @@ public sealed class ZoneBarTests
         {
             window.Show(); model.SelectedPage = "Home"; model.Home.OpenShelf = model.Home.ForYou; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var tabs = view.GetVisualDescendants().OfType<ItemsControl>().First(c => c.Name == "ShelfTabs");
-            var grid = view.GetVisualDescendants().OfType<RecyclingRowPanel>().First(c => c.Name == "ShelfItems");
+            var grid = view.GetVisualDescendants().OfType<CoverGrid>().First(c => c.Name == "ShelfGrid").Rows;
             Assert.True(tabs.IsEffectivelyVisible);
             int Covers() { window.UpdateLayout(); return grid.GetVisualDescendants().OfType<ArtworkView>().Count(a => a.IsEffectivelyVisible); }
             Assert.True(tabs.TranslatePoint(new Point(0, tabs.Bounds.Height), view)!.Value.Y <= grid.TranslatePoint(new Point(), view)!.Value.Y);
@@ -367,8 +367,8 @@ public sealed class ZoneBarTests
             model.Home.ForYou.ShowKindCommand.Execute("Track");
             Assert.InRange(Covers(), 3, 45);
             // Rows are a cover high once the columns are known (not the one-column height measured first), with no gaps.
-            var rows = grid.Children.Where(r => r.IsVisible).OrderBy(r => r.Bounds.Y).Take(3).ToArray();
-            Assert.InRange(rows[1].Bounds.Y - rows[0].Bounds.Y, 100, 170); Assert.Equal(rows[1].Bounds.Y - rows[0].Bounds.Y, rows[2].Bounds.Y - rows[1].Bounds.Y, 1.0);
+            var rows = grid.Children.Where(r => r.IsVisible).Select(r => r.Bounds.Y).Distinct().Order().Take(3).ToArray();
+            Assert.InRange(rows[1] - rows[0], 100, 170); Assert.Equal(rows[1] - rows[0], rows[2] - rows[1], 1.0);
             // The refresh sits on the title's line, at the right edge.
             var refresh = view.GetVisualDescendants().OfType<Button>().First(b => b.Name == "RefreshProposals");
             Assert.True(refresh.IsEffectivelyVisible);
