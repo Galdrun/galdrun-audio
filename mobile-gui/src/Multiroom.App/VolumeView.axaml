@@ -31,7 +31,7 @@
  <Grid RowDefinitions="*,Auto" MaxWidth="650">
   <ScrollViewer VerticalScrollBarVisibility="Hidden">
    <StackPanel Spacing="8">
-    <TextBlock Text="No rooms in this zone." Classes="muted" IsVisible="{Binding !RoomVolumes.Count}" />
+    <TextBlock Text="{vm:Tr Volume.NoRoomsInThisZone}" Classes="muted" IsVisible="{Binding !RoomVolumes.Count}" />
     <ItemsControl x:Name="RoomVolumeList" ItemsSource="{Binding RoomVolumes}">
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RoomVolume">
@@ -44,12 +44,12 @@
         <Grid Grid.Column="1" ColumnDefinitions="*,Auto" Margin="14,0,4,0">
          <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <TextBlock Text="offline" Classes="muted" FontSize="12" IsVisible="{Binding !Connected}" VerticalAlignment="Center" />
+          <TextBlock Text="{vm:Tr Volume.Offline}" Classes="muted" FontSize="12" IsVisible="{Binding !Connected}" VerticalAlignment="Center" />
          </StackPanel>
          <TextBlock Grid.Column="1" Text="{Binding VolumeText}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
         </Grid>
         <Slider Grid.Column="1" Grid.Row="1" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10"
-         Value="{Binding Volume, Mode=TwoWay}" Margin="14,-8,4,-8" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} volume'}" />
+         Value="{Binding Volume, Mode=TwoWay}" Margin="14,-8,4,-8" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Common.Volume}" />
         <Button Grid.Column="2" Grid.RowSpan="2" Classes="mute square" Command="{Binding ToggleMuteCommand}" VerticalAlignment="Center" Margin="10,0,0,0"
          AutomationProperties.Name="{Binding MuteLabel}" ToolTip.Tip="{Binding MuteLabel}">
          <Grid>
@@ -66,8 +66,8 @@
   <StackPanel Grid.Row="1" Spacing="4" Margin="0,16,0,0">
    <Grid Width="280" Height="280" HorizontalAlignment="Center">
     <vm:VolumeDial x:Name="ZoneDial" Value="{Binding ZoneVolume, Mode=TwoWay}" IsMuted="{Binding ZoneMuted}" IsEnabled="{Binding CanSetZoneVolume}"
-     Cursor="SizeAll" AutomationProperties.Name="Zone volume: swipe up or right for louder, down or left for quieter"
-     ToolTip.Tip="Swipe up or right for louder, down or left for quieter" />
+     Cursor="SizeAll" AutomationProperties.Name="{vm:Tr Volume.ZoneVolumeSwipeUpOrRight}"
+     ToolTip.Tip="{vm:Tr Volume.SwipeUpOrRightForLouder}" />
     <StackPanel IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
      <Grid HorizontalAlignment="Center" Width="26" Height="26">
       <Path Classes="speaker" Width="26" Height="26" Stretch="Uniform" IsVisible="{Binding !ZoneMuted}" Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 12,6.5 Q 16,10 12,13.5 M 15,3 Q 22,10 15,17" />

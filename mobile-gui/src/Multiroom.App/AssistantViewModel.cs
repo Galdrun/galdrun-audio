@@ -27,10 +27,12 @@ public sealed record AssistantChat(string Id, string Title, string When);
 // (Settings → App) only takes a command (CommandAsync): no chat, no page; its answer is a note over the page.
 public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Func<string?> zone) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     public ObservableCollection<AssistantLine> Lines { get; } = [];
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(SendCommand))] private string _input = "";
     [ObservableProperty] private bool _busy;
-    [ObservableProperty] private string _title = "New chat";
+    [ObservableProperty] private string _title = Loc.T("Assistant.NewChat");
     [ObservableProperty] private bool _isSaved;
     [ObservableProperty] private bool _chatsOpen;
     [ObservableProperty] private IReadOnlyList<AssistantChat> _chats = [];
@@ -78,14 +80,14 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
         try
         {
             var answer = await api.CommandAsync(new { text, zone = zone(), commandId = id }, stop.Token);
-            reply = ClientRow.Text(answer, "reply") is { Length: > 0 } r ? r : ClientRow.Text(answer, "detail") ?? "Done.";
+            reply = ClientRow.Text(answer, "reply") is { Length: > 0 } r ? r : ClientRow.Text(answer, "detail") ?? Loc.T("Assistant.Done");
             App.Speak?.Invoke(reply);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; } // Replaced by a new one.
         catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException)
         {
             reply = e is ApiException { Code: "notConfigured" }
-                ? "No AI is ready: switch on a provider and set its default model (Settings → AI defaults)." : e.Message;
+                ? Loc.T("Assistant.NoAiReady") : e.Message;
         }
         finally { if (_commandId == id) { CommandRunning = false; _stop = null; } }
         if (_commandId == id) AddStep(new(reply, "", "answer"));
@@ -123,7 +125,7 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
     [RelayCommand] private void NewChat()
     {
         Lines.Clear(); _conversation = Guid.NewGuid().ToString("N");
-        Title = "New chat"; IsSaved = false; ChatsOpen = false; App.Speak?.Invoke("");
+        Title = Loc.T("Assistant.NewChat"); IsSaved = false; ChatsOpen = false; App.Speak?.Invoke("");
     }
     // The chats the server keeps, newest first, in a popup.
     [RelayCommand] private Task OpenChats() => Read(async (api, ct) =>
@@ -146,7 +148,7 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
                 if (ClientRow.Text(turn, "reply") is { Length: > 0 } reply) Lines.Add(new(reply, false));
                 else if (ClientRow.Text(turn, "error") is { Length: > 0 } error) Lines.Add(new(error, false, Failed: true));
             }
-        _conversation = chat.Id; Title = chat.Title.Length > 0 ? chat.Title : "Chat"; IsSaved = true; ChatsOpen = false;
+        _conversation = chat.Id; Title = chat.Title.Length > 0 ? chat.Title : Loc.T("Assistant.Chat"); IsSaved = true; ChatsOpen = false;
         Added?.Invoke();
     });
     [RelayCommand] private Task DeleteChat() => !IsSaved ? Task.CompletedTask : Read(async (api, ct) =>
@@ -175,7 +177,7 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
         try
         {
             var answer = await api.CommandAsync(new { text, zone = zone(), conversationId = _conversation }, CancellationToken.None);
-            var reply = ClientRow.Text(answer, "reply") is { Length: > 0 } r ? r : ClientRow.Text(answer, "detail") ?? "(no answer)";
+            var reply = ClientRow.Text(answer, "reply") is { Length: > 0 } r ? r : ClientRow.Text(answer, "detail") ?? Loc.T("Assistant.NoAnswer");
             Add(new(reply, false));
             if (!IsSaved) { IsSaved = true; Title = text.Length > 40 ? text[..40] + "…" : text; }
             if (spoken) App.Speak?.Invoke(reply);
@@ -184,7 +186,7 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
         {
             // What the server's refusal means here (its own text is not shown: it may echo input).
             Add(new(e is ApiException { Code: "notConfigured" }
-                ? "No AI is ready: switch on a provider and set its default model (Settings → AI defaults)."
+                ? Loc.T("Assistant.NoAiReady")
                 : e.Message, false, Failed: true));
         }
         finally { Busy = false; SendCommand.NotifyCanExecuteChanged(); }

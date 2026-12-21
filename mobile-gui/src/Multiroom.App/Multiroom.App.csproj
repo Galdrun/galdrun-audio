@@ -5,5 +5,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <ProjectReference Include="../Multiroom.App.Api/Multiroom.App.Api.csproj" />
     <AvaloniaResource Include="Assets/**" />
+    <!-- The texts, one file per language (Loc). -->
+    <EmbeddedResource Include="Lang/*.json" LogicalName="Lang/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

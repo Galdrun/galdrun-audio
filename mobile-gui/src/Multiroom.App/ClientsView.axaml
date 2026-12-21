@@ -52,7 +52,7 @@
  </UserControl.Styles>
  <ScrollViewer VerticalScrollBarVisibility="Hidden">
   <StackPanel Spacing="8" MaxWidth="760">
-   <TextBlock Text="No client heard yet." Classes="muted" IsVisible="{Binding IsEmpty}" />
+   <TextBlock Text="{vm:Tr Clients.NoClientHeardYet}" Classes="muted" IsVisible="{Binding IsEmpty}" />
    <ItemsControl x:Name="ClientList" ItemsSource="{Binding Clients}">
     <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ClientRow">
@@ -67,7 +67,7 @@
          <Ellipse Width="9" Height="9" Fill="{Binding ReachBrush}" />
         </Grid>
         <!-- A tap on who it is opens its page (ClientDetailView). -->
-        <Button Classes="open" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}: settings'}">
+        <Button Classes="open" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Clients.Settings}">
         <Grid ColumnDefinitions="48,*">
         <Border Width="48" Height="48" CornerRadius="10" ClipToBounds="True" Background="#252D30" VerticalAlignment="Top">
          <Grid>
@@ -108,20 +108,20 @@
              Data="M 11,6 l 1.5,-1.5 a 3.5,3.5 0 0,1 5,5 L 16,11 M 9,14 l -1.5,1.5 a 3.5,3.5 0 0,1 -5,-5 L 4,9 M 3,3 L 17,17" />
            </Panel>
           </Button>
-          <TextBlock IsVisible="{Binding ConfirmAttach}" Text="Sure?" Foreground="#CBEC97" FontSize="11" FontWeight="SemiBold"
+          <TextBlock IsVisible="{Binding ConfirmAttach}" Text="{vm:Tr Common.Sure}" Foreground="#CBEC97" FontSize="11" FontWeight="SemiBold"
            HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Background="#1B2123" />
           <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding ToggleAttachCommand.IsRunning}" />
          </Grid>
-         <Button x:Name="SettingsButton" Classes="icon" Command="{Binding OpenCommand}" AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
+         <Button x:Name="SettingsButton" Classes="icon" Command="{Binding OpenCommand}" AutomationProperties.Name="{vm:Tr Common.Settings}" ToolTip.Tip="{vm:Tr Common.Settings}">
           <Path Width="22" Height="22" Stretch="Uniform" Stroke="#EEF1ED" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
            Data="{x:Static vm:MenuIcons.Gear}" />
          </Button>
          <Button Classes="icon" Command="{Binding ForgetCommand}" IsEnabled="{Binding CanForget}"
-          AutomationProperties.Name="Forget" ToolTip.Tip="Forget">
+          AutomationProperties.Name="{vm:Tr Clients.Forget}" ToolTip.Tip="{vm:Tr Clients.Forget}">
           <Grid>
            <Path IsVisible="{Binding !ConfirmForget}" Width="20" Height="20" Stroke="#F4BA9D" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
             Data="M 3,5 L 17,5 M 8,5 L 8,3 L 12,3 L 12,5 M 5,5 L 6,18 L 14,18 L 15,5 M 8.5,8.5 L 8.5,15 M 11.5,8.5 L 11.5,15" />
-           <TextBlock IsVisible="{Binding ConfirmForget}" Text="Sure?" Foreground="#F4BA9D" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+           <TextBlock IsVisible="{Binding ConfirmForget}" Text="{vm:Tr Common.Sure}" Foreground="#F4BA9D" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
           </Grid>
          </Button>
         </StackPanel>
@@ -129,7 +129,7 @@
        <!-- The room's own volume and mute, as on the volume page; none without a room. -->
        <Grid ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasRoom}" Classes.muted="{Binding Room.Muted, FallbackValue=False}" IsEnabled="{Binding CanSetVolume}">
         <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10" Margin="0,-8"
-         Value="{Binding Room.Volume, Mode=TwoWay, FallbackValue=0}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} volume'}" />
+         Value="{Binding Room.Volume, Mode=TwoWay, FallbackValue=0}" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Common.Volume}" />
         <TextBlock Grid.Column="1" Text="{Binding Room.VolumeText, FallbackValue=''}" Classes="muted" FontSize="13" MinWidth="40" TextAlignment="Right" VerticalAlignment="Center" />
         <Button Grid.Column="2" Classes="icon" BorderThickness="0" Margin="10,0,0,0" Command="{Binding Room.ToggleMuteCommand, FallbackValue={x:Null}}"
          AutomationProperties.Name="{Binding Room.MuteLabel, FallbackValue=''}" ToolTip.Tip="{Binding Room.MuteLabel, FallbackValue=''}">

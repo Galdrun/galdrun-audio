@@ -211,6 +211,18 @@ web interface.
   deleting is Edit's.
 - `ShellViewModel.Notify` shows a short note over the page (`NoticeToast`),
   e.g. AI proposals (AutoFill) switched on or off.
+- Languages (`Loc.cs`): every text is a key in `src/Multiroom.App/Lang/<code>.json` (embedded; `_name` is the
+  language's own name in the picker); a new language is one more file with all of `en.json`'s keys
+  (`LanguageTests` checks keys and `{0}` placeholders). XAML uses `{vm:Tr Key}` (follows a switch live),
+  `Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Key` for a bound value in a text, and `vm:LocKey`
+  for ids shown as text (`Page.`, `Kind.`); code uses `Loc.T(key, args)`. Page, section and kind ids stay
+  English (logic compares them); only their display is translated. Settings → App's first setting picks
+  the language (`ShellViewModel.Language`, saved as `Preferences.Language`, read synchronously in the shell's
+  constructor before any text is made); none saved is the phone's language (`Loc.SystemLanguage`), else
+  English. On a switch `Loc.Watch` callbacks (held weakly) re-read the XAML texts, and the shell raises every
+  page model's properties again (`Relocalize`); a `SettingOption`'s text is a key too (`Label` reads it, raised
+  again while shown). Texts already stored from a server answer or a status change update on their next
+  refresh. Tests pin the UI culture to English (`EnglishTexts.cs`).
 - `src/Multiroom.App/QueueView.axaml.cs`: the queue (drag, swipe, tap) on
   `RecyclingRowPanel.cs`, one `QueueRowView` per visible row. Its Clear, Save
   and Edit are icons in `MainView`'s header while the queue shows (beside

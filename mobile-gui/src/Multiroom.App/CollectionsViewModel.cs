@@ -9,6 +9,8 @@ public sealed partial class CollectionsViewModel(
     Func<string?> zone,
     Func<string, string>? zoneName = null) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private bool _refreshing;
     private int _entriesVersion;
     private Track? _seedTrack;
@@ -31,7 +33,7 @@ public sealed partial class CollectionsViewModel(
     [ObservableProperty] private IReadOnlyList<RecommendedTrack> _recommendations = [];
     [ObservableProperty] private RecommendedTrack? _selectedRecommendation;
     [ObservableProperty] private string _name = "";
-    [ObservableProperty] private string _recommendationStatus = "Choose a track or playlist and select More like this.";
+    [ObservableProperty] private string _recommendationStatus = Loc.T("Collections.ChooseForRecommendations");
     [ObservableProperty] private MediaRow? _pendingMedia;
     public bool IsPlaylists => Page == "Playlists";
     public bool IsFavorites => Page == "Favourites";
@@ -104,7 +106,7 @@ public sealed partial class CollectionsViewModel(
         Playlists = []; SelectedPlaylist = null; Entries = []; SelectedEntry = null;
         Favorites = []; SelectedFavorite = null; Recommendations = []; SelectedRecommendation = null;
         PendingMedia = null; _seedTrack = null; _seedPlaylist = null;
-        RecommendationStatus = "Choose a track or playlist and select More like this."; _refreshing = false;
+        RecommendationStatus = Loc.T("Collections.ChooseForRecommendations"); _refreshing = false;
     }
     [RelayCommand] private Task CreateAsync() => execute(async (api, ct) =>
     {
@@ -172,11 +174,11 @@ public sealed partial class CollectionsViewModel(
         var result = await api.RecommendAsync(_seedTrack, _seedPlaylist, ct);
         ct.ThrowIfCancellationRequested();
         Recommendations = result.Items; SelectedRecommendation = null;
-        RecommendationStatus = result.Items.Count == 0 ? "No recommendations returned." : $"{result.Items.Count} recommendations";
+        RecommendationStatus = result.Items.Count == 0 ? Loc.T("Collections.NoRecommendations") : Loc.T("Collections.Recommendations", result.Items.Count);
         RecommendationStatus += "\n" + string.Join(" · ", result.Sources.Select(s => $"{s.AddIn}: {s.Tracks}"));
         // Failure messages can echo submitted values; name the add-in with safe mapped text.
         foreach (var failure in result.Failures)
-            RecommendationStatus += $"\n{failure.AddIn}: " + (failure.Error == "timeout" ? "Timed out. Refresh to retry." : "Unavailable. Refresh to retry.");
+            RecommendationStatus += $"\n{failure.AddIn}: " + Loc.T(failure.Error == "timeout" ? "Collections.TimedOut" : "Collections.Unavailable");
     }
     [RelayCommand] private Task QueueAsync(string placement) => execute(async (api, ct) =>
     {
@@ -188,7 +190,7 @@ public sealed partial class CollectionsViewModel(
         var answer = placement == "now" ? await PlayNow.PlayAsync(api, target, items, KeepQueueOnPlayNow(), null, ct)
             : await api.QueueAsync(target, items with { Next = placement == "next" }, ct);
         if (answer is { } json && json.TryGetProperty("refused", out var refused) && refused.GetArrayLength() is var count and > 0)
-            Warned?.Invoke($"{count} items refused by {zoneName?.Invoke(target) ?? target}");
+            Warned?.Invoke(Loc.T("Common.ItemsRefusedBy", count, zoneName?.Invoke(target) ?? target));
         QueueChanged?.Invoke();
     });
     // "Play now" keeps the queue (PlayNow), as the app's settings say.

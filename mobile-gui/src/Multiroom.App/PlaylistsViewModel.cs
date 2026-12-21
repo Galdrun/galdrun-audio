@@ -25,6 +25,8 @@ public sealed partial class PlaylistEntryRow(PlaylistEntry entry, int number) : 
 // tapped.
 public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private IReadOnlyList<PlaylistFolder> _folders = [];
     private IReadOnlyList<Playlist> _playlists = [];
     public ObservableCollection<PlaylistRow> Rows { get; } = [];
@@ -63,10 +65,12 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
     public bool InFolder => Folder is not null;
     public bool NoEntries => Entries.Count == 0;
     public bool IsAdding => PendingMedia is not null;
-    public string AddingNote => PendingMedia is { } m ? $"Tap a playlist to add “{m.Title}” to it." : "";
-    public string Heading => Open?.Name ?? Folder?.Name ?? "Playlists";
-    public string OpenDetail => Open is { } p ? $"{p.Count} {(p.Count == 1 ? "entry" : "entries")}" : "";
-    public string DeleteLabel => ConfirmDelete ? "Sure?" : "Delete";
+    public string AddingNote => PendingMedia is { } m ? Loc.T("Playlists.AddingNote", m.Title) : "";
+    public string Heading => Open?.Name ?? Folder?.Name ?? Loc.T("Page.Playlists");
+    public string OpenDetail => Open is { } p ? EntryCount(p.Count) : "";
+    public string DeleteLabel => Loc.T(ConfirmDelete ? "Common.Sure" : "Common.Delete");
+    internal static string EntryCount(int count) => count == 1 ? Loc.T("Common.OneEntry") : Loc.T("Common.Entries", count);
+    internal static string ItemCount(int count) => count == 1 ? Loc.T("Common.OneItem") : Loc.T("Common.Items", count);
     // A note for the shell (added).
     public event Action<string>? Notified;
 
@@ -87,10 +91,10 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         foreach (var f in _folders.Where(f => f.Parent == here).OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var count = _playlists.Count(p => p.Folder == f.Id) + _folders.Count(x => x.Parent == f.Id);
-            Rows.Add(new(f.Id, f.Name, $"{count} {(count == 1 ? "item" : "items")}", true));
+            Rows.Add(new(f.Id, f.Name, ItemCount(count), true));
         }
         foreach (var p in _playlists.Where(p => p.Folder == here).OrderBy(p => p.Position))
-            Rows.Add(new(p.Id, p.Name, $"{p.Count} {(p.Count == 1 ? "entry" : "entries")}", false));
+            Rows.Add(new(p.Id, p.Name, EntryCount(p.Count), false));
     }
     public void Reset() { _folders = []; _playlists = []; Rows.Clear(); Folder = null; Open = null; Entries = []; PendingMedia = null; }
     // Back: the open playlist closes, then the folder; false at the top.
@@ -120,7 +124,7 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         else if (media.Node is { } node) await api.AddEntriesAsync(playlist.Id, new NodeReference(node.ProviderId, node.NodeId), ct);
         else return;
         PendingMedia = null;
-        Notified?.Invoke($"Added to {playlist.Name}");
+        Notified?.Invoke(Loc.T("Common.AddedTo", playlist.Name));
         await ReloadAsync(api, ct);
     });
 
@@ -133,7 +137,7 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         return true;
     }
     private void PlayPlaylist(Playlist p) => PlayRequested?.Invoke(new HomeItem(p.Name,
-        $"{p.Count} {(p.Count == 1 ? "entry" : "entries")}", null, new AddItems(Playlist: p.Id), new MediaGroup(p.Name)));
+        EntryCount(p.Count), null, new AddItems(Playlist: p.Id), new MediaGroup(p.Name)));
     // Edit: rows marked by a check box, then deleted together (one request each: there is no bulk delete).
     [RelayCommand] private void ToggleEdit()
     {
@@ -196,9 +200,9 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         _naming = what;
         (NameTitle, NameText) = what switch
         {
-            "playlist" => ("New playlist", ""),
-            "folder" => ("New folder", ""),
-            _ => ("Rename the folder", Folder?.Name ?? ""),
+            "playlist" => (Loc.T("Playlists.NewPlaylist"), ""),
+            "folder" => (Loc.T("Common.NewFolder"), ""),
+            _ => (Loc.T("Common.RenameTheFolder"), Folder?.Name ?? ""),
         };
         NameDialog = true;
     }
@@ -206,7 +210,7 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
     [RelayCommand] private Task SaveName()
     {
         var name = NameText.Trim();
-        if (name.Length == 0) return execute((_, _) => throw new ArgumentException("Enter a name."));
+        if (name.Length == 0) return execute((_, _) => throw new ArgumentException(Loc.T("Common.EnterName")));
         NameDialog = false;
         return execute(async (api, ct) =>
         {
@@ -230,7 +234,7 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
     [ObservableProperty] private IReadOnlyList<PlaylistRow> _folderChoices = [];
     [RelayCommand] private void AskMove()
     {
-        FolderChoices = [new(0, "Top", "", true), .. _folders.OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Select(f => new PlaylistRow(f.Id, f.Name, "", true))];
+        FolderChoices = [new(0, Loc.T("Common.Top"), "", true), .. _folders.OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Select(f => new PlaylistRow(f.Id, f.Name, "", true))];
         MoveDialog = true;
     }
     [RelayCommand] private void CancelMove() => MoveDialog = false;

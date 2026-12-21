@@ -82,7 +82,7 @@ public abstract class MediaList : Grid
             Child = _letter };
         _bar.Children.Add(_thumb);
         Children.Add(Scroll); Children.Add(_bar); Children.Add(_bubble);
-        Avalonia.Automation.AutomationProperties.SetName(_bar, "Fast scroll");
+        Avalonia.Automation.AutomationProperties.SetName(_bar, Loc.T("List.FastScroll"));
 
         Scroll.ScrollChanged += Scrolled;
         SizeChanged += (_, e) => Rows.Columns = ColumnsFor(e.NewSize.Width - RowsMargin.Left - RowsMargin.Right);

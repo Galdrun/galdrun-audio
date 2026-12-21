@@ -17,7 +17,7 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
     // Its room's name, set again with every read: the first read (on connect) can come before the rooms are known.
     [ObservableProperty] private string _title = title;
     // Its line's label in its device's group (and on a client's page).
-    public string Kind => Client is null ? "Server" : Kernel ? "Kernel" : "Galdrun client";
+    public string Kind => Loc.T(Client is null ? "Updates.Server" : Kernel ? "Updates.Kernel" : "Updates.Client");
     public string Icon { get; } = icon;
     [ObservableProperty] private string _detail = "";
     // A client's device name and IP address.
@@ -32,7 +32,7 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
     public bool CanPress => (CanUpdate || WakeFirst) && !Updating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPress))] private bool _updating;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UpdateLabel))] private bool _confirm;
-    public string UpdateLabel => Confirm ? "Sure?" : "Update";
+    public string UpdateLabel => Loc.T(Confirm ? "Common.Sure" : "Updates.UpdateButton");
     internal void Apply(JsonElement u, string? coreVersion = null)
     {
         WakeFirst = false;
@@ -46,12 +46,12 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
         var supported = ClientRow.Flag(u, "supported") != false;
         CanUpdate = available && supported && !Updating;
         if (!CanUpdate) Confirm = false;
-        (State, StateBrush) = Updating ? ("Updating…", ClientRow.Warn)
-            : ClientRow.Flag(u, "trial") == true ? ("On trial: kept once it has run a while", ClientRow.Warn)
-            : available && !supported ? ($"{Latest} available, to install by hand: {ClientRow.Text(u, "reason")}", ClientRow.Warn)
-            : available ? ($"{Latest} available", ClientRow.Good)
+        (State, StateBrush) = Updating ? (Loc.T("Updates.Updating"), ClientRow.Warn)
+            : ClientRow.Flag(u, "trial") == true ? (Loc.T("Updates.TrialClient"), ClientRow.Warn)
+            : available && !supported ? (Loc.T("Updates.ByHand", Latest, ClientRow.Text(u, "reason")), ClientRow.Warn)
+            : available ? (Loc.T("Updates.Available", Latest), ClientRow.Good)
             : !supported && ClientRow.Text(u, "reason") is { Length: > 0 } reason ? (reason, ClientRow.Muted)
-            : ("Up to date", ClientRow.Muted);
+            : (Loc.T("Updates.UpToDate"), ClientRow.Muted);
     }
     // The client view's "kernel": the appliance's own kernel; the client's "updating" covers it too.
     internal void ApplyKernel(JsonElement client)
@@ -64,12 +64,12 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
         var supported = ClientRow.Flag(k, "supported") != false;
         CanUpdate = available && supported && !Updating;
         if (!CanUpdate) Confirm = false;
-        (State, StateBrush) = Updating ? ("Updating…", ClientRow.Warn)
-            : ClientRow.Flag(k, "trial") == true ? ("On trial: kept once the client reaches the server", ClientRow.Warn)
+        (State, StateBrush) = Updating ? (Loc.T("Updates.Updating"), ClientRow.Warn)
+            : ClientRow.Flag(k, "trial") == true ? (Loc.T("Updates.TrialKernel"), ClientRow.Warn)
             : !supported && ClientRow.Text(k, "reason") is { Length: > 0 } reason ? (reason, ClientRow.Muted)
-            : ClientRow.Text(k, "error") is { Length: > 0 } error ? ($"The last kernel update failed: {error}", ClientRow.Warn)
-            : available ? ($"{Latest} available", ClientRow.Good)
-            : ("Up to date", ClientRow.Muted);
+            : ClientRow.Text(k, "error") is { Length: > 0 } error ? (Loc.T("Updates.KernelFailed", error), ClientRow.Warn)
+            : available ? (Loc.T("Updates.Available", Latest), ClientRow.Good)
+            : (Loc.T("Updates.UpToDate"), ClientRow.Muted);
     }
     // A room here that did not answer (in deep sleep, offline): what it last said it runs, nothing to update. One
     // updating stays so (restarting into it) and is read again until it answers.
@@ -79,7 +79,7 @@ public sealed partial class UpdateRow(UpdatesViewModel owner, string? client, st
         Detail = version is { Length: > 0 } v ? $"v{v.TrimStart('v')}" : "";
         Latest = null; CanUpdate = false; WakeFirst = asleep;
         if (!asleep) Confirm = false;
-        (State, StateBrush) = (asleep ? "In deep sleep: Update wakes it first" : "Not reachable: its update shows once it answers", ClientRow.Muted);
+        (State, StateBrush) = (Loc.T(asleep ? "Updates.Asleep" : "Updates.Unreachable"), ClientRow.Muted);
     }
     [RelayCommand] private Task UpdateAsync()
     {
@@ -98,6 +98,8 @@ public sealed record UpdateGroup(UpdateRow Main, IReadOnlyList<UpdateRow> Lines)
 // every few seconds while the page shows.
 public sealed partial class UpdatesViewModel : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
     private readonly Func<MultiroomClient?> _client;
     private readonly Func<string, string> _nameOf;
@@ -185,15 +187,15 @@ public sealed partial class UpdatesViewModel : ObservableObject
     {
         JsonElement? server = null, clients = null;
         var notes = new List<string>();
-        try { server = await api.JsonAsync("server/update", ct); } catch (ApiException e) { notes.Add($"Server: {e.Message}"); }
+        try { server = await api.JsonAsync("server/update", ct); } catch (ApiException e) { notes.Add(Loc.T("Updates.ServerNote", e.Message)); }
         string? serverName = null;
         try { serverName = ClientRow.Text(await api.JsonAsync("server", ct), "name"); } catch (ApiException) { }
-        try { clients = await api.JsonAsync("clients/updates", ct); } catch (ApiException e) { notes.Add($"Clients: {e.Message}"); }
+        try { clients = await api.JsonAsync("clients/updates", ct); } catch (ApiException e) { notes.Add(Loc.T("Updates.ClientsNote", e.Message)); }
         Note = string.Join("\n", notes);
         var rows = new List<UpdateRow>();
         if (server is { } s)
         {
-            var row = Rows.FirstOrDefault(r => r.Client is null) ?? new UpdateRow(this, null, "Galdrun server", ServerIcon);
+            var row = Rows.FirstOrDefault(r => r.Client is null) ?? new UpdateRow(this, null, Loc.T("Updates.GaldrunServer"), ServerIcon);
             row.Apply(s, ClientRow.Text(s, "coreVersion"));
             // Its name and the address this app reaches it at.
             row.Place = string.Join(" · ", new[] { serverName, api.BaseUri.Host }.Where(x => !string.IsNullOrEmpty(x)));
@@ -211,7 +213,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
                 {
                     var kernel = Rows.FirstOrDefault(r => r.Client == id && r.Kernel) ?? new UpdateRow(this, id, $"{_nameOf(id)} kernel", KernelIcon, kernel: true);
                     kernel.ApplyKernel(c);
-                    kernel.Title = $"{row.Title} kernel"; kernel.Place = row.Place;
+                    kernel.Title = Loc.T("Updates.KernelOf", row.Title); kernel.Place = row.Place;
                     rows.Add(kernel);
                 }
             }
@@ -252,14 +254,14 @@ public sealed partial class UpdatesViewModel : ObservableObject
         var woken = new List<UpdateRow>();
         foreach (var row in rows)
             if (row.Client is { } client) await _execute(async (api, ct) => { await api.WakeRoomAsync(client, ct); woken.Add(row); });
-        foreach (var row in woken) { row.Updating = true; row.State = "Waking…"; row.StateBrush = ClientRow.Warn; }
+        foreach (var row in woken) { row.Updating = true; row.State = Loc.T("Updates.Waking"); row.StateBrush = ClientRow.Warn; }
         for (var until = DateTime.UtcNow + WakeWait; woken.Any(r => r.WakeFirst) && DateTime.UtcNow < until;)
         {
             await Task.Delay(WakePoll);
             foreach (var row in woken.Where(r => r.WakeFirst)) row.Updating = true; // Kept through a read that finds it still asleep.
             await ReadAsync();
         }
-        foreach (var row in woken.Where(r => r.WakeFirst)) { row.Updating = false; row.State = "It did not wake up: try again"; row.StateBrush = ClientRow.Warn; }
+        foreach (var row in woken.Where(r => r.WakeFirst)) { row.Updating = false; row.State = Loc.T("Updates.DidNotWake"); row.StateBrush = ClientRow.Warn; }
     }
     private Task SendUpdateAsync(UpdateRow row) => _execute(async (api, ct) =>
     {
@@ -269,7 +271,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
         {
             if (row.Kernel) row.ApplyKernel(answer.Clone()); else row.Apply(answer.Clone());
         }
-        row.Updating = true; row.CanUpdate = false; row.State = "Updating…"; row.StateBrush = ClientRow.Warn;
+        row.Updating = true; row.CanUpdate = false; row.State = Loc.T("Updates.Updating"); row.StateBrush = ClientRow.Warn;
         Available = Rows.Count(r => r.CanUpdate);
         if (_shown) _poll.Start(PollInterval);
     });

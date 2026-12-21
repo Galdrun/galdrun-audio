@@ -39,7 +39,7 @@
           <StackPanel Spacing="1">
             <Border Background="#40CBEC97" CornerRadius="0,4,4,0" Padding="8,2,6,2" Margin="-8,0,0,3" HorizontalAlignment="Left"
                     IsVisible="{Binding Kind, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-              <TextBlock Text="{Binding Kind}" FontSize="10" FontWeight="SemiBold" Foreground="#CBEC97" />
+              <TextBlock Text="{Binding Kind, Converter={x:Static vm:LocKey.Instance}, ConverterParameter=Kind.}" FontSize="10" FontWeight="SemiBold" Foreground="#CBEC97" />
             </Border>
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
             <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />

@@ -9,10 +9,10 @@
      <!-- Something chosen elsewhere (Browse) to keep as a favourite. -->
      <StackPanel Spacing="6" IsVisible="{Binding CanFavorite}">
       <TextBlock Text="{Binding PendingMedia.Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
-      <Button Classes="action" Content="Add to favourites" Command="{Binding AddFavoriteCommand}" />
+      <Button Classes="action" Content="{vm:Tr Collections.AddToFavourites}" Command="{Binding AddFavoriteCommand}" />
      </StackPanel>
-     <TextBlock Text="Tap for play choices, hold for more like it." Classes="muted" FontSize="12" IsVisible="{Binding !NoFavorites}" />
-     <TextBlock Text="No favourites. Save a track or station from Browse or Search." IsVisible="{Binding NoFavorites}" TextWrapping="Wrap" Classes="muted" />
+     <TextBlock Text="{vm:Tr Collections.TapForPlayChoicesHoldFor}" Classes="muted" FontSize="12" IsVisible="{Binding !NoFavorites}" />
+     <TextBlock Text="{vm:Tr Collections.NoFavouritesSaveATrackOr}" IsVisible="{Binding NoFavorites}" TextWrapping="Wrap" Classes="muted" />
     </StackPanel>
    </vm:BrowseList.Header>
   </vm:BrowseList>

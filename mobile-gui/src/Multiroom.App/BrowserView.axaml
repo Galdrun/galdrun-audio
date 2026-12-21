@@ -44,7 +44,7 @@
               </Button>
             </DataTemplate></ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBlock Text="No provider to browse. Set one up under Providers." Classes="note" TextWrapping="Wrap"
+          <TextBlock Text="{vm:Tr Browser.NoProviderToBrowseSetOne}" Classes="note" TextWrapping="Wrap"
                      IsVisible="{Binding !HasSources}" />
         </StackPanel>
       </ScrollViewer>
@@ -77,7 +77,7 @@
                    IsVisible="{Binding PageNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
       <Button x:Name="PagePlay" Grid.Column="1" Classes="play" Width="48" Height="48" CornerRadius="24" Margin="12,0,0,0"
-              IsVisible="{Binding CanPlayPage}" Command="{Binding PlayPageCommand}" AutomationProperties.Name="Play" ToolTip.Tip="Play">
+              IsVisible="{Binding CanPlayPage}" Command="{Binding PlayPageCommand}" AutomationProperties.Name="{vm:Tr Common.Play}" ToolTip.Tip="{vm:Tr Common.Play}">
         <Path Data="M 7,4 L 20,12 L 7,20 Z" Fill="#182316" Height="20" Stretch="Uniform" Margin="2,0,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
     </Grid>
@@ -94,17 +94,17 @@
             <Border x:Name="AlbumActions" Classes="actions">
               <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Button x:Name="AlbumFavorite" Classes="mark" IsVisible="{Binding CanMarkAlbum}" Command="{Binding ToggleAlbumFavoriteCommand}"
-                        VerticalAlignment="Center" AutomationProperties.Name="Favourite" ToolTip.Tip="Favourite">
+                        VerticalAlignment="Center" AutomationProperties.Name="{vm:Tr Common.Favourite}" ToolTip.Tip="{vm:Tr Common.Favourite}">
                   <Grid Width="24" Height="24">
                     <Path Data="M 12,2 L 15,8.5 L 22,9.5 L 17,14.5 L 18,22 L 12,18.5 L 6,22 L 7,14.5 L 2,9.5 L 9,8.5 Z" Stroke="#EEF1ED" StrokeThickness="1.7" Stretch="Uniform" IsVisible="{Binding !AlbumFavorite}" />
                     <Path Data="M 12,2 L 15,8.5 L 22,9.5 L 17,14.5 L 18,22 L 12,18.5 L 6,22 L 7,14.5 L 2,9.5 L 9,8.5 Z" Fill="#CBEC97" Stretch="Uniform" IsVisible="{Binding AlbumFavorite}" />
                   </Grid>
                 </Button>
-                <Button x:Name="AlbumPlay" Classes="play" Command="{Binding PlayAlbumCommand}" AutomationProperties.Name="Play album" ToolTip.Tip="Play">
+                <Button x:Name="AlbumPlay" Classes="play" Command="{Binding PlayAlbumCommand}" AutomationProperties.Name="{vm:Tr Browser.PlayAlbum}" ToolTip.Tip="{vm:Tr Common.Play}">
                   <Path Data="M 7,4 L 20,12 L 7,20 Z" Fill="#182316" Height="24" Stretch="Uniform" Margin="2,0,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
                 <Button x:Name="AlbumLike" Classes="mark" IsVisible="{Binding CanMarkAlbum}" Command="{Binding ToggleAlbumLikeCommand}"
-                        VerticalAlignment="Center" AutomationProperties.Name="I like it" ToolTip.Tip="I like it">
+                        VerticalAlignment="Center" AutomationProperties.Name="{vm:Tr Common.ILikeIt}" ToolTip.Tip="{vm:Tr Common.ILikeIt}">
                   <Grid Width="24" Height="24">
                     <Path Data="M 12,21 L 3,12 C -3,4 7,-1 12,6 C 17,-1 27,4 21,12 Z" Stroke="#EEF1ED" StrokeThickness="1.7" Stretch="Uniform" VerticalAlignment="Center" IsVisible="{Binding !AlbumLiked}" />
                     <Path Data="M 12,21 L 3,12 C -3,4 7,-1 12,6 C 17,-1 27,4 21,12 Z" Fill="#CBEC97" Stretch="Uniform" VerticalAlignment="Center" IsVisible="{Binding AlbumLiked}" />
@@ -133,7 +133,7 @@
               <vm:ArtworkView x:Name="ArtistCover" Reference="{Binding Header.Artwork, FallbackValue={x:Null}}" Cache="{Binding Artwork}" Width="480" Height="480" CornerRadius="0" PlainWhileLoading="True" />
             </Viewbox>
             <Border Classes="actions">
-              <Button x:Name="ArtistPlay" Classes="play" Command="{Binding PlayArtistCommand}" HorizontalAlignment="Center" AutomationProperties.Name="Play artist" ToolTip.Tip="Play">
+              <Button x:Name="ArtistPlay" Classes="play" Command="{Binding PlayArtistCommand}" HorizontalAlignment="Center" AutomationProperties.Name="{vm:Tr Browser.PlayArtist}" ToolTip.Tip="{vm:Tr Common.Play}">
                 <Path Data="M 7,4 L 20,12 L 7,20 Z" Fill="#182316" Height="24" Stretch="Uniform" Margin="2,0,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Button>
             </Border>
@@ -158,7 +158,7 @@
     <vm:BrowseList x:Name="MediaList" Grid.Row="3" IsVisible="{Binding IsBrowsing}" ItemsSource="{Binding Items}" Letters="{Binding Letters}"
                    IsLoadingMore="{Binding IsLoadingMore}" RowsMargin="16,0,16,0" />
     <Grid Grid.Row="3" IsVisible="{Binding IsBrowsing}" IsHitTestVisible="False">
-      <TextBlock Text="No music to show here yet." IsVisible="{Binding ShowEmpty}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      <TextBlock Text="{vm:Tr Browser.NoMusicToShowHereYet}" IsVisible="{Binding ShowEmpty}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Grid>
   </Grid>
 </UserControl>

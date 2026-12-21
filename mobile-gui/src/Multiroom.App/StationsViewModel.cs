@@ -17,6 +17,8 @@ public sealed record StationRow(string Name, string Detail, long FolderId = 0, R
 // imported from an M3U or PLS file's text, both in a popup; folders as the Playlists page's.
 public sealed partial class StationsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     public const string Title = "My stations";
     private IReadOnlyList<PlaylistFolder> _folders = [];
     private IReadOnlyList<StationEntry> _stations = [];
@@ -27,9 +29,9 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
     public bool IsOpen => Open is not null;
     public bool IsOverview => Open is null;
     public bool InFolder => Folder is not null;
-    public string Heading => Open?.Name ?? Folder?.Name ?? Title;
+    public string Heading => Open?.Name ?? Folder?.Name ?? Loc.T("Page." + Title);
     public string OpenDetail => Open is { } s ? string.Join(" · ", new[] { s.Genre, FolderName(s) }.Where(x => !string.IsNullOrEmpty(x))) : "";
-    public string DeleteLabel => ConfirmDelete ? "Sure?" : "Delete";
+    public string DeleteLabel => Loc.T(ConfirmDelete ? "Common.Sure" : "Common.Delete");
     // The item sheet (ShellViewModel opens Home's) for the open station.
     public event Action<HomeItem>? PlayRequested;
     // A note for the shell (saved, imported).
@@ -55,10 +57,10 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
         foreach (var f in _folders.Where(f => f.Parent == here).OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             var count = _stations.Count(s => s.Folder == f.Id) + _folders.Count(x => x.Parent == f.Id);
-            Rows.Add(new(f.Name, $"{count} {(count == 1 ? "item" : "items")}", f.Id));
+            Rows.Add(new(f.Name, PlaylistsViewModel.ItemCount(count), f.Id));
         }
         foreach (var e in _stations.Where(s => s.Folder == here).OrderBy(s => s.Station.Name, StringComparer.CurrentCultureIgnoreCase))
-            Rows.Add(new(e.Station.Name, e.Station.Genre ?? "Station", Station: e.Station));
+            Rows.Add(new(e.Station.Name, e.Station.Genre ?? Loc.T("Kind.Station"), Station: e.Station));
     }
     public void Reset() { _folders = []; _stations = []; Rows.Clear(); Folder = null; Open = null; StationDialog = ImportDialog = NameDialog = MoveDialog = false; }
     // Back: a popup closes, then the open station, then the folder; false at the top.
@@ -101,7 +103,7 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
     {
         if (Open is not { } s) return Task.CompletedTask;
         var name = EditName.Trim();
-        if (name.Length == 0) return execute((_, _) => throw new ArgumentException("Enter a name."));
+        if (name.Length == 0) return execute((_, _) => throw new ArgumentException(Loc.T("Common.EnterName")));
         var genre = EditGenre.Trim();
         var homepage = EditHomepage.Trim();
         var entry = EntryOf(s);
@@ -115,7 +117,7 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
         return execute(async (api, ct) =>
         {
             await api.PatchStationAsync(s.ProviderItemId, fields, ct);
-            Notified?.Invoke("Station saved");
+            Notified?.Invoke(Loc.T("Stations.Saved"));
             await ReloadAsync(api, ct);
         });
     }
@@ -153,12 +155,12 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
     [RelayCommand] private Task AddStation()
     {
         var fields = new StationFields(Given(NewName), Given(NewStreamUrl), Given(NewHomepage), Given(NewGenre), Given(NewLogo));
-        if (fields.Name is null || fields.StreamUrl is null) return execute((_, _) => throw new ArgumentException("Enter a name and a stream URL."));
+        if (fields.Name is null || fields.StreamUrl is null) return execute((_, _) => throw new ArgumentException(Loc.T("Stations.EnterNameAndUrl")));
         return execute(async (api, ct) =>
         {
             await api.AddStationAsync(fields, Folder?.Id ?? 0, ct);
             StationDialog = false;
-            Notified?.Invoke("Station added");
+            Notified?.Invoke(Loc.T("Stations.Added"));
             await ReloadAsync(api, ct);
         });
     }
@@ -171,12 +173,12 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
     [RelayCommand] private Task Import()
     {
         var text = ImportText;
-        if (text.Trim().Length == 0) return execute((_, _) => throw new ArgumentException("Paste an M3U or PLS file, or choose one."));
+        if (text.Trim().Length == 0) return execute((_, _) => throw new ArgumentException(Loc.T("Stations.PasteFile")));
         return execute(async (api, ct) =>
         {
             var added = await api.ImportStationsAsync(text, Folder?.Id ?? 0, ct);
             ImportDialog = false;
-            Notified?.Invoke($"{added.Count} {(added.Count == 1 ? "station" : "stations")} imported");
+            Notified?.Invoke(added.Count == 1 ? Loc.T("Stations.OneImported") : Loc.T("Stations.Imported", added.Count));
             await ReloadAsync(api, ct);
         });
     }
@@ -189,14 +191,14 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
     [RelayCommand] private void AskName(string what)
     {
         _renaming = what == "rename";
-        (NameTitle, NameText) = _renaming ? ("Rename the folder", Folder?.Name ?? "") : ("New folder", "");
+        (NameTitle, NameText) = _renaming ? (Loc.T("Common.RenameTheFolder"), Folder?.Name ?? "") : (Loc.T("Common.NewFolder"), "");
         NameDialog = true;
     }
     [RelayCommand] private void CancelName() => NameDialog = false;
     [RelayCommand] private Task SaveName()
     {
         var name = NameText.Trim();
-        if (name.Length == 0) return execute((_, _) => throw new ArgumentException("Enter a name."));
+        if (name.Length == 0) return execute((_, _) => throw new ArgumentException(Loc.T("Common.EnterName")));
         NameDialog = false;
         return execute(async (api, ct) =>
         {
@@ -211,7 +213,7 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
     [ObservableProperty] private IReadOnlyList<StationRow> _folderChoices = [];
     [RelayCommand] private void AskMove()
     {
-        FolderChoices = [new("Top", ""), .. _folders.OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Select(f => new StationRow(f.Name, "", f.Id))];
+        FolderChoices = [new(Loc.T("Common.Top"), ""), .. _folders.OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).Select(f => new StationRow(f.Name, "", f.Id))];
         MoveDialog = true;
     }
     [RelayCommand] private void CancelMove() => MoveDialog = false;
@@ -222,7 +224,7 @@ public sealed partial class StationsViewModel(Func<Func<MultiroomClient, Cancell
         {
             if (Open is not { } s) return;
             await api.MoveStationToFolderAsync(s.ProviderItemId, folder.FolderId, ct);
-            Notified?.Invoke($"Moved to {folder.Name}");
+            Notified?.Invoke(Loc.T("Common.MovedTo", folder.Name));
             await ReloadAsync(api, ct);
         });
     }

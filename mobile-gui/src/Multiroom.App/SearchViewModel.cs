@@ -6,11 +6,17 @@ using Multiroom.App.Api;
 namespace Multiroom.App;
 
 // What the Search page looks for: the server's search types and the media type it filters the tracks by.
-public sealed record SearchKind(string Label, string Types, string? MediaType, string Placeholder);
+// Key names its texts (Search.Kind.<Key>, Search.Placeholder.<Key>), read in the language when shown.
+public sealed record SearchKind(string Key, string Types, string? MediaType)
+{
+    public string Label => Loc.T("Search.Kind." + Key);
+    public string Placeholder => Loc.T("Search.Placeholder." + Key);
+}
 
 // Where the Search page looks: every source (Id null) or one provider.
-public sealed record SearchScope(string? Id, string Label)
+public sealed record SearchScope(string? Id, string Name)
 {
+    public string Label => Id is null ? Loc.T("Search.AllSources") : Name;
     // Its icon in a 24 box, drawn in the text colour: lines, or a filled shape (IsFilled). Tidal, Qobuz and TuneIn have their
     // own marks (Tidal's four diamonds, Qobuz's Q, TuneIn's "in" label), the others generic shapes.
     public string Icon => Id switch
@@ -42,17 +48,19 @@ public sealed record SearchRow(string Title, string Subtitle, string? Artwork, H
 // The Search page: one kind at a time (the tabs), searched as the query is typed.
 public sealed partial class SearchViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private const int Page = 60;
     // Recent searches kept per kind.
     private const int RecentCount = 8;
-    public static SearchKind Tracks { get; } = new("Tracks", "tracks", "music", "Search tracks");
-    public static SearchKind Artists { get; } = new("Artists", "artists", null, "Search artists");
-    public static SearchKind Albums { get; } = new("Albums", "albums", null, "Search albums");
+    public static SearchKind Tracks { get; } = new("Tracks", "tracks", "music");
+    public static SearchKind Artists { get; } = new("Artists", "artists", null);
+    public static SearchKind Albums { get; } = new("Albums", "albums", null);
     // The kinds behind the "…" tab.
-    public static SearchKind Radio { get; } = new("Radio", "stations", null, "Search radio stations");
+    public static SearchKind Radio { get; } = new("Radio", "stations", null);
     // Whole books (the server answers them as albums whose id is the book's node), not their parts.
-    public static SearchKind Audiobooks { get; } = new("Audiobooks", "books", null, "Search audiobooks");
-    public static SearchKind Playlists { get; } = new("Playlists", "playlists", null, "Search playlists");
+    public static SearchKind Audiobooks { get; } = new("Audiobooks", "books", null);
+    public static SearchKind Playlists { get; } = new("Playlists", "playlists", null);
     public static IReadOnlyList<SearchKind> MoreKinds { get; } = [Radio, Audiobooks, Playlists];
 
     private CancellationTokenSource? _request;
@@ -61,7 +69,7 @@ public sealed partial class SearchViewModel(Func<Func<MultiroomClient, Cancellat
     private int _offset;
     // What the shown results were searched for; a refresh or "more" searches it again.
     private (string Query, SearchKind Kind, string? Source)? _shown;
-    public static SearchScope AllSources { get; } = new(null, "All sources");
+    public static SearchScope AllSources { get; } = new(null, "");
     // The sources to pick from: all of them, then each provider that searches.
     [ObservableProperty] private IReadOnlyList<SearchScope> _scopes = [AllSources];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOneSource))] private SearchScope _scope = AllSources;
@@ -192,9 +200,9 @@ public sealed partial class SearchViewModel(Func<Func<MultiroomClient, Cancellat
                 foreach (var row in Rows(result.Items, kind)) Results.Add(row);
                 _offset += Page;
                 HasMore = result.Sources.Any(s => new[] { s.Tracks, s.Albums, s.Artists, s.Stations, s.Playlists }.Max() >= Page);
-                Status = Results.Count == 0 ? $"Nothing found for “{query}”"
-                    : $"{Results.Count}{(HasMore ? "+" : "")} {(Results.Count == 1 ? "result" : "results")} for “{query}”";
-                if (source is not null) Status += $" in {SourceName(source)}";
+                Status = Results.Count == 0 ? Loc.T("Search.NothingFound", query) : HasMore ? Loc.T("Search.MoreResults", Results.Count, query)
+                    : Results.Count == 1 ? Loc.T("Search.OneResult", query) : Loc.T("Search.Results", Results.Count, query);
+                if (source is not null) Status += Loc.T("Search.In", SourceName(source));
                 Notice = string.Join("\n", result.Failures.Select(f => $"{f.Provider}: {f.Error}"));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }

@@ -34,7 +34,7 @@ public class MainActivity : AvaloniaMainActivity
         var listening = _listening = new TaskCompletionSource<string?>();
         var intent = new Intent(RecognizerIntent.ActionRecognizeSpeech);
         intent.PutExtra(RecognizerIntent.ExtraLanguageModel, RecognizerIntent.LanguageModelFreeForm);
-        intent.PutExtra(RecognizerIntent.ExtraPrompt, "Talk to Galdrun");
+        intent.PutExtra(RecognizerIntent.ExtraPrompt, Loc.T("Common.TalkToGaldrun"));
         try { StartActivityForResult(intent, ListenRequest); }
         catch (ActivityNotFoundException) { listening.TrySetResult(null); }
         return listening.Task;

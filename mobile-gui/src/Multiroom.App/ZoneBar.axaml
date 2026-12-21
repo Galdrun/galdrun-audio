@@ -13,7 +13,7 @@
   <!-- Reserves the track's 3 px; the slider overlays it so the dot is drawn over the artwork. -->
   <Border x:Name="SeekTrackSpace" Height="3" IsVisible="{Binding !IsNowPlaying}" />
   <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
-   <Button x:Name="NowPlayingZoneSelector" Grid.ColumnSpan="2" IsVisible="{Binding IsNowPlaying}" Command="{Binding NavigateCommand}" CommandParameter="Zone Setup" Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="12,8" MinHeight="64" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.Name="{Binding Playback.ZonePosition}" ToolTip.Tip="Tap to choose the zone's rooms; swipe left or right to change zone">
+   <Button x:Name="NowPlayingZoneSelector" Grid.ColumnSpan="2" IsVisible="{Binding IsNowPlaying}" Command="{Binding NavigateCommand}" CommandParameter="Zone Setup" Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="12,8" MinHeight="64" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" AutomationProperties.Name="{Binding Playback.ZonePosition}" ToolTip.Tip="{vm:Tr ZoneBar.TapToChooseTheZonesRooms}">
     <Button.KeyBindings>
      <KeyBinding Gesture="Left" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="previous" />
      <KeyBinding Gesture="Right" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="next" />
@@ -59,16 +59,16 @@
    <Button x:Name="NowPlayingVolumeButton" Grid.ColumnSpan="2" IsVisible="{Binding IsNowPlaying}" Command="{Binding OpenVolumeCommand}"
     Background="Transparent" BorderThickness="0" CornerRadius="24" Padding="0" Width="48" Height="48" Margin="0,0,12,0"
     HorizontalAlignment="Right" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-    AutomationProperties.Name="Zone volume" ToolTip.Tip="Zone volume">
+    AutomationProperties.Name="{vm:Tr ZoneBar.ZoneVolume}" ToolTip.Tip="{vm:Tr ZoneBar.ZoneVolume}">
     <Path Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 12,6.5 Q 16,10 12,13.5 M 15,3 Q 22,10 15,17"
      Stroke="#A0A8AB" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" Stretch="Uniform" />
    </Button>
-   <Button x:Name="ArtworkButton" IsVisible="{Binding !IsNowPlaying}" Click="OpenTapped" Command="{Binding NavigateCommand}" CommandParameter="Now Playing" Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="0" Margin="0" VerticalAlignment="Stretch" AutomationProperties.Name="Open now playing" ToolTip.Tip="Open now playing">
+   <Button x:Name="ArtworkButton" IsVisible="{Binding !IsNowPlaying}" Click="OpenTapped" Command="{Binding NavigateCommand}" CommandParameter="Now Playing" Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="0" Margin="0" VerticalAlignment="Stretch" AutomationProperties.Name="{vm:Tr ZoneBar.OpenNowPlaying}" ToolTip.Tip="{vm:Tr ZoneBar.OpenNowPlaying}">
     <vm:ArtworkView x:Name="ZoneArtwork" Reference="{Binding Playback.CurrentArtwork}" Cache="{Binding Playback.Artwork}" Width="100" Height="100" CornerRadius="0" Crossfade="True" />
    </Button>
    <Grid x:Name="InfoGrid" Grid.Column="1" RowDefinitions="*,Auto" IsVisible="{Binding !IsNowPlaying}">
     <Grid x:Name="MediaGrid" Margin="12,0,19,0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
-      <Button x:Name="MediaButton" IsVisible="{Binding !IsNowPlaying}" Click="OpenTapped" Command="{Binding NavigateCommand}" CommandParameter="Now Playing" Background="Transparent" CornerRadius="0" Padding="0" Margin="0,0,10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="Open now playing">
+      <Button x:Name="MediaButton" IsVisible="{Binding !IsNowPlaying}" Click="OpenTapped" Command="{Binding NavigateCommand}" CommandParameter="Now Playing" Background="Transparent" CornerRadius="0" Padding="0" Margin="0,0,10,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="{vm:Tr ZoneBar.OpenNowPlaying}">
        <Button.KeyBindings>
         <KeyBinding Gesture="Left" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="previous" />
         <KeyBinding Gesture="Right" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="next" />
@@ -98,7 +98,7 @@
     <!-- Zone strip: zone name and volume share one darker row beneath the media. -->
     <Border x:Name="ZoneStrip" Grid.Row="1" Background="#000000">
      <Grid ColumnDefinitions="*,Auto" Margin="12,0,20,0">
-      <Button x:Name="ZoneButton" Command="{Binding NavigateCommand}" CommandParameter="Zone Setup" Background="Transparent" CornerRadius="0" Padding="0" Height="32" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Playback.ZonePosition}" ToolTip.Tip="Tap to choose the zone's rooms; swipe left or right to change zone">
+      <Button x:Name="ZoneButton" Command="{Binding NavigateCommand}" CommandParameter="Zone Setup" Background="Transparent" CornerRadius="0" Padding="0" Height="32" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Playback.ZonePosition}" ToolTip.Tip="{vm:Tr ZoneBar.TapToChooseTheZonesRooms}">
        <Button.KeyBindings>
         <KeyBinding Gesture="Left" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="previous" />
         <KeyBinding Gesture="Right" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="next" />
@@ -114,7 +114,7 @@
         </StackPanel>
        </Grid>
       </Button>
-      <Button x:Name="VolumeButton" Grid.Column="1" IsVisible="{Binding !IsNowPlaying}" Command="{Binding OpenVolumeCommand}" Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="0" Width="32" Height="32" MinHeight="32" HorizontalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="Zone volume" ToolTip.Tip="Zone volume">
+      <Button x:Name="VolumeButton" Grid.Column="1" IsVisible="{Binding !IsNowPlaying}" Command="{Binding OpenVolumeCommand}" Background="Transparent" BorderThickness="0" CornerRadius="0" Padding="0" Width="32" Height="32" MinHeight="32" HorizontalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" AutomationProperties.Name="{vm:Tr ZoneBar.ZoneVolume}" ToolTip.Tip="{vm:Tr ZoneBar.ZoneVolume}">
        <Path x:Name="VolumeIcon" Data="M 1.5,7.5 L 5,7.5 L 9,3 L 9,17 L 5,12.5 L 1.5,12.5 Z M 12,6.5 Q 16,10 12,13.5 M 15,3 Q 22,10 15,17" Stroke="#A0A8AB" StrokeThickness="1.5" StrokeLineCap="Round" Width="20" Height="20" />
       </Button>
      </Grid>
@@ -135,7 +135,7 @@
   </Grid>
   <Slider x:Name="ZonePositionSlider" Classes="seek" Grid.RowSpan="2" IsVisible="{Binding !IsNowPlaying}" Height="14" Margin="0,-6,0,0" VerticalAlignment="Top" Minimum="0" Maximum="{Binding Playback.ProgressMaximum}"
    Value="{Binding Playback.ProgressSeconds, Mode=TwoWay}" IsEnabled="{Binding Playback.CanScrub}"
-   AutomationProperties.Name="Track position">
+   AutomationProperties.Name="{vm:Tr Common.TrackPosition}">
    <Slider.Resources>
     <GridLength x:Key="SliderPreContentMargin">0</GridLength>
     <GridLength x:Key="SliderPostContentMargin">0</GridLength>

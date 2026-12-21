@@ -7,18 +7,40 @@ using Multiroom.App.Api;
 
 namespace Multiroom.App;
 
-// A choice in one of the page's pickers: what is sent, and what is shown.
-public sealed record SettingOption(string Value, string Label);
+// A choice in one of the page's pickers: what is sent, and what is shown. Text is the key of a text (Loc) or a name
+// of its own (Loc.T gives that back); shown, the label follows the language.
+public sealed record SettingOption(string Value, string Text) : System.ComponentModel.INotifyPropertyChanged
+{
+    public string Label => Loc.T(Text);
+    // Watched only while something shows it: a list nobody shows costs nothing.
+    private System.ComponentModel.PropertyChangedEventHandler? _changed;
+    private Action? _relocalize;
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged
+    {
+        add { if (_relocalize is null) Loc.Watch(_relocalize = () => _changed?.Invoke(this, new(nameof(Label)))); _changed += value; }
+        remove => _changed -= value;
+    }
+    public bool Equals(SettingOption? other) => other is not null && Value == other.Value && Text == other.Text;
+    public override int GetHashCode() => HashCode.Combine(Value, Text);
+}
 // A feature of the client's device on the Capabilities page, marked where it has it.
 public sealed record ClientFeature(string Title, string Detail, bool Available);
 // A sample rate of the Capabilities grid: one mark per SampleTypes column, lit where the device plays it.
 public sealed record FormatRow(string Rate, bool Preferred, IReadOnlyList<bool> Types);
 // A row of the client page's overview: a section and a line of what it holds; a tap opens the section.
-public sealed partial class ClientSection(string key, string title, string icon) : ObservableObject
+// Title is the key of its text (Loc), or a name of its own; it follows the language.
+public sealed partial class ClientSection : ObservableObject
 {
-    public string Key { get; } = key;
-    public string Title { get; } = title;
-    public string Icon { get; } = icon;
+    private readonly string _title;
+    private readonly Action _relocalize;
+    public ClientSection(string key, string title, string icon)
+    {
+        Key = key; _title = title; Icon = icon;
+        Loc.Watch(_relocalize = () => OnPropertyChanged(nameof(Title)));
+    }
+    public string Key { get; }
+    public string Title => Loc.T(_title);
+    public string Icon { get; }
     // Kept up to date in place (once a second for Sync & buffer and Diagnostics), its row staying as it is.
     [ObservableProperty] private string _summary = "";
 }
@@ -37,19 +59,21 @@ public sealed record SettingRow(string Setting, string Desired, string Effective
 // opens. The equalizer is only switched on or off here; its curve and the buttons are set in the web interface.
 public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     public const string Audio = "Audio", Equalizer = "Equalizer", Sync = "Sync & buffer", Device = "Device",
         Listening = "Listening", Capabilities = "Capabilities", Diagnostics = "Diagnostics", Updates = "Updates";
-    public static IReadOnlyList<SettingOption> AudioControls { get; } = [new("auto", "Auto"), new("bitPerfect", "Force Bit-Perfect")];
+    public static IReadOnlyList<SettingOption> AudioControls { get; } = [new("auto", "Option.Auto"), new("bitPerfect", "Option.ForceBitPerfect")];
     public static IReadOnlyList<SettingOption> VolumeControls { get; } =
-        [new("auto", "Auto"), new("hardware", "Hardware"), new("software", "Software"), new("disabled", "Disabled")];
+        [new("auto", "Option.Auto"), new("hardware", "Option.Hardware"), new("software", "Option.Software"), new("disabled", "Option.Disabled")];
     public static IReadOnlyList<SettingOption> DriftCorrections { get; } =
-        [new("auto", "Auto"), new("resampling", "Resampling"), new("hardwareClock", "Hardware clock")];
+        [new("auto", "Option.Auto"), new("resampling", "Option.Resampling"), new("hardwareClock", "Option.HardwareClock")];
     public static IReadOnlyList<SettingOption> EthernetSpeeds { get; } =
-        [new("auto", "Auto"), new("10", "10 Mbps"), new("100", "100 Mbps")];
+        [new("auto", "Option.Auto"), new("10", "10 Mbps"), new("100", "100 Mbps")];
     // The idle delays a slider offers, in minutes; 0 switches one off.
     public static IReadOnlyList<int> IdleMinutes { get; } = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1440];
     public static double IdleSteps => IdleMinutes.Count - 1;
-    public static IReadOnlyList<SettingOption> BluetoothQualities { get; } = [new("high", "High"), new("medium", "Medium"), new("low", "Low")];
+    public static IReadOnlyList<SettingOption> BluetoothQualities { get; } = [new("high", "Option.High"), new("medium", "Option.Medium"), new("low", "Option.Low")];
 
     // The page was left for good (the room was forgotten).
     public event Action? Closed;
@@ -64,7 +88,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public bool IsNetwork => Section == Network;
     public bool IsBluetooth => Section == Bluetooth;
     partial void OnSectionChanged(string? value) { if (value != Bluetooth) _bluetoothPollTimer?.Stop(); ConfirmNetwork = false; ConfirmRestart = false; }
-    public string Heading => Section ?? Row?.Name ?? "Client";
+    public string Heading => Section is { } key ? Sections.FirstOrDefault(s => s.Key == key)?.Title ?? key : Row?.Name ?? Loc.T("Page.Client");
     public string SectionIcon => Sections.FirstOrDefault(s => s.Key == Section)?.Icon ?? "";
     public bool IsOverview => Section is null;
     public bool IsAudio => Section == Audio;
@@ -109,9 +133,9 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public string? Client { get; private set; }
     public bool HasRoom => _room is not null;
     public bool Connected => _room?.Actual?.Connected == true;
-    public string OfflineNote => _room is null ? "This client has no room here yet: attach it on the Clients page."
-        : _room.Actual is null ? "The room has never reported: its settings show once it connects."
-        : Connected ? "" : "The room is not connected: what its device keeps is set once it is back.";
+    public string OfflineNote => _room is null ? Loc.T("ClientDetail.OfflineNoRoom")
+        : _room.Actual is null ? Loc.T("ClientDetail.OfflineNeverReported")
+        : Connected ? "" : Loc.T("ClientDetail.OfflineNotConnected");
     public bool HasOfflineNote => OfflineNote.Length > 0;
     [ObservableProperty] private IReadOnlyList<ClientSection> _sections = [];
     // The rows, made once while the client has a room, their lines set anew with every snapshot and every second's
@@ -123,42 +147,42 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         if (Sections.Count == 0 || Sections.Any(s => s.Key == Buttons) != HasInputs)
             Sections =
             [
-                new(Audio, "Audio", "M 3,9 L 7,9 L 12,4 L 12,20 L 7,15 L 3,15 Z M 16,8.5 Q 19,12 16,15.5"),
-                new(Equalizer, "Equalizer", "M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 20,18 M 9,4 L 9,8 M 15,10 L 15,14 M 7,16 L 7,20"),
-                new(Sync, "Sync & buffer", "M 12,21 a 8,8 0 1,0 0,-16 a 8,8 0 1,0 0,16 Z M 12,9 L 12,13 L 15,15 M 10,2 L 14,2"),
-                new(Device, "Device", "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0"),
+                new(Audio, "ClientDetail.Section.Audio", "M 3,9 L 7,9 L 12,4 L 12,20 L 7,15 L 3,15 Z M 16,8.5 Q 19,12 16,15.5"),
+                new(Equalizer, "ClientDetail.Section.Equalizer", "M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 20,18 M 9,4 L 9,8 M 15,10 L 15,14 M 7,16 L 7,20"),
+                new(Sync, "ClientDetail.Section.Sync", "M 12,21 a 8,8 0 1,0 0,-16 a 8,8 0 1,0 0,16 Z M 12,9 L 12,13 L 15,15 M 10,2 L 14,2"),
+                new(Device, "ClientDetail.Section.Device", "M 6,3 L 18,3 L 18,21 L 6,21 Z M 12,8 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0 M 12,15 m -3,0 a 3,3 0 1,0 6,0 a 3,3 0 1,0 -6,0"),
                 // A turning arrow around an arrow up: a newer version.
-                new(Updates, "Updates", "M 20,12 A 8,8 0 1,1 17.66,6.34 L 20,8.5 M 20,4 L 20,8.5 L 15.5,8.5 M 12,16 L 12,8.5 M 9,11.5 L 12,8.5 L 15,11.5"),
-                new(Network, "Network", "M 2,8 a 16,16 0 0,1 20,0 M 5,12 a 11,11 0 0,1 14,0 M 8,16 a 6,6 0 0,1 8,0 M 12,20 L 12.01,20"),
-                new(Bluetooth, "Bluetooth", "M 7,7 L 17,17 L 12,22 L 12,2 L 17,7 L 7,17"),
-                .. HasInputs ? [new ClientSection(Buttons, "Buttons & encoders", "M 4,5 L 20,5 L 20,19 L 4,19 Z M 9,12 m -2.5,0 a 2.5,2.5 0 1,0 5,0 a 2.5,2.5 0 1,0 -5,0 M 15,9.5 L 17,9.5 M 15,14.5 L 17,14.5")] : Array.Empty<ClientSection>(),
-                new(Listening, "Listening", "M 9,11 a 3.5,3.5 0 1,0 0,-7 a 3.5,3.5 0 1,0 0,7 Z M 3,20 Q 3,14 9,14 Q 15,14 15,20 M 16,4.5 a 3.2,3.2 0 0,1 0,6.2 M 18,14.5 Q 21,15.5 21,20"),
-                new(Capabilities, "Capabilities", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
-                new(Diagnostics, "Diagnostics", "M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12"),
+                new(Updates, "ClientDetail.Section.Updates", "M 20,12 A 8,8 0 1,1 17.66,6.34 L 20,8.5 M 20,4 L 20,8.5 L 15.5,8.5 M 12,16 L 12,8.5 M 9,11.5 L 12,8.5 L 15,11.5"),
+                new(Network, "ClientDetail.Section.Network", "M 2,8 a 16,16 0 0,1 20,0 M 5,12 a 11,11 0 0,1 14,0 M 8,16 a 6,6 0 0,1 8,0 M 12,20 L 12.01,20"),
+                new(Bluetooth, "ClientDetail.Section.Bluetooth", "M 7,7 L 17,17 L 12,22 L 12,2 L 17,7 L 7,17"),
+                .. HasInputs ? [new ClientSection(Buttons, "ClientDetail.Section.Buttons", "M 4,5 L 20,5 L 20,19 L 4,19 Z M 9,12 m -2.5,0 a 2.5,2.5 0 1,0 5,0 a 2.5,2.5 0 1,0 -5,0 M 15,9.5 L 17,9.5 M 15,14.5 L 17,14.5")] : Array.Empty<ClientSection>(),
+                new(Listening, "ClientDetail.Section.Listening", "M 9,11 a 3.5,3.5 0 1,0 0,-7 a 3.5,3.5 0 1,0 0,7 Z M 3,20 Q 3,14 9,14 Q 15,14 15,20 M 16,4.5 a 3.2,3.2 0 0,1 0,6.2 M 18,14.5 Q 21,15.5 21,20"),
+                new(Capabilities, "ClientDetail.Section.Capabilities", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
+                new(Diagnostics, "ClientDetail.Section.Diagnostics", "M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12"),
             ];
         var a = _room.Actual;
         foreach (var section in Sections)
             section.Summary = section.Key switch
             {
                 Audio => string.Join(" · ", new[] { SelectedAudioDevice?.Label, BitPerfectNote }.Where(t => !string.IsNullOrEmpty(t))),
-                Equalizer => Eq.Enabled ? "On" : "Off",
-                Sync => Figures.Count > 0 ? $"{Figures[0].Value} · {Figures.First(f => f.Label == "Buffer").Value}" : "Measured while the room is connected",
-                Device => "LEDs, power, CPU and SSH" + (CpuSpeed is { } cpu ? $" · {cpu.Value} MHz" : ""),
+                Equalizer => Loc.T(Eq.Enabled ? "Common.On" : "Common.Off"),
+                Sync => Figures.Count > 0 ? $"{Figures[0].Value} · {Figures.First(f => f.Label == Loc.T("Fig.Buffer")).Value}" : Loc.T("ClientDetail.MeasuredWhileConnected"),
+                Device => Loc.T("ClientDetail.DeviceSummary") + (CpuSpeed is { } cpu ? $" · {cpu.Value} MHz" : ""),
                 Updates => UpdatesSummary(),
-                Network => WifiNote.Length > 0 ? WifiNote : "Name, Wi-Fi and addresses",
-                Bluetooth => HasHeadphones ? Headphones : "Headphones, phone pairing and quality",
-                Buttons => $"{Inputs.Count} {(Inputs.Count == 1 ? "input" : "inputs")}: what each press and turn does",
-                Listening => Listener.Length > 0 ? Listener : "The household",
+                Network => WifiNote.Length > 0 ? WifiNote : Loc.T("ClientDetail.NetworkSummary"),
+                Bluetooth => HasHeadphones ? Headphones : Loc.T("ClientDetail.BluetoothSummary"),
+                Buttons => Inputs.Count == 1 ? Loc.T("ClientDetail.OneInput") : Loc.T("ClientDetail.Inputs", Inputs.Count),
+                Listening => Listener.Length > 0 ? Listener : Loc.T("ClientDetail.Household"),
                 Capabilities => string.Join(" · ", Features.Where(f => f.Available).Select(f => f.Title)) is { Length: > 0 } has ? has : FormatNote,
-                _ => a?.NotReadyReason is { } notReady ? $"Not ready: {notReady}" : DiagnosticsSummary(),
+                _ => a?.NotReadyReason is { } notReady ? Loc.T("ClientDetail.NotReady", notReady) : DiagnosticsSummary(),
             };
     }
 
     private string UpdatesSummary()
     {
-        if (Row?.Update is not { } client) return "The client's and the kernel's version";
+        if (Row?.Update is not { } client) return Loc.T("ClientDetail.UpdatesSummary");
         var available = client.CanUpdate || Row.KernelUpdate?.CanUpdate == true;
-        return string.Join(" · ", new[] { client.Detail, Row.KernelUpdate?.Detail is { Length: > 0 } kernel ? $"kernel {kernel}" : null, available ? "update available" : null }.Where(t => !string.IsNullOrEmpty(t)));
+        return string.Join(" · ", new[] { client.Detail, Row.KernelUpdate?.Detail is { Length: > 0 } kernel ? Loc.T("ClientDetail.KernelVersion", kernel) : null, available ? Loc.T("ClientDetail.UpdateAvailable") : null }.Where(t => !string.IsNullOrEmpty(t)));
     }
 
     public void Open(string client, ClientRow? row, RoomView? room)
@@ -191,15 +215,15 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 ? devices.Value.EnumerateArray().Where(x => ClientRow.Text(x, "id") == id).Select(x => ClientRow.Text(x, "name")).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? id ?? ""
                 : id ?? "";
             IReadOnlyList<SettingOption> audioDevices = devices?.ValueKind == JsonValueKind.Array
-                ? [new SettingOption("", "System default" + (configured == "" && selected is { Length: > 0 } ? $" ({NameOf(selected)})" : "")),
+                ? [new SettingOption("", Loc.T("ClientDetail.SystemDefault") + (configured == "" && selected is { Length: > 0 } ? $" ({NameOf(selected)})" : "")),
                     .. devices.Value.EnumerateArray().Select(x => new SettingOption(ClientRow.Text(x, "id") ?? "",
-                        (ClientRow.Text(x, "name") is { Length: > 0 } n ? n : ClientRow.Text(x, "id") ?? "") + (ClientRow.Flag(x, "isDefault") == true ? " (system default)" : "")))]
+                        (ClientRow.Text(x, "name") is { Length: > 0 } n ? n : ClientRow.Text(x, "id") ?? "") + (ClientRow.Flag(x, "isDefault") == true ? Loc.T("ClientDetail.IsSystemDefault") : "")))]
                 : [];
             if (!Same(audioDevices, AudioDevices)) AudioDevices = audioDevices;
             SelectedAudioDevice = AudioDevices.FirstOrDefault(o => o.Value == configured);
             AudioDeviceNote = devices is null ? "" : configured != "" && selected != configured
-                ? $"The chosen device is missing; playing on {(selected is { Length: > 0 } ? NameOf(selected) : "nothing")}."
-                : string.IsNullOrEmpty(selected) ? "No usable output device." : "";
+                ? Loc.T("ClientDetail.DeviceMissing", selected is { Length: > 0 } ? NameOf(selected) : Loc.T("ClientDetail.Nothing"))
+                : string.IsNullOrEmpty(selected) ? Loc.T("ClientDetail.NoOutputDevice") : "";
             HasBuffer = a?.BufferMs is not null;
             if (!Pending("buffer")) BufferMs = a?.BufferMs ?? 0;
             var vc = a?.VolumeControl;
@@ -211,14 +235,14 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             var dc = a?.DriftCorrection;
             HasDriftCorrection = ClientRow.Text(dc, "mode") is not null;
             SelectedDriftCorrection = DriftCorrections.FirstOrDefault(o => o.Value == ClientRow.Text(dc, "mode"));
-            DriftCorrectionNote = "→ " + (ClientRow.Text(dc, "actuator") switch { "hardwareClock" => "hardware clock", "resampling" => "resampling", _ => "not corrected" })
+            DriftCorrectionNote = "→ " + (ClientRow.Text(dc, "actuator") switch { "hardwareClock" => Loc.T("ClientDetail.DriftHardwareClock"), "resampling" => Loc.T("ClientDetail.DriftResampling"), _ => Loc.T("ClientDetail.DriftNone") })
                 + (ClientRow.Text(dc, "disabledBy") is { } off && ClientRow.Flag(dc, "requested") == true && ClientRow.Flag(dc, "active") != true ? $": {off}" : "");
             var audioControl = d?.AudioControl ?? ClientRow.Text(s, "audioControl") ?? "auto";
             SelectedAudioControl = AudioControls.FirstOrDefault(o => o.Value == audioControl);
             var bitPerfect = ClientRow.BitPerfect(a);
             BitPerfectNote = a?.Plan is not { } plan ? "" : bitPerfect == true
-                ? plan.DriftActuator == "hardwareClock" ? "Bit-perfect, kept in step by the hardware clock" : "Bit-perfect"
-                : audioControl == "bitPerfect" ? "Force Bit-Perfect" : plan.BitPerfect ? "Not bit-perfect at this volume" : $"Resampled: {plan.Reason}";
+                ? Loc.T(plan.DriftActuator == "hardwareClock" ? "ClientDetail.BitPerfectClock" : "ClientDetail.BitPerfect")
+                : audioControl == "bitPerfect" ? Loc.T("Option.ForceBitPerfect") : plan.BitPerfect ? Loc.T("ClientDetail.NotBitPerfectVolume") : Loc.T("ClientDetail.Resampled", plan.Reason);
             IsStrict = audioControl == "bitPerfect";
 
             Eq.Apply(d?.Equalizer ?? ClientRow.Property(s, "equalizer"), a?.Plan, room?.Client ?? "");
@@ -285,7 +309,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private bool _canWake;
     [ObservableProperty] private bool _canForget;
     [ObservableProperty] private bool _confirmForget;
-    public string ForgetLabel => ConfirmForget ? "Sure?" : "Forget";
+    public string ForgetLabel => Loc.T(ConfirmForget ? "Common.Sure" : "ClientDetail.Forget");
     partial void OnConfirmForgetChanged(bool value) => OnPropertyChanged(nameof(ForgetLabel));
     [RelayCommand] private Task RejoinAsync() => execute(async (api, ct) => { if (Client is { } c) await api.RejoinRoomAsync(c, ct); });
     [RelayCommand] private Task WakeAsync() => execute(async (api, ct) => { if (Client is { } c) await api.WakeRoomAsync(c, ct); });
@@ -404,15 +428,15 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         var applied = ClientRow.Number(sync, "appliedPpm");
         List<ClientFigure> figures =
         [
-            new(uncorrected ? "Drift (not corrected)" : "Drift", $"{Num(ClientRow.Number(sync, "driftPpm"), 1)} ppm", Points(x => x.Drift)),
-            new("Offset from target", $"{Num(ClientRow.Number(sync, "offsetUs"), 0)} µs", Points(x => x.Offset)),
-            clock ? new("Hardware clock", $"{(applied > 0 ? "+" : "")}{Num(applied, 0)} ppm", Points(x => x.Applied))
-                : new(uncorrected ? "Applied (not corrected)" : "Applied correction", $"{Num(applied, 1)} ppm", Points(x => x.Applied), uncorrected),
+            new(Loc.T(uncorrected ? "Fig.DriftUncorrected" : "Fig.Drift"), $"{Num(ClientRow.Number(sync, "driftPpm"), 1)} ppm", Points(x => x.Drift)),
+            new(Loc.T("Fig.Offset"), $"{Num(ClientRow.Number(sync, "offsetUs"), 0)} µs", Points(x => x.Offset)),
+            clock ? new(Loc.T("Fig.HardwareClock"), $"{(applied > 0 ? "+" : "")}{Num(applied, 0)} ppm", Points(x => x.Applied))
+                : new(Loc.T(uncorrected ? "Fig.AppliedUncorrected" : "Fig.Applied"), $"{Num(applied, 1)} ppm", Points(x => x.Applied), uncorrected),
         ];
-        if (clock) figures.Add(new("Clock target (core)", $"{Num(ClientRow.Number(sync, "hardwareTargetPpm"), 1)} ppm", Points(x => x.ClockTarget)));
-        figures.Add(new("Buffer", buffered is { } ms ? $"{Num(ms / 1000.0, 1)} s" + (a.BufferMs is { } size ? $" of {Num(size / 1000.0, 1)} s" : "") : "—",
+        if (clock) figures.Add(new(Loc.T("Fig.ClockTarget"), $"{Num(ClientRow.Number(sync, "hardwareTargetPpm"), 1)} ppm", Points(x => x.ClockTarget)));
+        figures.Add(new(Loc.T("Fig.Buffer"), buffered is { } ms ? a.BufferMs is { } size ? Loc.T("Fig.BufferOf", Num(ms / 1000.0, 1), Num(size / 1000.0, 1)) : $"{Num(ms / 1000.0, 1)} s" : "—",
             Points(x => x.Buffered)));
-        figures.Add(new("Underruns / rejoins", $"{Num(underruns, 0)} / {Num(rejoins, 0)}", []));
+        figures.Add(new(Loc.T("Fig.Underruns"), $"{Num(underruns, 0)} / {Num(rejoins, 0)}", []));
         if (!Same(figures, Figures, SameFigure)) Figures = figures;
     }
     // The room's ceiling in whole dB (-60 to 0) and the device's output latency in ms, sent a moment after the last move.
@@ -450,7 +474,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public string StandbyText => IdleLabel(StandbyStep);
     public string DeepSleepText => IdleLabel(DeepSleepStep);
     private static int IdleAt(double step) => IdleMinutes[Math.Clamp((int)Math.Round(step), 0, IdleMinutes.Count - 1)];
-    private static string IdleLabel(double step) => IdleAt(step) switch { 0 => "Off", var m and >= 60 when m % 60 == 0 => $"{m / 60} h", var m and > 60 => $"{m / 60.0:0.#} h", var m => $"{m} min" };
+    private static string IdleLabel(double step) => IdleAt(step) switch { 0 => Loc.T("Common.Off"), var m and >= 60 when m % 60 == 0 => $"{m / 60} h", var m and > 60 => $"{m / 60.0:0.#} h", var m => $"{m} min" };
     // The step nearest to what the device reports.
     private static double StepOf(double? seconds) =>
         IdleMinutes.Select((m, i) => (Distance: Math.Abs(m - (seconds ?? 0) / 60), Index: i)).MinBy(x => x.Distance).Index;
@@ -522,7 +546,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private IReadOnlyList<SettingOption> _listeners = [];
     [ObservableProperty] private string _listener = "";
     [ObservableProperty] private SettingOption? _selectedListener;
-    private static string ListenerLabel(string name) => name.Length == 0 ? "The household" : name;
+    private static string ListenerLabel(string name) => name.Length == 0 ? Loc.T("ClientDetail.Household") : name;
     private Task LoadListenersAsync() => execute(async (api, ct) =>
     {
         var names = await api.UserNamesAsync(ct);
@@ -542,7 +566,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private IReadOnlyList<FormatRow> _formatRows = [];
     [ObservableProperty] private string _formatNote = "";
     public static IReadOnlyList<SettingOption> SampleTypes { get; } =
-        [new("int16", "16 bit"), new("int24", "24 bit"), new("int24in32", "24 in 32"), new("int32", "32 bit"), new("float32", "Float")];
+        [new("int16", "ClientDetail.Bit16"), new("int24", "ClientDetail.Bit24"), new("int24in32", "ClientDetail.Bit24in32"), new("int32", "ClientDetail.Bit32"), new("float32", "ClientDetail.SampleFloat")];
     private static readonly int[] Rates = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000];
     private void ApplyCapabilities(RoomActual? a)
     {
@@ -553,18 +577,18 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         string Db(double? v) => v is { } d ? d.ToString("0.#", CultureInfo.CurrentCulture) : "?";
         IReadOnlyList<ClientFeature> features =
         [
-            new("Hardware volume", caps is null ? "Not reported yet" : ClientRow.Flag(hv, "available") != true ? "Not available: the volume is played in software" :
+            new(Loc.T("Cap.HardwareVolume"), caps is null ? Loc.T("Cap.NotReported") : ClientRow.Flag(hv, "available") != true ? Loc.T("Cap.SoftwareVolume") :
                 string.Join(" · ", new[] { ClientRow.Text(hv, "control"),
                     ClientRow.Number(hv, "minDb") is { } min ? $"{Db(min)} … {Db(ClientRow.Number(hv, "maxDb"))} dB" : null,
-                    ClientRow.Number(hv, "steps") is { } steps ? $"{steps:0} steps" : null,
-                    ClientRow.Flag(hv, "hasMute") == true ? "mute" : null }.Where(t => t is not null)),
+                    ClientRow.Number(hv, "steps") is { } steps ? Loc.T("Cap.Steps", steps.ToString("0", CultureInfo.CurrentCulture)) : null,
+                    ClientRow.Flag(hv, "hasMute") == true ? Loc.T("Cap.Mute") : null }.Where(t => t is not null)),
                 ClientRow.Flag(hv, "available") == true),
-            new("Hardware drift correction", caps is null ? "Not reported yet" : ClientRow.Flag(hc, "available") != true
-                    ? "Not available: a drifting room is resampled" : "The device's clock is trimmed; the samples stay bit-perfect" +
+            new(Loc.T("Cap.HardwareDrift"), caps is null ? Loc.T("Cap.NotReported") : ClientRow.Flag(hc, "available") != true
+                    ? Loc.T("Cap.DriftResampled") : Loc.T("Cap.ClockTrimmed") +
                     (ClientRow.Number(hc, "minPpm") is { } lo ? $" · {Db(lo)} … {Db(ClientRow.Number(hc, "maxPpm"))} ppm" : ""),
                 ClientRow.Flag(hc, "available") == true),
-            new("Exclusive access", access is null ? "Not reported yet" : access == "exclusive"
-                    ? "The output is the client's alone" : "Shared: the system's mixer may change the samples", access == "exclusive"),
+            new(Loc.T("Cap.Exclusive"), access is null ? Loc.T("Cap.NotReported") : access == "exclusive"
+                    ? Loc.T("Cap.ExclusiveYes") : Loc.T("Cap.Shared"), access == "exclusive"),
         ];
         if (!Same(features, Features)) Features = features;
         var formats = ClientRow.Property(caps, "formats") is { ValueKind: JsonValueKind.Array } list
@@ -576,9 +600,9 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             [.. SampleTypes.Select(t => formats.Any(f => f.Rate == rate && f.Type == t.Value))]))];
         if (!Same(formatRows, FormatRows, (x, y) => x with { Types = y.Types } == y && x.Types.SequenceEqual(y.Types))) FormatRows = formatRows;
         var channels = formats.Select(f => f.Channels).Where(n => n > 0).Distinct().Order().ToArray();
-        FormatNote = formats.Length == 0 ? "No formats reported yet."
-            : $"{formats.Length} formats" + (channels.Length > 0 ? $" · {string.Join(", ", channels.Select(n => n switch { 1 => "mono", 2 => "stereo", _ => $"{n} channels" }))}" : "")
-            + (preferred is { } p ? $" · preferred {p / 1000:0.##} kHz" : "");
+        FormatNote = formats.Length == 0 ? Loc.T("Cap.NoFormats")
+            : Loc.T("Cap.Formats", formats.Length) + (channels.Length > 0 ? $" · {string.Join(", ", channels.Select(n => n switch { 1 => Loc.T("Cap.Mono"), 2 => Loc.T("Cap.Stereo"), _ => Loc.T("Cap.Channels", n) }))}" : "")
+            + (preferred is { } p ? Loc.T("Cap.Preferred", (p / 1000.0).ToString("0.##", CultureInfo.CurrentCulture)) : "");
     }
     private static string Format(JsonElement f) => f.ValueKind != JsonValueKind.Object ? "—"
         : string.Join(" ", new[] { ClientRow.Number(f, "sampleRate") is { } rate ? $"{rate / 1000:0.###} kHz" : null,
@@ -633,7 +657,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         var m = _liveSystem ?? _room?.Actual?.System;
         var cpu = ClientRow.Number(m, "systemCpuPercent") ?? ClientRow.Number(m, "cpuPercent");
         var memory = MemoryPercent(m);
-        return cpu is null && memory is null ? "The plan and the settings as the core has them"
+        return cpu is null && memory is null ? Loc.T("Diag.Summary")
             : string.Join(" · ", new[] { cpu is { } c ? $"CPU {c:0} %" : null, memory is { } r ? $"RAM {r:0} %" : null,
                 ClientRow.Number(m, "temperatureC") is { } t ? $"{t:0} °C" : null }.Where(x => x is not null));
     }
@@ -645,29 +669,29 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         List<ClientFigure> figures = [];
         if ((ClientRow.Number(m, "systemCpuPercent") ?? ClientRow.Number(m, "cpuPercent")) is { } cpu)
             figures.Add(new("CPU", $"{cpu:0.0} %", Points(x => x.Cpu), Detail: ClientRow.Number(m, "cpuPercent") is { } own && ClientRow.Number(m, "systemCpuPercent") is not null
-                ? $"Galdrun {own:0.0} %" : null));
+                ? Loc.T("Diag.Galdrun", $"{own:0.0} %") : null));
         if (MemoryPercent(m) is { } memory)
-            figures.Add(new("Memory", $"{memory:0} %", Points(x => x.Memory), Detail:
-                $"{Bytes(ClientRow.Number(m, "systemMemoryTotalBytes") - ClientRow.Number(m, "systemMemoryAvailableBytes"))} of {Bytes(ClientRow.Number(m, "systemMemoryTotalBytes"))}"
-                + (ClientRow.Number(m, "memoryBytes") is { } mine ? $" · Galdrun {Bytes(mine)}" : "")));
+            figures.Add(new(Loc.T("Diag.Memory"), $"{memory:0} %", Points(x => x.Memory), Detail:
+                Loc.T("Diag.Of", Bytes(ClientRow.Number(m, "systemMemoryTotalBytes") - ClientRow.Number(m, "systemMemoryAvailableBytes")), Bytes(ClientRow.Number(m, "systemMemoryTotalBytes")))
+                + (ClientRow.Number(m, "memoryBytes") is { } mine ? " · " + Loc.T("Diag.Galdrun", Bytes(mine)) : "")));
         if (ClientRow.Number(m, "temperatureC") is { } temperature)
-            figures.Add(new("Chip temperature", $"{temperature:0} °C", Points(x => x.Temperature), Detail: "the processor's own sensor"));
-        if (ClientRow.Number(m, "cpuMhz") is { } mhz) figures.Add(new("Clock", $"{mhz:0} MHz", [], Detail: ClientRow.Number(m, "cpuCores") is { } cores ? cores == 1 ? "1 core" : $"{cores:0} cores" : null));
-        foreach (var (label, total, free) in new[] { ("Internal RAM", "internalMemoryTotalBytes", "internalMemoryAvailableBytes"), ("PSRAM", "psramTotalBytes", "psramAvailableBytes") })
+            figures.Add(new(Loc.T("Diag.ChipTemperature"), $"{temperature:0} °C", Points(x => x.Temperature), Detail: Loc.T("Diag.Sensor")));
+        if (ClientRow.Number(m, "cpuMhz") is { } mhz) figures.Add(new(Loc.T("Diag.Clock"), $"{mhz:0} MHz", [], Detail: ClientRow.Number(m, "cpuCores") is { } cores ? cores == 1 ? Loc.T("Diag.OneCore") : Loc.T("Diag.Cores", cores.ToString("0", CultureInfo.CurrentCulture)) : null));
+        foreach (var (label, total, free) in new[] { (Loc.T("Diag.InternalRam"), "internalMemoryTotalBytes", "internalMemoryAvailableBytes"), ("PSRAM", "psramTotalBytes", "psramAvailableBytes") })
             if (ClientRow.Number(m, total) is > 0 and var t && ClientRow.Number(m, free) is { } f)
-                figures.Add(new(label, $"{100 * (1 - f / t):0} %", [], Detail: $"{Bytes(t - f)} of {Bytes(t)}"));
+                figures.Add(new(label, $"{100 * (1 - f / t):0} %", [], Detail: Loc.T("Diag.Of", Bytes(t - f), Bytes(t))));
         if (!Same(figures, SystemFigures, SameFigure)) SystemFigures = figures;
 
         var wifi = ClientRow.Text(m, "networkLink") == "wifi";
         IReadOnlyList<ClientFact> deviceFacts = [.. new ClientFact?[]
         {
-            ClientRow.Text(m, "machineModel") is { } model ? new("Device", model) : null,
-            ClientRow.Text(m, "cpuModel") is { } cpuModel ? new("Processor", cpuModel + (ClientRow.Text(m, "cpuArchitecture") is { } arch ? $" ({arch})" : "")) : null,
-            ClientRow.Number(m, "uptimeMs") is { } up ? new("Galdrun running", Duration(up)) : null,
-            ClientRow.Number(m, "systemUptimeMs") is { } sysUp ? new("System running", Duration(sysUp)) : null,
-            ClientRow.Number(m, "threads") is { } threads ? new("Threads", $"{threads:0}" + (ClientRow.Number(m, "handles") is { } h ? $" · {h:0} handles" : "")) : null,
-            ClientRow.Text(m, "networkLink") is { } link ? new("Network", !wifi ? "Ethernet" : string.Join(" · ", new[] { "WLAN",
-                ClientRow.Number(m, "wifiRssiDbm") is { } dbm ? $"{dbm:0} dBm" : null, ClientRow.Number(m, "wifiChannel") is { } ch ? $"channel {ch:0}" : null,
+            ClientRow.Text(m, "machineModel") is { } model ? new(Loc.T("Diag.Device"), model) : null,
+            ClientRow.Text(m, "cpuModel") is { } cpuModel ? new(Loc.T("Diag.Processor"), cpuModel + (ClientRow.Text(m, "cpuArchitecture") is { } arch ? $" ({arch})" : "")) : null,
+            ClientRow.Number(m, "uptimeMs") is { } up ? new(Loc.T("Diag.GaldrunRunning"), Duration(up)) : null,
+            ClientRow.Number(m, "systemUptimeMs") is { } sysUp ? new(Loc.T("Diag.SystemRunning"), Duration(sysUp)) : null,
+            ClientRow.Number(m, "threads") is { } threads ? new(Loc.T("Diag.Threads"), $"{threads:0}" + (ClientRow.Number(m, "handles") is { } h ? Loc.T("Diag.Handles", h.ToString("0", CultureInfo.CurrentCulture)) : "")) : null,
+            ClientRow.Text(m, "networkLink") is { } link ? new(Loc.T("Diag.Network"), !wifi ? "Ethernet" : string.Join(" · ", new[] { "WLAN",
+                ClientRow.Number(m, "wifiRssiDbm") is { } dbm ? $"{dbm:0} dBm" : null, ClientRow.Number(m, "wifiChannel") is { } ch ? Loc.T("Diag.Channel", ch.ToString("0", CultureInfo.CurrentCulture)) : null,
                 ClientRow.Number(m, "wifiRxRateKbps") is { } kbps ? $"{kbps / 1000:0} Mbps" : null }.Where(x => x is not null)), wifi && ClientRow.Number(m, "wifiRssiDbm") is < -75) : null,
         }.OfType<ClientFact>()];
         if (!Same(deviceFacts, DeviceFacts)) DeviceFacts = deviceFacts;
@@ -678,32 +702,32 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         var buffered = ClientRow.Number(_live, "bufferedMs") ?? a?.BufferedMs;
         IReadOnlyList<ClientFact> playbackFacts = a is null ? [] : [.. new ClientFact?[]
         {
-            new("State", !a.Connected ? "Not connected" : a.NotReadyReason is { } why ? $"Not ready: {why}" : "Ready", !a.Connected || a.NotReadyReason is not null),
-            healthState is { } state ? new("Health", state == "ok" ? "OK" : $"{state}" + (ClientRow.Number(health, "rejoins") is > 0 and var rj ? $" · {rj:0} rejoins" : "")
-                + (ClientRow.Number(health, "recentUnderruns") is > 0 and var u ? $" · {u:0} underruns lately" : ""), state != "ok") : null,
-            a.Plan is { } plan ? new("Plan", plan.Reason) : null,
-            a.Plan is { } p1 ? new("Output", Format(p1.OutputFormat)) : null,
-            a.Plan?.SourceFormat is { } source ? new("Source", Format(source)) : null,
-            a.Plan is { } p2 ? new("Drift", p2.DriftCorrected ? p2.DriftActuator == "hardwareClock" ? "Corrected by the hardware clock" : "Corrected by resampling" : "Not corrected") : null,
-            d?.Grouped == true ? new("Zone", "Shared with other rooms: kept in step unless Force Bit-Perfect") : null,
-            buffered is { } ms ? new("Buffered", $"{ms / 1000:0.0} s" + (a.BufferMs is { } size ? $" of {size / 1000.0:0.0} s" : "")) : null,
-            ClientRow.Number(sync, "offsetUs") is { } offset ? new("Offset", $"{offset:0} µs") : null,
-            a.StartDetail is { } start ? new("Start", start) : null,
+            new(Loc.T("Diag.State"), !a.Connected ? Loc.T("Diag.NotConnected") : a.NotReadyReason is { } why ? Loc.T("ClientDetail.NotReady", why) : Loc.T("Diag.Ready"), !a.Connected || a.NotReadyReason is not null),
+            healthState is { } state ? new(Loc.T("Diag.Health"), state == "ok" ? "OK" : $"{state}" + (ClientRow.Number(health, "rejoins") is > 0 and var rj ? Loc.T("Diag.Rejoins", rj.ToString("0", CultureInfo.CurrentCulture)) : "")
+                + (ClientRow.Number(health, "recentUnderruns") is > 0 and var u ? Loc.T("Diag.Underruns", u.ToString("0", CultureInfo.CurrentCulture)) : ""), state != "ok") : null,
+            a.Plan is { } plan ? new(Loc.T("Diag.Plan"), plan.Reason) : null,
+            a.Plan is { } p1 ? new(Loc.T("Diag.Output"), Format(p1.OutputFormat)) : null,
+            a.Plan?.SourceFormat is { } source ? new(Loc.T("Diag.Source"), Format(source)) : null,
+            a.Plan is { } p2 ? new(Loc.T("Diag.Drift"), Loc.T(p2.DriftCorrected ? p2.DriftActuator == "hardwareClock" ? "Diag.CorrectedClock" : "Diag.CorrectedResampling" : "Diag.NotCorrected")) : null,
+            d?.Grouped == true ? new(Loc.T("Diag.Zone"), Loc.T("Diag.Shared")) : null,
+            buffered is { } ms ? new(Loc.T("Diag.Buffered"), a.BufferMs is { } size ? Loc.T("Fig.BufferOf", $"{ms / 1000:0.0}", $"{size / 1000.0:0.0}") : $"{ms / 1000:0.0} s") : null,
+            ClientRow.Number(sync, "offsetUs") is { } offset ? new(Loc.T("Diag.Offset"), $"{offset:0} µs") : null,
+            a.StartDetail is { } start ? new(Loc.T("Diag.Start"), start) : null,
         }.OfType<ClientFact>()];
         if (!Same(playbackFacts, PlaybackFacts)) PlaybackFacts = playbackFacts;
 
-        string V(object? v) => v switch { null => "—", bool b => b ? "yes" : "no", double x => x.ToString("0.##", CultureInfo.CurrentCulture), _ => Convert.ToString(v, CultureInfo.CurrentCulture) ?? "—" };
+        string V(object? v) => v switch { null => "—", bool b => Loc.T(b ? "Common.Yes" : "Common.No"), double x => x.ToString("0.##", CultureInfo.CurrentCulture), _ => Convert.ToString(v, CultureInfo.CurrentCulture) ?? "—" };
         string Pct(double? v) => v is { } x ? $"{x * 100:0} %" : "—";
         SettingRow Row(string name, string want, string sent, string core) => new(name, want, sent, core, core != "—" && sent != "—" && core != sent);
         IReadOnlyList<SettingRow> settingRows = d is null ? [] :
         [
-            Row("Audio control", V(d.AudioControl), V(d.AudioControl), V(ClientRow.Text(s, "audioControl"))),
-            Row("Volume", Pct(d.Volume), Pct(d.EffectiveVolume), Pct(ClientRow.Number(s, "volume"))),
-            Row("Muted", V(d.Muted), V(d.EffectiveMuted), V(ClientRow.Flag(s, "muted"))),
-            Row("Output latency", d.OutputLatencyMs is { } l ? $"{l} ms" : "—", d.OutputLatencyMs is { } l2 ? $"{l2} ms" : "—",
+            Row(Loc.T("Row.AudioControl"), V(d.AudioControl), V(d.AudioControl), V(ClientRow.Text(s, "audioControl"))),
+            Row(Loc.T("Row.Volume"), Pct(d.Volume), Pct(d.EffectiveVolume), Pct(ClientRow.Number(s, "volume"))),
+            Row(Loc.T("Row.Muted"), V(d.Muted), V(d.EffectiveMuted), V(ClientRow.Flag(s, "muted"))),
+            Row(Loc.T("Row.OutputLatency"), d.OutputLatencyMs is { } l ? $"{l} ms" : "—", d.OutputLatencyMs is { } l2 ? $"{l2} ms" : "—",
                 ClientRow.Number(s, "outputLatencyMs") is { } l3 ? $"{l3:0} ms" : "—"),
             // None set is the full volume, 0 dB; the core keeps no copy of it.
-            Row("Max volume", $"{d.MaxVolumeDb ?? 0:0} dB", $"{d.MaxVolumeDb ?? 0:0} dB", "—"),
+            Row(Loc.T("Row.MaxVolume"), $"{d.MaxVolumeDb ?? 0:0} dB", $"{d.MaxVolumeDb ?? 0:0} dB", "—"),
         ];
         if (!Same(settingRows, SettingRows)) SettingRows = settingRows;
     }

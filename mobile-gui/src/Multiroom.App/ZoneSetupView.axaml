@@ -21,11 +21,11 @@
  <Grid RowDefinitions="Auto,*,Auto" MaxWidth="760">
   <StackPanel Spacing="2" Margin="0,0,0,8">
    <TextBlock x:Name="ZoneSetupName" Text="{Binding ZoneName}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-   <TextBlock Text="The rooms that play together in this zone." Classes="note" />
+   <TextBlock Text="{vm:Tr ZoneSetup.TheRoomsThatPlayTogetherIn}" Classes="note" />
   </StackPanel>
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
    <StackPanel>
-    <TextBlock Text="No rooms yet." Classes="note" IsVisible="{Binding !Membership.Count}" />
+    <TextBlock Text="{vm:Tr ZoneSetup.NoRoomsYet}" Classes="note" IsVisible="{Binding !Membership.Count}" />
     <ItemsControl x:Name="AllRooms" ItemsSource="{Binding Membership}">
      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RoomChoice">
       <ToggleButton Classes="room" IsChecked="{Binding Assigned}" AutomationProperties.Name="{Binding Name}">
@@ -45,6 +45,6 @@
    </StackPanel>
   </ScrollViewer>
   <Button x:Name="UpdateZoneButton" Grid.Row="2" Classes="galdrun" Command="{Binding SaveMembershipCommand}" IsEnabled="{Binding HasZone}"
-   Margin="0,16,0,0" HorizontalAlignment="Stretch" Content="Update zone" />
+   Margin="0,16,0,0" HorizontalAlignment="Stretch" Content="{vm:Tr ZoneSetup.UpdateZone}" />
  </Grid>
 </UserControl>

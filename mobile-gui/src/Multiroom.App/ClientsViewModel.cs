@@ -12,6 +12,8 @@ namespace Multiroom.App;
 // every PollInterval while the page shows, quietly: a failure shows only the rooms, never an error toast.
 public sealed partial class ClientsViewModel : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
     private readonly Func<MultiroomClient?> _client;
     private readonly UiTimer _poll;
@@ -115,11 +117,11 @@ public sealed partial class ClientsViewModel : ObservableObject
 
     internal static string Show(object? value) => value is JsonElement json ? json.ValueKind switch
     {
-        JsonValueKind.Null or JsonValueKind.Undefined => "Unknown",
+        JsonValueKind.Null or JsonValueKind.Undefined => Loc.T("Clients.Unknown"),
         JsonValueKind.Object => string.Join(", ", json.EnumerateObject().Select(p => $"{p.Name}: {Show(p.Value)}")),
         JsonValueKind.Array => string.Join("; ", json.EnumerateArray().Select(v => Show(v))),
         _ => json.ToString()
-    } : value?.ToString() ?? "Unknown";
+    } : value?.ToString() ?? Loc.T("Clients.Unknown");
 }
 
 // A word on a client's row, in the colour of what it says.
@@ -160,7 +162,7 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
     [ObservableProperty] private bool _confirmForget;
     public bool HasRoom => Room is not null;
     public bool Attached => State is "here" or "pending";
-    public string AttachLabel => Attached ? "Detach" : ConfirmAttach ? "Take over?" : "Attach";
+    public string AttachLabel => Loc.T(Attached ? "Clients.Detach" : ConfirmAttach ? "Clients.TakeOver" : "Clients.Attach");
     public IImage? Picture => Room?.Picture;
 
     internal void Apply(DiscoveredClient? c, RoomView? r, ArtworkCache? artwork)
@@ -178,10 +180,10 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
         Room?.Apply(r!);
         CanSetVolume = Text(a?.VolumeControl, "effective") != "disabled";
         var (state, brush, text) = c is not null ? Attachment(c)
-            : a?.Connected == true ? ("here", Good, "attached here") : ("unknown", Muted, "not heard");
+            : a?.Connected == true ? ("here", Good, Loc.T("Clients.AttachedHere")) : ("unknown", Muted, Loc.T("Clients.NotHeard"));
         State = state;
-        (ReachBrush, ReachLabel) = a?.Connected == true || c?.Connected == true ? (Good, "Connected")
-            : c is { Present: true } ? (Warn, "Reachable, not connected here") : (Muted, "Not reachable");
+        (ReachBrush, ReachLabel) = a?.Connected == true || c?.Connected == true ? (Good, Loc.T("Clients.Connected"))
+            : c is { Present: true } ? (Warn, Loc.T("Clients.ReachableNotHere")) : (Muted, Loc.T("Clients.NotReachable"));
         if (state != "elsewhere") ConfirmAttach = false;
         CanAttach = (c is not null || Attached) && c is not { Present: false };
         CanForget = r is not null ? a?.Connected != true : c is { Present: false };
@@ -193,7 +195,7 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
         Address = string.Join(" · ", new[] { c?.Address ?? a?.Address, c?.ClientVersion is { } version ? $"v{version}" : null }.Where(s => !string.IsNullOrEmpty(s)));
         List<ClientChip> chips = [new(text, brush)];
         if (a?.PowerState is { } power) chips.Add(new(PowerLabel(power), power == "on" ? Good : Warn));
-        if (BitPerfect(a) is { } bitPerfect) chips.Add(bitPerfect ? new("bit-perfect", Good) : new("not bit-perfect", Warn));
+        if (BitPerfect(a) is { } bitPerfect) chips.Add(bitPerfect ? new(Loc.T("Clients.BitPerfect"), Good) : new(Loc.T("Clients.NotBitPerfect"), Warn));
         if (Text(system, "networkLink") is "wifi")
             chips.Add(new(Number(system, "wifiRssiDbm") is { } dbm ? $"WLAN {dbm:0} dBm" : "WLAN", Number(system, "wifiRssiDbm") is < -75 ? Warn : Muted));
         else if (Text(system, "networkLink") is "ethernet") chips.Add(new("ETH", Muted));
@@ -203,15 +205,15 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
 
     // Where a client stands, from the core's view (the web interface's attachment()).
     private static (string, IBrush, string) Attachment(DiscoveredClient c) =>
-        c.Connected ? ("here", Good, "attached here")
-        : c.Server == "" ? ("none", Warn, "unattached")
-        : c.Server is null ? ("unknown", Muted, "not said (older client)")
-        : c.AttachedHere ? ("pending", Warn, "attached here, no session")
-        : ("elsewhere", Muted, $"attached to {c.Server}");
+        c.Connected ? ("here", Good, Loc.T("Clients.AttachedHere"))
+        : c.Server == "" ? ("none", Warn, Loc.T("Clients.Unattached"))
+        : c.Server is null ? ("unknown", Muted, Loc.T("Clients.NotSaid"))
+        : c.AttachedHere ? ("pending", Warn, Loc.T("Clients.NoSession"))
+        : ("elsewhere", Muted, Loc.T("Clients.AttachedTo", c.Server));
     internal static string PowerLabel(string state) => state switch
     {
-        "on" => "on", "standby" => "standby", "standbyManual" => "standby (manual)",
-        "sleep" => "deep sleep", "sleepButtonOnly" => "deep sleep, press POWER", _ => state
+        "on" => Loc.T("Power.On"), "standby" => Loc.T("Power.Standby"), "standbyManual" => Loc.T("Power.StandbyManual"),
+        "sleep" => Loc.T("Power.Sleep"), "sleepButtonOnly" => Loc.T("Power.SleepButtonOnly"), _ => state
     };
     // The source's own samples reach the device: the core sends them unchanged and nothing on the client changes
     // them after it (software volume below full or muted, normalization, a shared output). Null without a plan.

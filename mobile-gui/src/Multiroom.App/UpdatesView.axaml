@@ -10,8 +10,8 @@
    <StackPanel MaxWidth="760">
     <!-- Look for new releases now (the server keeps its list an hour): spins until everything is read again. -->
     <Grid HorizontalAlignment="Left" Margin="0,0,0,12">
-     <Button Classes="action" Margin="0" Content="Check for updates" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsChecking}"
-      AutomationProperties.Name="Check for updates" />
+     <Button Classes="action" Margin="0" Content="{vm:Tr Updates.CheckForUpdates}" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsChecking}"
+      AutomationProperties.Name="{vm:Tr Updates.CheckForUpdates}" />
      <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsChecking}" />
     </Grid>
     <TextBlock Text="{Binding Note}" Classes="note warn" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
@@ -43,7 +43,7 @@
            </StackPanel>
            <Grid Grid.Column="1" VerticalAlignment="Center">
             <Button Classes="action" Margin="0" Content="{Binding UpdateLabel}" Command="{Binding UpdateCommand}" IsEnabled="{Binding CanPress}"
-             AutomationProperties.Name="{Binding Title, StringFormat='Update {0}'}" />
+             AutomationProperties.Name="{Binding Title, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Updates.Update}" />
             <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding Updating}" />
            </Grid>
           </Grid>

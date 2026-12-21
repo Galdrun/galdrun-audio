@@ -14,7 +14,7 @@ public sealed partial class CoreChoice(string id, string address, string version
     public string Version { get; } = version;
     public bool Connected { get; } = connected;
     [ObservableProperty] private bool _confirm;
-    public string UseLabel => Confirm ? "Sure?" : "Use";
+    public string UseLabel => Loc.T(Confirm ? "Common.Sure" : "Settings.Use");
     partial void OnConfirmChanged(bool value) => OnPropertyChanged(nameof(UseLabel));
 }
 
@@ -32,7 +32,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
 {
     public const string App = "App", Core = "Server core", Playback = "Playback", CoreAudio = "Core audio", Resampler = "Resampler", Logging = "Logging",
         AiDefaults = "AI defaults", Proposals = "Proposals", Listeners = "Listeners";
-    public override string Title => "Settings";
+    public override string Title => Loc.T("Page.Settings");
     // This app's settings live in the shell (kept with the preferences).
     public ShellViewModel Shell { get; }
 
@@ -41,19 +41,19 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         Shell = shell;
         Sections =
         [
-            new(App, "App", "M 7,2 L 17,2 L 17,22 L 7,22 Z M 11,19 L 13,19"),
-            new(Core, "Server core", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
-            new(Playback, "Playback", "M 8,5 L 19,12 L 8,19 Z"),
-            new(Listeners, "Listeners", "M 9,11 a 3.5,3.5 0 1,1 0.01,0 M 2.5,20 Q 3,14 9,14 Q 15,14 15.5,20 M 16,11 a 3,3 0 1,0 -1,-5.6 M 17.5,14.2 Q 21,15 21.5,20"),
-            new(Proposals, "Proposals", "M 4,6 L 20,6 M 4,12 L 14,12 M 4,18 L 11,18 M 18,13 L 18,21 M 14,17 L 22,17"),
-            new(AiDefaults, "AI defaults", "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"),
-            new(CoreAudio, "Core audio", "M 3,12 L 6,12 L 8,6 L 11,18 L 14,4 L 17,16 L 19,12 L 21,12"),
-            new(Resampler, "Resampler", "M 12,21 a 9,9 0 1,1 0.01,0 M 12,12 L 17,7"),
-            new(Logging, "Logging", "M 5,4 L 19,4 L 19,20 L 5,20 Z M 8,8 L 16,8 M 8,12 L 16,12 M 8,16 L 13,16"),
-            new(Backup, "Backup", BackupIcon),
+            new(App, "Settings.Section.App", "M 7,2 L 17,2 L 17,22 L 7,22 Z M 11,19 L 13,19"),
+            new(Core, "Settings.Section.Core", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
+            new(Playback, "Settings.Section.Playback", "M 8,5 L 19,12 L 8,19 Z"),
+            new(Listeners, "Settings.Section.Listeners", "M 9,11 a 3.5,3.5 0 1,1 0.01,0 M 2.5,20 Q 3,14 9,14 Q 15,14 15.5,20 M 16,11 a 3,3 0 1,0 -1,-5.6 M 17.5,14.2 Q 21,15 21.5,20"),
+            new(Proposals, "Settings.Section.Proposals", "M 4,6 L 20,6 M 4,12 L 14,12 M 4,18 L 11,18 M 18,13 L 18,21 M 14,17 L 22,17"),
+            new(AiDefaults, "Settings.Section.AiDefaults", "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"),
+            new(CoreAudio, "Settings.Section.CoreAudio", "M 3,12 L 6,12 L 8,6 L 11,18 L 14,4 L 17,16 L 19,12 L 21,12"),
+            new(Resampler, "Settings.Section.Resampler", "M 12,21 a 9,9 0 1,1 0.01,0 M 12,12 L 17,7"),
+            new(Logging, "Settings.Section.Logging", "M 5,4 L 19,4 L 19,20 L 5,20 Z M 8,8 L 16,8 M 8,12 L 16,12 M 8,16 L 13,16"),
+            new(Backup, "Settings.Section.Backup", BackupIcon),
         ];
-        SleepFade = new("Sleep fade", 0, 600, 5, "s", v => SendSoon("sleepFade", () => Patch("settings/playback", new { sleepFadeSeconds = (int)v.Value })),
-            "When a sleep timer runs out, the zone fades out over this time and then stops (0: at once).");
+        SleepFade = new(Loc.T("Settings.SleepFade"), 0, 600, 5, "s", v => SendSoon("sleepFade", () => Patch("settings/playback", new { sleepFadeSeconds = (int)v.Value })),
+            Loc.T("Settings.SleepFadeHint"));
         shell.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ShellViewModel.PlayNowKeepsQueue) or nameof(ShellViewModel.ShowPerformance) or nameof(ShellViewModel.ShowAssistant) or nameof(ShellViewModel.ClearStopsPlaying)) UpdateSummaries(); };
         UpdateSummaries();
     }
@@ -120,7 +120,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
             foreach (var user in list.EnumerateArray())
                 if (ClientRow.Text(user, "name") is { } name)
                     ListenerRows.Add(new ListenerRow(name, DateTimeOffset.TryParse(ClientRow.Text(user, "added"), out var added)
-                        ? $"Added {added.ToLocalTime():d}" : ""));
+                        ? Loc.T("Settings.Added", added.ToLocalTime().ToString("d", System.Globalization.CultureInfo.CurrentCulture)) : ""));
         HasListeners = ListenerRows.Count > 0;
     }
     private bool CanAddListener => NewListener.Trim().Length is > 0 and <= 40;
@@ -158,7 +158,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
                 return new CoreChoice(ClientRow.Text(x, "coreId") ?? address, address, ClientRow.Text(x, "version") ?? "", address == connected);
             })]
             : [];
-        CoreNote = c is null ? "The server did not answer." : $"Configured {ClientRow.Text(c, "configured") ?? "—"} · connected {connected ?? "none"}";
+        CoreNote = c is null ? Loc.T("Settings.ServerNoAnswer") : Loc.T("Settings.CoreNote", ClientRow.Text(c, "configured") ?? "—", connected ?? Loc.T("Settings.None"));
     }
     // Every room's playback moves to the core picked; asked once more first, as in the web interface.
     [RelayCommand] private Task UseCoreAsync(CoreChoice core)
@@ -182,18 +182,18 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     {
         // The core's limits (server-core ServerConfig.cpp validate): a start under 300 ms reaches a room late; a pause
         // is never later than a start; the minimum start buffer is at most the target.
-        ["startDelayMs"] = ("Start delay", 300, 3000, 10, "How far ahead a start or stop is placed, so every room acts on the same sample.", 1000),
-        ["pauseDelayMs"] = ("Pause delay", 10, 2000, 10, "How far ahead a pause is placed: how long until it is heard (at most the start delay).", 100),
-        ["minimumStartBufferMs"] = ("Minimum start buffer", 20, 5000, 10, "What every room must hold before a start (up to the target buffer).", 1000),
-        ["clientReadyTimeoutMs"] = ("Client ready timeout", 100, 60000, 100, "How long the first start waits for a room whose device is still opening.", 5000),
-        ["seekFlushLeadMs"] = ("Seek flush lead", 10, 5000, 10, "How far past what is audible a seek cuts.", 100),
-        ["seekFillLeadMs"] = ("Seek fill lead", 0, 5000, 10, "How long after the cut the seeked audio is heard.", 150),
-        ["memoryLimitMb"] = ("Memory limit", 8, 4096, 8, "The ceiling over every zone's audio memory.", 128),
+        ["startDelayMs"] = (Loc.T("Timing.StartDelay"), 300, 3000, 10, Loc.T("Timing.StartDelayHint"), 1000),
+        ["pauseDelayMs"] = (Loc.T("Timing.PauseDelay"), 10, 2000, 10, Loc.T("Timing.PauseDelayHint"), 100),
+        ["minimumStartBufferMs"] = (Loc.T("Timing.MinStartBuffer"), 20, 5000, 10, Loc.T("Timing.MinStartBufferHint"), 1000),
+        ["clientReadyTimeoutMs"] = (Loc.T("Timing.ReadyTimeout"), 100, 60000, 100, Loc.T("Timing.ReadyTimeoutHint"), 5000),
+        ["seekFlushLeadMs"] = (Loc.T("Timing.SeekFlush"), 10, 5000, 10, Loc.T("Timing.SeekFlushHint"), 100),
+        ["seekFillLeadMs"] = (Loc.T("Timing.SeekFill"), 0, 5000, 10, Loc.T("Timing.SeekFillHint"), 150),
+        ["memoryLimitMb"] = (Loc.T("Timing.MemoryLimit"), 8, 4096, 8, Loc.T("Timing.MemoryLimitHint"), 128),
     };
     private void ApplyAudio(JsonElement? r)
     {
         var audio = ClientRow.Property(r, "audio");
-        AudioNote = r is null ? "The core is not connected: its audio settings show once it is." : "";
+        AudioNote = r is null ? Loc.T("Settings.CoreNotConnected") : "";
         var live = ClientRow.Property(r, "live") is { ValueKind: JsonValueKind.Array } l ? l.EnumerateArray().Select(x => x.GetString()).OfType<string>().ToArray() : [];
         if (Timings.Count == 0 || !Timings.Select(t => t.Key).SequenceEqual(live))
         {
@@ -205,7 +205,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
                 {
                     min = ClientRow.Number(limit, "minMb") ?? min;
                     max = Math.Min(ClientRow.Number(limit, "maxMb") ?? max, 4096);
-                    hint += $" {ClientRow.Number(limit, "usedMb"):0} MB in use.";
+                    hint += Loc.T("Timing.InUse", $"{ClientRow.Number(limit, "usedMb"):0}");
                 }
                 if (key == "minimumStartBufferMs" && ClientRow.Number(audio, "targetBufferMs") is { } target) max = target;
                 Timings.Add(new StepValue(label, min, max, step, key.EndsWith("Mb", StringComparison.Ordinal) ? "MB" : "ms", SendTiming, hint) { Key = key });
@@ -232,13 +232,13 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         SampleRates = restart.Contains("maxSampleRate") && ClientRow.Number(audio, "maxSampleRate") is { } rate
             ? [.. new[] { 48000d, 96000, 192000, 384000, 768000 }.Append(rate).Distinct().Order().Select(x => new SettingOption($"{x:0}", $"{x / 1000:0.#} kHz"))] : [];
         SelectedSampleRate = SampleRates.FirstOrDefault(o => o.Value == $"{ClientRow.Number(audio, "maxSampleRate"):0}");
-        HouseAudioControls = restart.Contains("audioControl") ? [new("auto", "Auto"), new("bitPerfect", "Bit-perfect")] : [];
+        HouseAudioControls = restart.Contains("audioControl") ? [new("auto", "Option.Auto"), new("bitPerfect", "Settings.BitPerfect")] : [];
         SelectedHouseAudioControl = HouseAudioControls.FirstOrDefault(o => o.Value == ClientRow.Text(audio, "audioControl"));
-        Dithers = restart.Contains("dither") ? [new("off", "Off"), new("tpdf", "TPDF")] : [];
+        Dithers = restart.Contains("dither") ? [new("off", "Option.Off"), new("tpdf", "TPDF")] : [];
         SelectedDither = Dithers.FirstOrDefault(o => o.Value == ClientRow.Text(audio, "dither"));
         _loading = false;
         var pending = ClientRow.Property(r, "restartPending") is { ValueKind: JsonValueKind.Array } pk ? pk.EnumerateArray().Select(x => x.GetString()).OfType<string>().ToArray() : [];
-        RestartNote = pending.Length > 0 ? $"Saved, not in use yet: {string.Join(", ", pending)}. Restart the core to use them." : "";
+        RestartNote = pending.Length > 0 ? Loc.T("Settings.RestartPending", string.Join(", ", pending)) : "";
         HasRestartSettings = restart.Length > 0;
         AudioFixed = audio is { ValueKind: JsonValueKind.Object } a
             ? [.. a.EnumerateObject().Where(p => !live.Contains(p.Name) && !restart.Contains(p.Name) && p.Name != "resampler").Select(p => new ClientFact(p.Name, ClientsViewModel.Show(p.Value)))]
@@ -251,7 +251,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     }
     // Every timing back to the core's default, in one patch; asked once more first.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DefaultsLabel))] private bool _confirmDefaults;
-    public string DefaultsLabel => ConfirmDefaults ? "Sure? Set every timing to its default" : "Set defaults";
+    public string DefaultsLabel => Loc.T(ConfirmDefaults ? "Settings.SureDefaults" : "Settings.SetDefaults");
     [RelayCommand] private Task SetAudioDefaultsAsync()
     {
         if (!ConfirmDefaults) { ConfirmDefaults = true; return Task.CompletedTask; }
@@ -284,12 +284,12 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     // The core's limits (server-core ServerConfig.cpp validate); the core checks them again.
     private static readonly Dictionary<string, (string Label, double Min, double Max, double Step, string Unit, string Hint)> RestartRanges = new()
     {
-        ["maxChannels"] = ("Max channels", 1, 8, 1, "ch", "The most channels a zone plays; sizes the audio memory."),
-        ["packetDurationMs"] = ("Packet duration", 1, 200, 1, "ms", "The length of one audio packet."),
-        ["targetBufferMs"] = ("Target buffer", 100, 30000, 100, "ms", "The prebuffer every room is paced to (at least the minimum start buffer)."),
-        ["driftWindowMs"] = ("Drift window", 1000, 300000, 1000, "ms", "How long a window the drift of a room is measured over."),
-        ["correctionLimitPpm"] = ("Correction limit", 1, 10000, 10, "ppm", "How far drift correction may reach once a room is in step."),
-        ["convergenceLimitPpm"] = ("Convergence limit", 1, 10000, 10, "ppm", "How far it may reach while a room first converges (at least the correction limit)."),
+        ["maxChannels"] = (Loc.T("Restart.MaxChannels"), 1, 8, 1, "ch", Loc.T("Restart.MaxChannelsHint")),
+        ["packetDurationMs"] = (Loc.T("Restart.PacketDuration"), 1, 200, 1, "ms", Loc.T("Restart.PacketDurationHint")),
+        ["targetBufferMs"] = (Loc.T("Restart.TargetBuffer"), 100, 30000, 100, "ms", Loc.T("Restart.TargetBufferHint")),
+        ["driftWindowMs"] = (Loc.T("Restart.DriftWindow"), 1000, 300000, 1000, "ms", Loc.T("Restart.DriftWindowHint")),
+        ["correctionLimitPpm"] = (Loc.T("Restart.CorrectionLimit"), 1, 10000, 10, "ppm", Loc.T("Restart.CorrectionLimitHint")),
+        ["convergenceLimitPpm"] = (Loc.T("Restart.ConvergenceLimit"), 1, 10000, 10, "ppm", Loc.T("Restart.ConvergenceLimitHint")),
     };
     [ObservableProperty] private bool _hasRestartSettings;
     [ObservableProperty] private string _restartNote = "";
@@ -313,7 +313,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     }
     // Restarts the core so it uses what was saved; asked once more first.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestartLabel))] private bool _confirmRestart;
-    public string RestartLabel => ConfirmRestart ? "Sure? Every zone stops for a few seconds" : "Restart core";
+    public string RestartLabel => Loc.T(ConfirmRestart ? "Settings.SureRestartCore" : "Settings.RestartCore");
     [RelayCommand] private Task RestartCoreAsync()
     {
         if (!ConfirmRestart) { ConfirmRestart = true; return Task.CompletedTask; }
@@ -321,7 +321,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         return Execute(async (api, ct) =>
         {
             await api.SendJsonAsync(HttpMethod.Post, "core/restart", null, ct);
-            RestartNote = "The core is restarting; its settings show again once it is back.";
+            RestartNote = Loc.T("Settings.CoreRestarting");
             _ = AwaitRestartAsync(api);
         });
     }
@@ -353,8 +353,8 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         {
             var answer = await api.SendJsonAsync(HttpMethod.Put, "core/resampler", new { resampler = value.Value }, ct);
             var renegotiated = ClientRow.Property(answer, "renegotiated") is { ValueKind: JsonValueKind.Array } rooms && rooms.GetArrayLength() > 0
-                ? $" Re-negotiating {string.Join(", ", rooms.EnumerateArray().Select(x => x.GetString()))}." : "";
-            ResamplerNote = (renegotiated + (ClientRow.Flag(answer, "variableRatio") == false ? " It cannot vary its ratio: no drift correction by resampling." : "")).Trim();
+                ? Loc.T("Settings.Renegotiating", string.Join(", ", rooms.EnumerateArray().Select(x => x.GetString()))) : "";
+            ResamplerNote = (renegotiated + (ClientRow.Flag(answer, "variableRatio") == false ? Loc.T("Settings.NoVariableRatio") : "")).Trim();
             UpdateSummaries();
         });
     }
@@ -386,16 +386,16 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         foreach (var section in Sections)
             section.Summary = section.Key switch
             {
-                App => (Shell.PlayNowKeepsQueue ? "Play now keeps the queue" : "Play now replaces the queue") + (Shell.ClearStopsPlaying ? " · Clear stops the music" : "") + (Shell.ShowPerformance ? " · performance shown" : "") + (Shell.ShowAssistant ? " · talk to Galdrun" : ""),
+                App => Loc.T(Shell.PlayNowKeepsQueue ? "Settings.KeepsQueue" : "Settings.ReplacesQueue") + (Shell.ClearStopsPlaying ? Loc.T("Settings.ClearStops") : "") + (Shell.ShowPerformance ? Loc.T("Settings.PerformanceShown") : "") + (Shell.ShowAssistant ? Loc.T("Settings.TalkToGaldrun") : ""),
                 Core => Cores.FirstOrDefault(c => c.Connected) is { } c ? $"{c.Id} · {c.Address}" : CoreNote,
-                Playback => HasPlayback ? string.Join(" · ", new[] { GroupBooks ? "Books grouped" : "Books as tracks", $"sleep fade {SleepFade.Text}" }) : "",
-                CoreAudio => Timings.FirstOrDefault(t => t.Key == "startDelayMs") is { } d ? $"Start delay {d.Text}" + (Timings.FirstOrDefault(t => t.Key == "memoryLimitMb") is { } m ? $" · memory {m.Text}" : "") : AudioNote,
+                Playback => HasPlayback ? string.Join(" · ", new[] { Loc.T(GroupBooks ? "Settings.BooksGrouped" : "Settings.BooksAsTracks"), Loc.T("Settings.SleepFadeSummary", SleepFade.Text) }) : "",
+                CoreAudio => Timings.FirstOrDefault(t => t.Key == "startDelayMs") is { } d ? Loc.T("Settings.StartDelaySummary", d.Text) + (Timings.FirstOrDefault(t => t.Key == "memoryLimitMb") is { } m ? Loc.T("Settings.MemorySummary", m.Text) : "") : AudioNote,
                 Resampler => SelectedResampler?.Label ?? "",
                 // The Providers page's AI, made after this page (none yet while the shell is built).
                 AiDefaults => Shell.ProviderSettings?.AiDefaultsSummary ?? "",
                 Proposals => Shell.ProviderSettings?.ProposalsSummary ?? "",
-                Backup => "Save playlists, favourites, settings and the rooms' setup to a file, or restore them",
-                Listeners => ListenerRows.Count == 0 ? "Only the household" : string.Join(", ", ListenerRows.Select(r => r.Name)),
+                Backup => Loc.T("Settings.BackupSummary"),
+                Listeners => ListenerRows.Count == 0 ? Loc.T("Settings.OnlyHousehold") : string.Join(", ", ListenerRows.Select(r => r.Name)),
                 _ => SelectedLogLevel?.Label ?? "",
             };
     }

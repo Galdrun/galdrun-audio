@@ -13,7 +13,8 @@
       </Border>
      </Border>
     </Panel>
-    <TextBlock Text="{Binding}" FontSize="15" VerticalAlignment="Center" />
+    <TextBlock FontSize="15" VerticalAlignment="Center"><TextBlock.Text><MultiBinding Converter="{x:Static vm:LocKey.Page}">
+      <Binding /><Binding Path="$parent[vm:MainView].((vm:ShellViewModel)DataContext).Language" FallbackValue="" /></MultiBinding></TextBlock.Text></TextBlock>
    </StackPanel>
   </DataTemplate>
  </UserControl.Resources>
@@ -76,18 +77,18 @@
    <Border Grid.Row="0" Background="#1B2123">
     <Grid MinHeight="48">
      <Grid ColumnDefinitions="48,*,Auto,1,Auto" IsVisible="{Binding !IsSetup}">
-    <Button x:Name="HamburgerButton" Command="{Binding ToggleMenuCommand}" IsVisible="{Binding !ShowBack}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="Open navigation menu" ToolTip.Tip="Open navigation menu">
+    <Button x:Name="HamburgerButton" Command="{Binding ToggleMenuCommand}" IsVisible="{Binding !ShowBack}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="{vm:Tr Main.OpenNavigationMenu}" ToolTip.Tip="{vm:Tr Main.OpenNavigationMenu}">
      <Path Data="M 4,7 L 20,7 M 4,12 L 20,12 M 4,17 L 20,17" Stroke="#EEF1ED" StrokeThickness="1.7" Width="24" Height="24" />
     </Button>
     <!-- On a sub-page: back one step (the page it belongs to), in the accent's green. -->
-    <Button x:Name="BackButton" Command="{Binding BackCommand}" IsVisible="{Binding ShowBack}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="Back" ToolTip.Tip="Back">
+    <Button x:Name="BackButton" Command="{Binding BackCommand}" IsVisible="{Binding ShowBack}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="{vm:Tr Main.Back}" ToolTip.Tip="{vm:Tr Main.Back}">
      <Path Data="{x:Static vm:MenuIcons.Collapse}" Stroke="#CBEC97" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" />
     </Button>
     <!-- Requests in flight: a dot pulsing after the title, shown only when a request takes a moment. -->
     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="6,0,12,0" ClipToBounds="True">
      <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
      <Ellipse x:Name="BusyDot" Width="8" Height="8" Fill="#CBEC97" VerticalAlignment="Center" IsVisible="{Binding ShowTopProgress}"
-      IsHitTestVisible="False" AutomationProperties.Name="Loading">
+      IsHitTestVisible="False" AutomationProperties.Name="{vm:Tr Common.Loading}">
       <Ellipse.Styles>
        <Style Selector="Ellipse#BusyDot"><Setter Property="Opacity" Value="0" /><Setter Property="vm:VisibilityWatch.TrackShown" Value="True" /></Style>
        <Style Selector="Ellipse#BusyDot.shown">
@@ -120,15 +121,15 @@
      </Grid>
      <StackPanel Orientation="Horizontal" IsVisible="{Binding !Playback.IsEditing}" IsEnabled="{Binding !Playback.IsEmpty}">
       <Button x:Name="ClearQueueButton" Classes="queueaction" Command="{Binding Playback.AskClearCommand}" IsEnabled="{Binding Playback.CanClear}"
-       AutomationProperties.Name="Clear the queue" ToolTip.Tip="Clear the queue">
+       AutomationProperties.Name="{vm:Tr Main.ClearTheQueue}" ToolTip.Tip="{vm:Tr Main.ClearTheQueue}">
        <Path Stroke="#EEF1ED" Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" />
       </Button>
       <Button x:Name="SaveQueueButton" Classes="queueaction" Command="{Binding Playback.AskSaveCommand}"
-       AutomationProperties.Name="Save the queue as a playlist" ToolTip.Tip="Save the queue as a playlist">
+       AutomationProperties.Name="{vm:Tr Main.SaveTheQueueAsAPlaylist}" ToolTip.Tip="{vm:Tr Main.SaveTheQueueAsAPlaylist}">
        <Path Stroke="#EEF1ED" Data="M 4,7 L 15,7 M 4,12 L 15,12 M 4,17 L 11,17 M 18,13 L 18,21 M 14,17 L 22,17" />
       </Button>
       <Button x:Name="EditQueueButton" Classes="queueaction" Command="{Binding Playback.ToggleEditCommand}"
-       AutomationProperties.Name="Edit the queue" ToolTip.Tip="Edit the queue">
+       AutomationProperties.Name="{vm:Tr Main.EditTheQueue}" ToolTip.Tip="{vm:Tr Main.EditTheQueue}">
        <Path Stroke="#EEF1ED" Data="M 4,20 L 8.5,19 L 19,8.5 L 15.5,5 L 5,15.5 Z M 13.5,7 L 17,10.5" />
       </Button>
      </StackPanel>
@@ -138,11 +139,11 @@
        <Path Stroke="#F4BA9D" Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" />
       </Button>
       <Button x:Name="MarkAllButton" Classes="queueaction" Command="{Binding Playback.MarkAllCommand}"
-       AutomationProperties.Name="Mark all or none" ToolTip.Tip="Mark all or none">
+       AutomationProperties.Name="{vm:Tr Main.MarkAllOrNone}" ToolTip.Tip="{vm:Tr Main.MarkAllOrNone}">
        <Path Stroke="#EEF1ED" Data="M 3,7 L 5,9 L 9,5 M 3,16 L 5,18 L 9,14 M 12,7 L 21,7 M 12,16 L 21,16" />
       </Button>
       <Button x:Name="DoneEditingButton" Classes="queueaction" Command="{Binding Playback.ToggleEditCommand}"
-       AutomationProperties.Name="Done" ToolTip.Tip="Done">
+       AutomationProperties.Name="{vm:Tr Main.Done}" ToolTip.Tip="{vm:Tr Main.Done}">
        <Path Stroke="#CBEC97" Data="M 5,12.5 L 10,17.5 L 19,7" />
       </Button>
      </StackPanel>
@@ -151,33 +152,33 @@
          mark all or none, and Done. -->
     <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding PlaylistOpen}">
      <StackPanel Orientation="Horizontal" IsVisible="{Binding !Playlists.IsEditing}">
-      <Button x:Name="PlayPlaylistButton" Classes="queueaction" Command="{Binding Playlists.PlayCommand}" AutomationProperties.Name="Play" ToolTip.Tip="Play">
+      <Button x:Name="PlayPlaylistButton" Classes="queueaction" Command="{Binding Playlists.PlayCommand}" AutomationProperties.Name="{vm:Tr Common.Play}" ToolTip.Tip="{vm:Tr Common.Play}">
        <Path Stroke="#CBEC97" Data="M 7,5 L 19,12 L 7,19 Z" />
       </Button>
-      <Button x:Name="MovePlaylistButton" Classes="queueaction" Command="{Binding Playlists.AskMoveCommand}" AutomationProperties.Name="Move to folder" ToolTip.Tip="Move to folder">
+      <Button x:Name="MovePlaylistButton" Classes="queueaction" Command="{Binding Playlists.AskMoveCommand}" AutomationProperties.Name="{vm:Tr Common.MoveToFolder}" ToolTip.Tip="{vm:Tr Common.MoveToFolder}">
        <Path Stroke="#EEF1ED" Data="M 3,6 L 9,6 L 11,8 L 21,8 L 21,19 L 3,19 Z M 8,13.5 L 15,13.5 M 12.5,11 L 15,13.5 L 12.5,16" />
       </Button>
       <Button x:Name="EditPlaylistButton" Classes="queueaction" Command="{Binding Playlists.ToggleEditCommand}" IsEnabled="{Binding !Playlists.NoEntries}"
-       AutomationProperties.Name="Edit the playlist" ToolTip.Tip="Edit the playlist">
+       AutomationProperties.Name="{vm:Tr Main.EditThePlaylist}" ToolTip.Tip="{vm:Tr Main.EditThePlaylist}">
        <Path Stroke="#EEF1ED" Data="M 4,20 L 8.5,19 L 19,8.5 L 15.5,5 L 5,15.5 Z M 13.5,7 L 17,10.5" />
       </Button>
      </StackPanel>
      <StackPanel Orientation="Horizontal" IsVisible="{Binding Playlists.IsEditing}">
       <Button Classes="queueaction" Command="{Binding Playlists.DeleteMarkedCommand}" IsEnabled="{Binding Playlists.HasMarked}"
-       AutomationProperties.Name="Delete marked" ToolTip.Tip="Delete marked">
+       AutomationProperties.Name="{vm:Tr Main.DeleteMarked}" ToolTip.Tip="{vm:Tr Main.DeleteMarked}">
        <Path Stroke="#F4BA9D" Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" />
       </Button>
-      <Button Classes="queueaction" Command="{Binding Playlists.MarkAllCommand}" AutomationProperties.Name="Mark all or none" ToolTip.Tip="Mark all or none">
+      <Button Classes="queueaction" Command="{Binding Playlists.MarkAllCommand}" AutomationProperties.Name="{vm:Tr Main.MarkAllOrNone}" ToolTip.Tip="{vm:Tr Main.MarkAllOrNone}">
        <Path Stroke="#EEF1ED" Data="M 3,7 L 5,9 L 9,5 M 3,16 L 5,18 L 9,14 M 12,7 L 21,7 M 12,16 L 21,16" />
       </Button>
-      <Button Classes="queueaction" Command="{Binding Playlists.ToggleEditCommand}" AutomationProperties.Name="Done" ToolTip.Tip="Done">
+      <Button Classes="queueaction" Command="{Binding Playlists.ToggleEditCommand}" AutomationProperties.Name="{vm:Tr Main.Done}" ToolTip.Tip="{vm:Tr Main.Done}">
        <Path Stroke="#CBEC97" Data="M 5,12.5 L 10,17.5 L 19,7" />
       </Button>
      </StackPanel>
     </StackPanel>
     <Border x:Name="ToolbarDivider" Grid.Column="3" Background="#4A5450" IsHitTestVisible="False" />
     <StackPanel Grid.Column="4" Orientation="Horizontal">
-     <Button x:Name="InfoButton" IsVisible="{Binding HasInfo}" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="Information" ToolTip.Tip="Information">
+     <Button x:Name="InfoButton" IsVisible="{Binding HasInfo}" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="{vm:Tr Main.Information}" ToolTip.Tip="{vm:Tr Main.Information}">
       <Grid Width="24" Height="24">
        <Ellipse Stroke="#CBEC97" StrokeThickness="1.7" Margin="2" />
        <Path Data="M 12,10.5 L 12,17 M 12,7 L 12,7.2" Stroke="#CBEC97" StrokeThickness="2" StrokeLineCap="Round" />
@@ -186,16 +187,16 @@
        <TextBlock x:Name="InfoText" Text="{Binding Info}" TextWrapping="Wrap" MaxWidth="300" />
       </Flyout></Button.Flyout>
      </Button>
-     <Button x:Name="SearchButton" Command="{Binding NavigateCommand}" CommandParameter="Search" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="Search" ToolTip.Tip="Search">
+     <Button x:Name="SearchButton" Command="{Binding NavigateCommand}" CommandParameter="Search" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="{vm:Tr Common.Search}" ToolTip.Tip="{vm:Tr Common.Search}">
       <Path Data="M 10.5,10.5 m -5.5,0 a 5.5,5.5 0 1,0 11,0 a 5.5,5.5 0 1,0 -11,0 M 14.6,14.6 L 20.5,20.5" Stroke="#EEF1ED" StrokeThickness="1.7" Width="24" Height="24" />
      </Button>
-     <Button x:Name="QueueButton" Click="QueueTapped" Command="{Binding NavigateCommand}" CommandParameter="Queue" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="Queue" ToolTip.Tip="Queue">
+     <Button x:Name="QueueButton" Click="QueueTapped" Command="{Binding NavigateCommand}" CommandParameter="Queue" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="{vm:Tr Common.Queue}" ToolTip.Tip="{vm:Tr Common.Queue}">
       <Path Data="M 4,7 L 20,7 M 4,12 L 20,12 M 4,17 L 14,17" Stroke="#EEF1ED" StrokeThickness="1.7" Width="24" Height="24" />
      </Button>
      <!-- Talk to Galdrun (Settings → App), right-most: a command, its answer a note over the page; spinning while it runs. -->
      <Grid IsVisible="{Binding ShowAssistant}">
       <Button x:Name="AssistantButton" Command="{Binding TalkCommand}" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48"
-       AutomationProperties.Name="Talk to Galdrun" ToolTip.Tip="Talk to Galdrun">
+       AutomationProperties.Name="{vm:Tr Common.TalkToGaldrun}" ToolTip.Tip="{vm:Tr Common.TalkToGaldrun}">
        <Path Data="{x:Static vm:MenuIcons.Microphone}" Stroke="#CBEC97" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" />
       </Button>
       <Arc Classes="busy" Width="36" Height="36" IsVisible="{Binding Assistant.CommandRunning}" />
@@ -242,7 +243,7 @@
     </Grid>
    </Grid>
    <Border x:Name="SideQueue" Grid.Column="2" Width="290" IsVisible="{Binding ShowSideQueue}" Background="#151B1D" CornerRadius="12" Padding="12">
-    <Grid RowDefinitions="Auto,*"><TextBlock Text="Up next" Classes="section" Margin="8,4,0,16" />
+    <Grid RowDefinitions="Auto,*"><TextBlock Text="{vm:Tr Main.UpNext}" Classes="section" Margin="8,4,0,16" />
      <vm:QueueView Grid.Row="1" DataContext="{Binding Playback}" /></Grid>
    </Border>
    </Grid>
@@ -258,7 +259,7 @@
      <!-- As the Updates page: a row per server with a line between (none above the first), its icon, name and
           address, and its Connect at the right. -->
      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden">
-     <ItemsControl x:Name="ServerList" ItemsSource="{Binding Servers.Servers}" AutomationProperties.Name="Discovered servers">
+     <ItemsControl x:Name="ServerList" ItemsSource="{Binding Servers.Servers}" AutomationProperties.Name="{vm:Tr Main.DiscoveredServers}">
       <ItemsControl.Styles>
        <StyleInclude Source="/SettingsStyles.axaml" />
        <Style Selector="ContentPresenter:nth-child(1) > Border.setting"><Setter Property="BorderThickness" Value="0" /></Style>
@@ -272,9 +273,9 @@
           <TextBlock Text="{Binding Endpoint}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
           <TextBlock Text="{Binding Detail}" Classes="note" />
          </StackPanel>
-         <Button Grid.Column="2" Content="Connect" Classes="action" Margin="0" VerticalAlignment="Center"
+         <Button Grid.Column="2" Content="{vm:Tr Main.Connect}" Classes="action" Margin="0" VerticalAlignment="Center"
           Command="{Binding $parent[vm:MainView].DataContext.Servers.ConnectServerCommand}" CommandParameter="{Binding}"
-          AutomationProperties.Name="Connect server" />
+          AutomationProperties.Name="{vm:Tr Main.ConnectServer}" />
         </Grid>
        </Border>
       </DataTemplate></ItemsControl.ItemTemplate>
@@ -285,27 +286,27 @@
            cost the UI thread nearly a whole core on a phone (measured). -->
       <ProgressBar IsIndeterminate="{Binding Servers.IsScanning}" IsVisible="{Binding Servers.IsScanning}" Height="3" />
       <Grid ColumnDefinitions="*,12,*">
-       <Button x:Name="ScanButton" Classes="galdrun" Content="Scan" HorizontalAlignment="Stretch"
-        Command="{Binding Servers.ScanCommand}" AutomationProperties.Name="Scan for servers" />
-       <Button x:Name="ServersManualButton" Grid.Column="2" Classes="galdrun" Content="Manual" HorizontalAlignment="Stretch"
-        Command="{Binding NavigateCommand}" CommandParameter="Server" AutomationProperties.Name="Enter a server address manually" />
+       <Button x:Name="ScanButton" Classes="galdrun" Content="{vm:Tr Common.Scan}" HorizontalAlignment="Stretch"
+        Command="{Binding Servers.ScanCommand}" AutomationProperties.Name="{vm:Tr Main.ScanForServers}" />
+       <Button x:Name="ServersManualButton" Grid.Column="2" Classes="galdrun" Content="{vm:Tr Main.Manual}" HorizontalAlignment="Stretch"
+        Command="{Binding NavigateCommand}" CommandParameter="Server" AutomationProperties.Name="{vm:Tr Main.EnterAServerAddressManually}" />
       </Grid>
      </StackPanel>
      </Grid>
      <!-- Manual: on the page's own background. The address may be a plain host or IP (ShellViewModel.ManualAddress). -->
      <Grid Grid.Row="1" IsVisible="{Binding IsSettings}" Margin="24,24,24,16" MaxWidth="650" HorizontalAlignment="Stretch">
       <StackPanel Spacing="12">
-       <TextBlock Text="Connect to your music" Classes="section" />
-       <TextBlock Text="Galdrun server address" Classes="muted" />
-       <TextBox x:Name="ServerAddress" Text="{Binding Address}" PlaceholderText="10.0.0.6" AutomationProperties.Name="Server address" />
-       <TextBlock Text="API bearer token (optional, kept for this session only)" Classes="muted" TextWrapping="Wrap" />
-       <TextBox Classes="revealPasswordButton" Text="{Binding Token}" PasswordChar="●" AutomationProperties.Name="API bearer token" />
+       <TextBlock Text="{vm:Tr Main.ConnectToYourMusic}" Classes="section" />
+       <TextBlock Text="{vm:Tr Main.GaldrunServerAddress}" Classes="muted" />
+       <TextBox x:Name="ServerAddress" Text="{Binding Address}" PlaceholderText="10.0.0.6" AutomationProperties.Name="{vm:Tr Main.ServerAddress}" />
+       <TextBlock Text="{vm:Tr Main.APIBearerTokenOptionalKeptFor}" Classes="muted" TextWrapping="Wrap" />
+       <TextBox Classes="revealPasswordButton" Text="{Binding Token}" PasswordChar="●" AutomationProperties.Name="{vm:Tr Main.APIBearerToken}" />
        <Grid ColumnDefinitions="*,12,*" Margin="0,12,0,0">
-        <Button x:Name="ManualConnectButton" Classes="galdrun" Content="Connect" HorizontalAlignment="Stretch"
-         Command="{Binding ConnectCommand}" AutomationProperties.Name="Connect to the entered server" />
+        <Button x:Name="ManualConnectButton" Classes="galdrun" Content="{vm:Tr Main.Connect}" HorizontalAlignment="Stretch"
+         Command="{Binding ConnectCommand}" AutomationProperties.Name="{vm:Tr Main.ConnectToTheEnteredServer}" />
         <!-- Back to where Manual was opened: the connecting page (its search goes on) or the server list. -->
-        <Button x:Name="ManualBackButton" Grid.Column="2" Classes="galdrun" Content="Back" HorizontalAlignment="Stretch"
-         Command="{Binding BackCommand}" AutomationProperties.Name="Back" />
+        <Button x:Name="ManualBackButton" Grid.Column="2" Classes="galdrun" Content="{vm:Tr Main.Back}" HorizontalAlignment="Stretch"
+         Command="{Binding BackCommand}" AutomationProperties.Name="{vm:Tr Main.Back}" />
        </Grid>
       </StackPanel>
      </Grid>
@@ -347,10 +348,10 @@
      <Border x:Name="MenuRail" Width="56" Background="#1B2123" IsVisible="{Binding MenuShown}" HorizontalAlignment="Left">
       <StackPanel>
        <ListBox x:Name="RailPicker" Classes="menu rail" ItemsSource="{Binding MenuPages}" SelectedItem="{Binding SelectedPage, Mode=OneWay}" SelectionChanged="PagePicked"
-        Background="Transparent" AutomationProperties.Name="Choose page">
+        Background="Transparent" AutomationProperties.Name="{vm:Tr Main.ChoosePage}">
         <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
         <ListBox.ItemTemplate><DataTemplate x:DataType="x:String">
-         <Panel ToolTip.Tip="{Binding}" AutomationProperties.Name="{Binding}">
+         <Panel ToolTip.Tip="{Binding Converter={x:Static vm:LocKey.Instance}, ConverterParameter=Page.}" AutomationProperties.Name="{Binding Converter={x:Static vm:LocKey.Instance}, ConverterParameter=Page.}">
           <Path Classes="menuicon" Data="{Binding Converter={x:Static vm:MenuIcons.ForPage}}" />
           <Border Classes="badge" IsVisible="{Binding Converter={x:Static vm:MenuIcons.IsUpdates}}">
       <Border Classes="count" IsVisible="{Binding $parent[vm:MainView].((vm:ShellViewModel)DataContext).Updates.HasAvailable}">
@@ -367,11 +368,12 @@
       <Border x:Name="MenuPanel" Background="#1B2123">
        <StackPanel>
         <ListBox x:Name="PagePicker" Classes="menu names" ItemsSource="{Binding MenuPages}" SelectedItem="{Binding SelectedPage, Mode=OneWay}" SelectionChanged="PagePicked"
-         Background="Transparent" AutomationProperties.Name="Choose page">
+         Background="Transparent" AutomationProperties.Name="{vm:Tr Main.ChoosePage}">
          <!-- Not virtualizing: realized while the drawer was hidden, the virtualizing panel kept only its first row
               (Home) until the list was scrolled. -->
          <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-         <ListBox.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" FontSize="15" VerticalAlignment="Center" /></DataTemplate></ListBox.ItemTemplate>
+         <ListBox.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock FontSize="15" VerticalAlignment="Center"><TextBlock.Text><MultiBinding Converter="{x:Static vm:LocKey.Page}">
+      <Binding /><Binding Path="$parent[vm:MainView].((vm:ShellViewModel)DataContext).Language" FallbackValue="" /></MultiBinding></TextBlock.Text></TextBlock></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
        </StackPanel>
       </Border>
@@ -387,7 +389,7 @@
        <TextBlock Text="Galdrun" FontWeight="SemiBold" VerticalAlignment="Center" />
        <Arc Grid.Column="1" Classes="busy" Width="18" Height="18" StrokeThickness="2.5" IsVisible="{Binding Assistant.CommandRunning}" Margin="0,0,8,0" />
        <Button Grid.Column="2" Command="{Binding Assistant.CloseStepsCommand}" Background="Transparent" CornerRadius="0" Padding="0" Width="36" Height="36"
-        AutomationProperties.Name="Close" ToolTip.Tip="Close">
+        AutomationProperties.Name="{vm:Tr Common.Close}" ToolTip.Tip="{vm:Tr Common.Close}">
         <Path Data="M 6,6 L 18,18 M 18,6 L 6,18" Stroke="#EEF1ED" StrokeThickness="1.7" StrokeLineCap="Round" Width="20" Height="20" Stretch="Uniform" />
        </Button>
       </Grid>
@@ -440,21 +442,21 @@
         <StackPanel Grid.Column="1" Margin="14,0,8,0" Spacing="4" VerticalAlignment="Center">
          <Border Background="#101315" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left"
           IsVisible="{Binding Home.SheetItem.Kind, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-          <TextBlock Text="{Binding Home.SheetItem.Kind, FallbackValue=''}" FontSize="10" FontWeight="SemiBold" Foreground="#CBEC97" />
+          <TextBlock Text="{Binding Home.SheetItem.Kind, Converter={x:Static vm:LocKey.Instance}, ConverterParameter=Kind., FallbackValue=''}" FontSize="10" FontWeight="SemiBold" Foreground="#CBEC97" />
          </Border>
          <TextBlock x:Name="SheetTitle" Text="{Binding Home.SheetItem.Title, FallbackValue=''}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
          <TextBlock Text="{Binding Home.SheetItem.Subtitle, FallbackValue=''}" Classes="muted" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
          <Button x:Name="SheetLike" Classes="mark" IsVisible="{Binding Home.CanLike}" Command="{Binding Home.ToggleLikeCommand}"
-          AutomationProperties.Name="I like it" ToolTip.Tip="I like it">
+          AutomationProperties.Name="{vm:Tr Common.ILikeIt}" ToolTip.Tip="{vm:Tr Common.ILikeIt}">
           <Grid Width="22" Height="22">
            <Path Data="M 12,21 L 3,12 C -3,4 7,-1 12,6 C 17,-1 27,4 21,12 Z" Stroke="#EEF1ED" StrokeThickness="1.7" Stretch="Uniform" IsVisible="{Binding !Home.IsLiked}" />
            <Path Data="M 12,21 L 3,12 C -3,4 7,-1 12,6 C 17,-1 27,4 21,12 Z" Fill="#CBEC97" Stretch="Uniform" IsVisible="{Binding Home.IsLiked}" />
           </Grid>
          </Button>
          <Button x:Name="SheetFavorite" Classes="mark" IsVisible="{Binding Home.CanFavorite}" Command="{Binding Home.ToggleFavoriteCommand}"
-          AutomationProperties.Name="Favourite" ToolTip.Tip="Favourite">
+          AutomationProperties.Name="{vm:Tr Common.Favourite}" ToolTip.Tip="{vm:Tr Common.Favourite}">
           <Grid Width="22" Height="22">
            <Path Data="M 12,2 L 15,8.5 L 22,9.5 L 17,14.5 L 18,22 L 12,18.5 L 6,22 L 7,14.5 L 2,9.5 L 9,8.5 Z" Stroke="#EEF1ED" StrokeThickness="1.7" Stretch="Uniform" IsVisible="{Binding !Home.FavoriteSaved}" />
            <Path Data="M 12,2 L 15,8.5 L 22,9.5 L 17,14.5 L 18,22 L 12,18.5 L 6,22 L 7,14.5 L 2,9.5 L 9,8.5 Z" Fill="#CBEC97" Stretch="Uniform" IsVisible="{Binding Home.FavoriteSaved}" />
@@ -464,15 +466,15 @@
        </Grid>
        <Border Height="1" Background="#2E3638" />
        <StackPanel x:Name="SheetActions" Spacing="8" IsVisible="{Binding Home.IsActionsStep}">
-        <Button Classes="sheet" Content="Add at end" Command="{Binding Home.QueueCommand}" CommandParameter="{Binding Home.SheetItem}" IsVisible="{Binding Home.ShowAddAtEnd}" />
-        <Button Classes="sheet" Content="Add as next" Command="{Binding Home.PlayNextCommand}" CommandParameter="{Binding Home.SheetItem}" IsVisible="{Binding Home.ShowAddNext}" />
-        <Button Classes="sheet" Content="Play now" Command="{Binding Home.PlayNowCommand}" IsVisible="{Binding Home.ShowPlayNow}" />
-        <Button Classes="sheet" Content="Play in room" Command="{Binding Home.ChooseZoneCommand}" IsVisible="{Binding Home.ShowPlayInRoom}" />
-        <Button Classes="sheet" Content="Add to playlist" Command="{Binding Home.ChoosePlaylistCommand}" IsVisible="{Binding Home.CanAddToPlaylist}" />
+        <Button Classes="sheet" Content="{vm:Tr Main.AddAtEnd}" Command="{Binding Home.QueueCommand}" CommandParameter="{Binding Home.SheetItem}" IsVisible="{Binding Home.ShowAddAtEnd}" />
+        <Button Classes="sheet" Content="{vm:Tr Main.AddAsNext}" Command="{Binding Home.PlayNextCommand}" CommandParameter="{Binding Home.SheetItem}" IsVisible="{Binding Home.ShowAddNext}" />
+        <Button Classes="sheet" Content="{vm:Tr Main.PlayNow}" Command="{Binding Home.PlayNowCommand}" IsVisible="{Binding Home.ShowPlayNow}" />
+        <Button Classes="sheet" Content="{vm:Tr Main.PlayInRoom}" Command="{Binding Home.ChooseZoneCommand}" IsVisible="{Binding Home.ShowPlayInRoom}" />
+        <Button Classes="sheet" Content="{vm:Tr Main.AddToPlaylist}" Command="{Binding Home.ChoosePlaylistCommand}" IsVisible="{Binding Home.CanAddToPlaylist}" />
        </StackPanel>
        <StackPanel x:Name="SheetZones" Spacing="8" IsVisible="{Binding Home.IsZonesStep}">
-        <TextBlock Text="Play in room" Classes="section" FontSize="16" />
-        <TextBlock Text="No zones yet." Classes="muted" IsVisible="{Binding !Playback.ZoneChoices.Count}" />
+        <TextBlock Text="{vm:Tr Main.PlayInRoom}" Classes="section" FontSize="16" />
+        <TextBlock Text="{vm:Tr Main.NoZonesYet}" Classes="muted" IsVisible="{Binding !Playback.ZoneChoices.Count}" />
         <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Hidden">
          <ItemsControl ItemsSource="{Binding Playback.ZoneChoices}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -484,8 +486,8 @@
         </ScrollViewer>
        </StackPanel>
        <StackPanel x:Name="SheetPlaylists" Spacing="8" IsVisible="{Binding Home.IsPlaylistsStep}">
-        <TextBlock Text="Add to playlist" Classes="section" FontSize="16" />
-        <TextBlock Text="No playlists yet. Create one under Playlists." Classes="muted" IsVisible="{Binding !Home.Playlists.Count}" />
+        <TextBlock Text="{vm:Tr Main.AddToPlaylist}" Classes="section" FontSize="16" />
+        <TextBlock Text="{vm:Tr Main.NoPlaylistsYetCreateOneUnder}" Classes="muted" IsVisible="{Binding !Home.Playlists.Count}" />
         <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Hidden">
          <ItemsControl ItemsSource="{Binding Home.Playlists}">
           <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -544,11 +546,11 @@
      <Border Background="#A6000000" Tapped="ClearScrimTapped" />
      <Border Classes="dialog">
       <StackPanel Spacing="12">
-       <TextBlock Text="Do you really want to clear the queue?" Classes="section" FontSize="18" TextWrapping="Wrap" />
+       <TextBlock Text="{vm:Tr Main.DoYouReallyWantToClear}" Classes="section" FontSize="18" TextWrapping="Wrap" />
        <TextBlock x:Name="ClearQuestion" Text="{Binding Playback.ClearQuestion}" Classes="muted" TextWrapping="Wrap" />
        <Grid ColumnDefinitions="*,12,*" Margin="0,8,0,0">
-        <Button x:Name="ClearCancelButton" Classes="galdrun" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding Playback.CancelClearCommand}" />
-        <Button x:Name="ClearConfirmButton" Grid.Column="2" Classes="galdrun danger" Content="Delete" HorizontalAlignment="Stretch" Command="{Binding Playback.ClearCommand}" />
+        <Button x:Name="ClearCancelButton" Classes="galdrun" Content="{vm:Tr Common.Cancel}" HorizontalAlignment="Stretch" Command="{Binding Playback.CancelClearCommand}" />
+        <Button x:Name="ClearConfirmButton" Grid.Column="2" Classes="galdrun danger" Content="{vm:Tr Main.Delete}" HorizontalAlignment="Stretch" Command="{Binding Playback.ClearCommand}" />
        </Grid>
       </StackPanel>
      </Border>
@@ -557,15 +559,15 @@
      <Border Background="#A6000000" Tapped="SaveScrimTapped" />
      <Border Classes="dialog">
       <StackPanel Spacing="12">
-       <TextBlock Text="Save the queue as a playlist" Classes="section" FontSize="18" TextWrapping="Wrap" />
-       <TextBox x:Name="SaveName" Text="{Binding Playback.SaveName}" PlaceholderText="Playlist name" MaxLength="200" AutomationProperties.Name="Playlist name" />
+       <TextBlock Text="{vm:Tr Main.SaveTheQueueAsAPlaylist}" Classes="section" FontSize="18" TextWrapping="Wrap" />
+       <TextBox x:Name="SaveName" Text="{Binding Playback.SaveName}" PlaceholderText="{vm:Tr Common.PlaylistName}" MaxLength="200" AutomationProperties.Name="{vm:Tr Common.PlaylistName}" />
        <TextBlock x:Name="SaveError" Text="{Binding Playback.SaveError}" Foreground="#F4BA9D" TextWrapping="Wrap"
         IsVisible="{Binding Playback.SaveError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
        <Grid ColumnDefinitions="*,12,*" Margin="0,8,0,0">
-        <Button x:Name="SaveCancelButton" Classes="galdrun" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding Playback.CancelSaveCommand}" />
-        <Button x:Name="SaveConfirmButton" Grid.Column="2" Classes="galdrun" Content="Save" HorizontalAlignment="Stretch" Command="{Binding Playback.SaveQueueCommand}"
+        <Button x:Name="SaveCancelButton" Classes="galdrun" Content="{vm:Tr Common.Cancel}" HorizontalAlignment="Stretch" Command="{Binding Playback.CancelSaveCommand}" />
+        <Button x:Name="SaveConfirmButton" Grid.Column="2" Classes="galdrun" Content="{vm:Tr Common.Save}" HorizontalAlignment="Stretch" Command="{Binding Playback.SaveQueueCommand}"
          IsVisible="{Binding !Playback.CanReplacePlaylist}" />
-        <Button x:Name="SaveReplaceButton" Grid.Column="2" Classes="galdrun danger" Content="Replace" HorizontalAlignment="Stretch" Command="{Binding Playback.ReplacePlaylistCommand}"
+        <Button x:Name="SaveReplaceButton" Grid.Column="2" Classes="galdrun danger" Content="{vm:Tr Main.Replace}" HorizontalAlignment="Stretch" Command="{Binding Playback.ReplacePlaylistCommand}"
          IsVisible="{Binding Playback.CanReplacePlaylist}" />
        </Grid>
       </StackPanel>
@@ -606,9 +608,9 @@
       <TextBlock x:Name="ConnectingText" Text="{Binding ConnectingText}" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" FontSize="15" LetterSpacing="1" HorizontalAlignment="Center" />
      </StackPanel>
      <!-- After four seconds without a server: the search goes on, and the address can be entered by hand. -->
-     <Button x:Name="ManualButton" Classes="galdrun" Content="Manual" IsVisible="{Binding ShowManual}" Command="{Binding OpenManualCommand}"
+     <Button x:Name="ManualButton" Classes="galdrun" Content="{vm:Tr Main.Manual}" IsVisible="{Binding ShowManual}" Command="{Binding OpenManualCommand}"
       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40" MinWidth="160"
-      AutomationProperties.Name="Enter a server address manually" />
+      AutomationProperties.Name="{vm:Tr Main.EnterAServerAddressManually}" />
     </Grid>
     <!-- Settings → Show performance: the app's CPU use over every page, top right, never taking a tap. -->
     <vm:PerformanceView x:Name="Performance" Grid.Row="1" IsVisible="{Binding ShowPerformance}"

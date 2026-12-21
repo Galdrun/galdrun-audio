@@ -32,12 +32,12 @@
            <TextBlock Text="{Binding Detail}" Classes="note" Classes.warn="{Binding !Ready}" />
            <TextBlock Text="{Binding Kind}" Classes="note" />
           </StackPanel>
-          <ToggleSwitch Grid.Column="1" IsChecked="{Binding Enabled}" IsEnabled="{Binding Editable}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Folder on" />
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding Enabled}" IsEnabled="{Binding Editable}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{vm:Tr Providers.FolderOn}" />
          </Grid>
-         <ListBox Classes="segments" ItemsSource="{x:Static vm:FolderItem.Holds}" SelectedItem="{Binding HoldsSelected}" IsEnabled="{Binding Editable}" AutomationProperties.Name="What it holds" />
+         <ListBox Classes="segments" ItemsSource="{x:Static vm:FolderItem.Holds}" SelectedItem="{Binding HoldsSelected}" IsEnabled="{Binding Editable}" AutomationProperties.Name="{vm:Tr Providers.WhatItHolds}" />
          <WrapPanel>
           <Grid Margin="0,0,8,8">
-           <Button Classes="action" Margin="0" Content="Scan now" Command="{Binding ScanCommand}" IsEnabled="{Binding !Scanning}" />
+           <Button Classes="action" Margin="0" Content="{vm:Tr Providers.ScanNow}" Command="{Binding ScanCommand}" IsEnabled="{Binding !Scanning}" />
            <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding Scanning}" />
           </Grid>
           <Button Classes="action danger" Content="{Binding RemoveLabel}" Command="{Binding RemoveCommand}" IsVisible="{Binding Editable}" />
@@ -46,19 +46,19 @@
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="part" Text="Add a folder" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.FolderTypes}" SelectedItem="{Binding NewType}" AutomationProperties.Name="Folder type" />
+       <TextBlock Classes="part" Text="{vm:Tr Providers.AddAFolder}" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.FolderTypes}" SelectedItem="{Binding NewType}" AutomationProperties.Name="{vm:Tr Providers.FolderType}" />
        <StackPanel Classes="field" IsVisible="{Binding IsSmb}" Margin="0,6,0,0">
-        <TextBlock Classes="label" Text="Host" />
-        <TextBox Text="{Binding SmbHost}" PlaceholderText="nas.local or 10.0.0.2" AutomationProperties.Name="SMB host" />
-        <TextBlock Classes="label" Text="Login (none: guest)" />
+        <TextBlock Classes="label" Text="{vm:Tr Providers.Host}" />
+        <TextBox Text="{Binding SmbHost}" PlaceholderText="{vm:Tr Providers.NasLocalOr1000}" AutomationProperties.Name="{vm:Tr Providers.SMBHost}" />
+        <TextBlock Classes="label" Text="{vm:Tr Providers.LoginNoneGuest}" />
         <Grid ColumnDefinitions="*,8,*">
-         <TextBox Text="{Binding SmbUser}" PlaceholderText="User" AutomationProperties.Name="SMB user" />
-         <TextBox Classes="revealPasswordButton" Grid.Column="2" Text="{Binding SmbPassword}" PasswordChar="●" PlaceholderText="Password" AutomationProperties.Name="SMB password" />
+         <TextBox Text="{Binding SmbUser}" PlaceholderText="{vm:Tr Providers.User}" AutomationProperties.Name="{vm:Tr Providers.SMBUser}" />
+         <TextBox Classes="revealPasswordButton" Grid.Column="2" Text="{Binding SmbPassword}" PasswordChar="●" PlaceholderText="{vm:Tr Providers.Password}" AutomationProperties.Name="{vm:Tr Providers.SMBPassword}" />
         </Grid>
-        <TextBox Text="{Binding SmbDomain}" PlaceholderText="Domain (optional)" AutomationProperties.Name="SMB domain" />
-        <Button Classes="action" Content="List shares" Command="{Binding ListSharesCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-        <ComboBox ItemsSource="{Binding Shares}" SelectedItem="{Binding Share}" PlaceholderText="Pick a share" IsVisible="{Binding Shares.Count}" AutomationProperties.Name="Share" />
+        <TextBox Text="{Binding SmbDomain}" PlaceholderText="{vm:Tr Providers.DomainOptional}" AutomationProperties.Name="{vm:Tr Providers.SMBDomain}" />
+        <Button Classes="action" Content="{vm:Tr Providers.ListShares}" Command="{Binding ListSharesCommand}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+        <ComboBox ItemsSource="{Binding Shares}" SelectedItem="{Binding Share}" PlaceholderText="{vm:Tr Providers.PickAShare}" IsVisible="{Binding Shares.Count}" AutomationProperties.Name="{vm:Tr Providers.Share}" />
         <StackPanel IsVisible="{Binding Share, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="2">
          <Button Classes="sectionrow" Command="{Binding DirectoryUpCommand}" Padding="4,6">
           <TextBlock Text="{Binding NewPath, StringFormat='↑  /{0}'}" Classes="note" />
@@ -76,18 +76,18 @@
          </ItemsControl>
         </StackPanel>
        </StackPanel>
-       <TextBlock Classes="label" Text="Path" Margin="0,6,0,0" />
-       <TextBox Text="{Binding NewPath}" PlaceholderText="/music, \\nas\music or a directory of the share" AutomationProperties.Name="Folder path" />
-       <TextBlock Classes="label" Text="It holds" Margin="0,6,0,0" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:FolderItem.Holds}" SelectedItem="{Binding NewHolds}" AutomationProperties.Name="What it holds" />
-       <Button Classes="galdrun" Content="Add folder" Command="{Binding AddFolderCommand}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
+       <TextBlock Classes="label" Text="{vm:Tr Providers.Path}" Margin="0,6,0,0" />
+       <TextBox Text="{Binding NewPath}" PlaceholderText="{vm:Tr Providers.MusicNasMusicOrADirectory}" AutomationProperties.Name="{vm:Tr Providers.FolderPath}" />
+       <TextBlock Classes="label" Text="{vm:Tr Providers.ItHolds}" Margin="0,6,0,0" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:FolderItem.Holds}" SelectedItem="{Binding NewHolds}" AutomationProperties.Name="{vm:Tr Providers.WhatItHolds}" />
+       <Button Classes="galdrun" Content="{vm:Tr Providers.AddFolder}" Command="{Binding AddFolderCommand}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
       </StackPanel></Border>
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="part" Text="Indexer" />
+       <TextBlock Classes="part" Text="{vm:Tr Providers.Indexer}" />
        <TextBlock Text="{Binding IndexerNote}" Classes="note" />
        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
         <Grid>
-         <Button Classes="action" Margin="0" Content="Read again" Command="{Binding ReloadLibraryCommand}" />
+         <Button Classes="action" Margin="0" Content="{vm:Tr Providers.ReadAgain}" Command="{Binding ReloadLibraryCommand}" />
          <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding ReloadLibraryCommand.IsRunning}" />
         </Grid>
         <TextBlock Text="{Binding IndexerState}" Classes="note" VerticalAlignment="Center" TextWrapping="Wrap"
@@ -99,34 +99,34 @@
      <!-- TIDAL: signed in by a code approved on TIDAL's page. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=TIDAL}">
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Status" />
+       <TextBlock Classes="label" Text="{vm:Tr Providers.Status}" />
        <TextBlock Text="{Binding TidalState}" FontWeight="SemiBold" TextWrapping="Wrap" />
       </StackPanel></Border>
       <Border Classes="setting" IsVisible="{Binding HasTidal}"><StackPanel Classes="field">
-       <Button Classes="galdrun" Content="Sign in to TIDAL" Command="{Binding TidalSignInCommand}" HorizontalAlignment="Stretch" />
+       <Button Classes="galdrun" Content="{vm:Tr Providers.SignInToTIDAL}" Command="{Binding TidalSignInCommand}" HorizontalAlignment="Stretch" />
        <StackPanel Spacing="6" IsVisible="{Binding TidalCode, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,8,0,0">
-        <TextBlock Text="Approve this code on TIDAL's page:" Classes="note" />
+        <TextBlock Text="{vm:Tr Providers.ApproveThisCodeOnTIDALsPage}" Classes="note" />
         <TextBlock x:Name="TidalCode" Text="{Binding TidalCode}" FontSize="26" FontWeight="Bold" Classes="good" LetterSpacing="3" />
-        <Button Classes="action" Content="Open TIDAL's page again" Command="{Binding OpenTidalPageCommand}" HorizontalAlignment="Left" />
-        <TextBlock Text="Waiting for the approval…" Classes="note" />
+        <Button Classes="action" Content="{vm:Tr Providers.OpenTIDALsPageAgain}" Command="{Binding OpenTidalPageCommand}" HorizontalAlignment="Left" />
+        <TextBlock Text="{vm:Tr Providers.WaitingForTheApproval}" Classes="note" />
        </StackPanel>
-       <TextBlock Text="The applications TIDAL plays through are the server's config file's; this only links the account." Classes="note" />
+       <TextBlock Text="{vm:Tr Providers.TheApplicationsTIDALPlaysThroughAre}" Classes="note" />
       </StackPanel></Border>
      </StackPanel>
 
      <!-- Qobuz: signed in on Qobuz's page; its address pasted where that page cannot reach the server. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Qobuz}">
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Status" />
+       <TextBlock Classes="label" Text="{vm:Tr Providers.Status}" />
        <TextBlock Text="{Binding QobuzState}" FontWeight="SemiBold" TextWrapping="Wrap" />
       </StackPanel></Border>
       <Border Classes="setting" IsVisible="{Binding HasQobuz}"><StackPanel Classes="field">
-       <Button Classes="galdrun" Content="Sign in with Qobuz" Command="{Binding QobuzSignInCommand}" HorizontalAlignment="Stretch" />
+       <Button Classes="galdrun" Content="{vm:Tr Providers.SignInWithQobuz}" Command="{Binding QobuzSignInCommand}" HorizontalAlignment="Stretch" />
        <TextBlock Text="{Binding QobuzNote}" Classes="note" IsVisible="{Binding QobuzNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-       <TextBlock Classes="label" Text="Address after sign-in" Margin="0,10,0,0" />
-       <TextBox Text="{Binding QobuzCode}" AutomationProperties.Name="Qobuz address after sign-in" />
-       <Button Classes="galdrun" Content="Complete sign-in" Command="{Binding QobuzCompleteCommand}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
-       <TextBlock Text="Only Qobuz's sign-in token is kept, on the server." Classes="note" />
+       <TextBlock Classes="label" Text="{vm:Tr Providers.AddressAfterSignIn}" Margin="0,10,0,0" />
+       <TextBox Text="{Binding QobuzCode}" AutomationProperties.Name="{vm:Tr Providers.QobuzAddressAfterSignIn}" />
+       <Button Classes="galdrun" Content="{vm:Tr Providers.CompleteSignIn}" Command="{Binding QobuzCompleteCommand}" HorizontalAlignment="Stretch" Margin="0,10,0,0" />
+       <TextBlock Text="{vm:Tr Providers.OnlyQobuzsSignInTokenIs}" Classes="note" />
       </StackPanel></Border>
      </StackPanel>
 
@@ -136,7 +136,7 @@
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
          <TextBlock Text="MusicBrainz" FontWeight="SemiBold" />
-         <TextBlock Text="Album covers from the Cover Art Archive." Classes="note" />
+         <TextBlock Text="{vm:Tr Providers.AlbumCoversFromTheCoverArt}" Classes="note" />
         </StackPanel>
         <ToggleSwitch Grid.Column="1" IsChecked="{Binding MusicBrainz}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="MusicBrainz" />
        </Grid>
@@ -145,19 +145,19 @@
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
          <TextBlock Text="fanart.tv" FontWeight="SemiBold" />
-         <TextBlock Text="Artist pictures, asked first; needs a project key." Classes="note" />
+         <TextBlock Text="{vm:Tr Providers.ArtistPicturesAskedFirstNeedsA}" Classes="note" />
         </StackPanel>
         <ToggleSwitch Grid.Column="1" IsChecked="{Binding FanartTv}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="fanart.tv" />
        </Grid>
-       <TextBlock Classes="label" Text="{Binding FanartHasKey, StringFormat='Key set: {0}'}" Margin="0,6,0,0" />
+       <TextBlock Classes="label" Text="{Binding FanartHasKey, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Providers.KeySet}" Margin="0,6,0,0" />
        <Grid ColumnDefinitions="*,Auto">
-        <TextBox Classes="revealPasswordButton" Text="{Binding FanartKey}" PasswordChar="●" PlaceholderText="Project API key" AutomationProperties.Name="fanart.tv key" />
-        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Set" Command="{Binding SetFanartKeyCommand}" />
+        <TextBox Classes="revealPasswordButton" Text="{Binding FanartKey}" PasswordChar="●" PlaceholderText="{vm:Tr Providers.ProjectAPIKey}" AutomationProperties.Name="{vm:Tr Providers.FanartTvKey}" />
+        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="{vm:Tr Providers.Set}" Command="{Binding SetFanartKeyCommand}" />
        </Grid>
-       <Button Classes="action danger" Content="Remove key" Command="{Binding RemoveFanartKeyCommand}" IsVisible="{Binding FanartHasKey}" HorizontalAlignment="Left" />
+       <Button Classes="action danger" Content="{vm:Tr Providers.RemoveKey}" Command="{Binding RemoveFanartKeyCommand}" IsVisible="{Binding FanartHasKey}" HorizontalAlignment="Left" />
       </StackPanel></Border>
       <Border Classes="setting" IsVisible="{Binding ArtworkFacts.Count}"><StackPanel>
-       <TextBlock Classes="part" Text="Progress" />
+       <TextBlock Classes="part" Text="{vm:Tr Providers.Progress}" />
        <ItemsControl ItemsSource="{Binding ArtworkFacts}" ItemTemplate="{StaticResource FactRow}" />
       </StackPanel></Border>
      </StackPanel>
@@ -179,25 +179,25 @@
              <Border Classes="badge" Classes.on="{Binding Active}" VerticalAlignment="Center"><TextBlock Text="{Binding Label}" /></Border>
             </DataTemplate></ItemsControl.ItemTemplate>
            </ItemsControl>
-           <TextBlock Text="A local AI server (e.g. http://192.168.1.20:11434/v1): no login, only its address." Classes="note" IsVisible="{Binding ShowLocalNote}" />
+           <TextBlock Text="{vm:Tr Providers.ALocalAIServerEG}" Classes="note" IsVisible="{Binding ShowLocalNote}" />
           </StackPanel>
-          <ToggleSwitch Grid.Column="2" IsChecked="{Binding Enabled}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} on'}" />
+          <ToggleSwitch Grid.Column="2" IsChecked="{Binding Enabled}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Providers.On}" />
          </Grid>
          <!-- Under the name (past the mark): the key, the interactive login, the local address. -->
          <StackPanel Spacing="8" Margin="42,0,0,0">
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanSetKey}">
-           <TextBox Classes="revealPasswordButton" Text="{Binding Key}" PasswordChar="●" PlaceholderText="{Binding KeyHint}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} API key'}" />
-           <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Set" Command="{Binding SetKeyCommand}" />
+           <TextBox Classes="revealPasswordButton" Text="{Binding Key}" PasswordChar="●" PlaceholderText="{Binding KeyHint}" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Providers.APIKey}" />
+           <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="{vm:Tr Providers.Set}" Command="{Binding SetKeyCommand}" />
           </Grid>
-          <Button Classes="action danger" Margin="0" Content="Remove key" Command="{Binding RemoveKeyCommand}" IsVisible="{Binding CanRemoveKey}" HorizontalAlignment="Left" />
+          <Button Classes="action danger" Margin="0" Content="{vm:Tr Providers.RemoveKey}" Command="{Binding RemoveKeyCommand}" IsVisible="{Binding CanRemoveKey}" HorizontalAlignment="Left" />
           <Button Classes="action" Margin="0" Content="{Binding LogInLabel}" Command="{Binding LogInCommand}" IsVisible="{Binding CanLogIn}" HorizontalAlignment="Left" />
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanSetBaseUrl}">
-           <TextBox Text="{Binding BaseUrl}" PlaceholderText="Address (empty: on the server's machine)" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} address'}" />
-           <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Save" Command="{Binding SaveBaseUrlCommand}" />
+           <TextBox Text="{Binding BaseUrl}" PlaceholderText="{vm:Tr Providers.AddressEmptyOnTheServersMachine}" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Providers.Address}" />
+           <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="{vm:Tr Common.Save}" Command="{Binding SaveBaseUrlCommand}" />
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding Enabled}">
            <Grid>
-            <Button Classes="action" Margin="0" Content="Test" Command="{Binding TestCommand}" AutomationProperties.Name="{Binding Name, StringFormat='Test {0}'}" />
+            <Button Classes="action" Margin="0" Content="{vm:Tr Providers.Test}" Command="{Binding TestCommand}" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Providers.Test2}" />
             <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding TestCommand.IsRunning}" />
            </Grid>
            <TextBlock Text="{Binding TestResult}" Classes="note" Classes.warn="{Binding TestFailed}" Classes.good="{Binding !TestFailed}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420" />

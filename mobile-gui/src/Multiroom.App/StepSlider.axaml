@@ -5,12 +5,12 @@
  <StackPanel Classes="field">
   <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="{Binding Label}" /><TextBlock Grid.Column="1" Text="{Binding Text}" FontWeight="SemiBold" /></Grid>
   <Grid ColumnDefinitions="Auto,*,Auto">
-   <Button Classes="mute" Command="{Binding DownCommand}" AutomationProperties.Name="{Binding Label, StringFormat='{}{0}: less'}">
+   <Button Classes="mute" Command="{Binding DownCommand}" AutomationProperties.Name="{Binding Label, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=StepSlider.Less}">
     <Path Classes="speaker" Data="M 5,10 L 15,10" />
    </Button>
    <!-- Its range and value are set in StepSlider.axaml.cs, the range first: a value bound before its range is clamped. -->
    <Slider x:Name="Bar" Grid.Column="1" Margin="10,-8" IsSnapToTickEnabled="True" AutomationProperties.Name="{Binding Label}" />
-   <Button Grid.Column="2" Classes="mute" Command="{Binding UpCommand}" AutomationProperties.Name="{Binding Label, StringFormat='{}{0}: more'}">
+   <Button Grid.Column="2" Classes="mute" Command="{Binding UpCommand}" AutomationProperties.Name="{Binding Label, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=StepSlider.More}">
     <Path Classes="speaker" Data="M 5,10 L 15,10 M 10,5 L 10,15" />
    </Button>
   </Grid>

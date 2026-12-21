@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -12,15 +13,15 @@ public sealed partial class InputGesture : ObservableObject
     public InputGesture(string input, string gesture, JsonElement binding, IReadOnlyList<SettingOption> actions, Action<InputGesture> changed)
     {
         Input = input; Gesture = gesture; Actions = actions; _changed = changed;
-        Label = gesture switch { "click" => "Click", "doubleClick" => "Double click", "longPress" => "Long press", "clockwise" => "Turn right",
-            "counterClockwise" => "Turn left", _ => ClientDetailViewModel.Words(gesture) };
+        Label = gesture switch { "click" => Loc.T("Inputs.Click"), "doubleClick" => Loc.T("Inputs.DoubleClick"), "longPress" => Loc.T("Inputs.LongPress"),
+            "clockwise" => Loc.T("Inputs.TurnRight"), "counterClockwise" => Loc.T("Inputs.TurnLeft"), _ => ClientDetailViewModel.Words(gesture) };
         var action = ClientRow.Text(binding, "action") ?? "none";
         _action = actions.FirstOrDefault(a => a.Value == action) ?? actions[0];
         _amount = Math.Round((ClientRow.Number(binding, "step") ?? ClientRow.Number(binding, "value") ?? (action == "setVolume" ? .3 : .02)) * 100);
         _scope = Scopes.FirstOrDefault(s => s.Value == ClientRow.Text(binding, "scope")) ?? Scopes[0];
         _loaded = true;
     }
-    public static IReadOnlyList<SettingOption> Scopes { get; } = [new("room", "Room"), new("zone", "Zone")];
+    public static IReadOnlyList<SettingOption> Scopes { get; } = [new("room", "Inputs.Room"), new("zone", "Inputs.Zone")];
     private readonly Action<InputGesture> _changed;
     private readonly bool _loaded;
     public string Input { get; }
@@ -33,7 +34,7 @@ public sealed partial class InputGesture : ObservableObject
     public bool UsesStep => Action.Value is "volumeUp" or "volumeDown";
     public bool UsesValue => Action.Value == "setVolume";
     public bool UsesScope => UsesStep || UsesValue || Action.Value == "toggleMute";
-    public string AmountText => UsesStep ? $"Step {Amount:0} %" : $"Volume {Amount:0} %";
+    public string AmountText => Loc.T(UsesStep ? "Inputs.Step" : "Inputs.Volume", Amount.ToString("0", CultureInfo.CurrentCulture));
     partial void OnActionChanged(SettingOption value)
     {
         if (!_loaded) return;
@@ -56,7 +57,7 @@ public sealed partial class InputGesture : ObservableObject
 public sealed record ClientInput(string Id, string Kind, IReadOnlyList<InputGesture> Gestures)
 {
     public string Title => Id;
-    public string Detail => Kind == "encoder" ? "Encoder" : "Button";
+    public string Detail => Loc.T(Kind == "encoder" ? "Inputs.Encoder" : "Inputs.Button");
 }
 
 // Buttons & encoders: shown only for a client that has any.
@@ -72,9 +73,9 @@ public sealed partial class ClientDetailViewModel
         : char.ToUpperInvariant(value[0]) + System.Text.RegularExpressions.Regex.Replace(value[1..], "([a-z])([A-Z0-9])", "$1 $2").ToLowerInvariant();
     private static string ActionLabel(string value) => value switch
     {
-        "none" => "Nothing", "togglePause" => "Play / pause", "toggleMute" => "Mute on / off", "setVolume" => "Set volume",
-        "standbyOn" => "Standby", "standbyOff" => "Wake", "toggleStandby" => "Standby on / off", "btModeRec" => "Bluetooth: phone",
-        "btModePlay" => "Bluetooth: headphones", _ when value.StartsWith("action", StringComparison.Ordinal) => $"User action {value[6..]}",
+        "none" => "Inputs.Nothing", "togglePause" => "Inputs.PlayPause", "toggleMute" => "Inputs.MuteToggle", "setVolume" => "Inputs.SetVolume",
+        "standbyOn" => "Inputs.Standby", "standbyOff" => "Inputs.Wake", "toggleStandby" => "Inputs.StandbyToggle", "btModeRec" => "Inputs.BtPhone",
+        "btModePlay" => "Inputs.BtHeadphones", _ when value.StartsWith("action", StringComparison.Ordinal) => Loc.T("Inputs.UserAction", value[6..]),
         _ => Words(value),
     };
     // From the room's snapshot, while none of its own changes is on its way.

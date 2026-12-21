@@ -31,6 +31,16 @@ public partial class ShellViewModel : ObservableObject
     private readonly List<string> _history = [];
     public IReadOnlyList<string> Pages { get; } = ["Home", "Search", "Browse", "Playlists", "My stations", "Timed plays", "Favourites", "Recommendations", "Queue", "Clients", "Client", "Providers", "Updates", "Assistant", "Now Playing", "Volume", "Zone Setup", "Settings", "Servers", "Server"];
     // The menu's pages, for now only these; the others are reached from the header, the zone bar and Home.
+    // Another language: every text the shell and its pages' models give is read again (the menu's names follow
+    // Language).
+    private readonly Action _relocalize;
+    private void Relocalize()
+    {
+        OnPropertyChanged(string.Empty);
+        foreach (var page in new Action[] { Playback.Relocalize, Browser.Relocalize, Search.Relocalize, Collections.Relocalize, Clients.Relocalize,
+            Clients.Detail.Relocalize, Clients.Detail.Eq.Relocalize, Settings.Relocalize, ProviderSettings.Relocalize, Playlists.Relocalize,
+            Stations.Relocalize, TimedPlays.Relocalize, Updates.Relocalize, Assistant.Relocalize, Servers.Relocalize, Home.Relocalize }) page();
+    }
     public IReadOnlyList<string> MenuPages { get; } = ["Home", "Browse", "Playlists", "My stations", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"];
     // The menu: the hamburger opens a rail of icons beside the page, open until the hamburger closes it; its
     // first entry expands it with the pages' names, folded again once a page is picked.
@@ -70,6 +80,9 @@ public partial class ShellViewModel : ObservableObject
         _discovery = discovery ?? ServerDiscovery.BrowseAsync;
         _preferencesPath = preferencesPath ?? Preferences.DefaultPath;
         _newClient = clientFactory ?? ((address, token) => new MultiroomClient(address, token));
+        // The language before any text is made: the one picked, else the phone's.
+        _chosenLanguage = Preferences.ReadLanguage(_preferencesPath);
+        Loc.Use(_chosenLanguage ?? Loc.SystemLanguage());
         Playback = new(WriteAsync);
         Browser = new(ReadAsync, () => Playback.SelectedZone, Playback.ZoneNameOf);
         Search = new(ReadAsync);
@@ -152,7 +165,7 @@ public partial class ShellViewModel : ObservableObject
         Browser.SheetRequested += item => Home.OpenSheetCommand.Execute(item);
         Browser.MarksChanged += () => _ = Home.RefreshAsync();
         // Update zone closes Zone Setup.
-        Playback.AutoFillSwitched += on => Notify(on ? "AI proposals activated" : "AI proposals deactivated");
+        Playback.AutoFillSwitched += on => Notify(Loc.T(on ? "Shell.ProposalsOn" : "Shell.ProposalsOff"));
         Playback.MembershipSaved += () => { if (IsZoneSetup && !GoBack()) SelectedPage = "Home"; };
         Playback.PropertyChanged += (_, args) =>
         {
@@ -160,18 +173,19 @@ public partial class ShellViewModel : ObservableObject
             if (args.PropertyName == nameof(Playback.HasZone)) OnPropertyChanged(nameof(ShowZoneBar));
             if (args.PropertyName == nameof(Playback.CurrentMarkItem) && IsNowPlaying && _session is not null) _ = RefreshCurrentMarksAsync();
         };
+        Loc.Watch(_relocalize = Relocalize);
     }
     [ObservableProperty] private string _selectedPage = "Servers";
     [ObservableProperty] private string _address = "http://127.0.0.1:4725";
     [ObservableProperty] private string _token = "";
-    [ObservableProperty] private string _connection = "Not connected";
+    [ObservableProperty] private string _connection = Loc.T("Shell.NotConnected");
     [ObservableProperty] private string _error = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowTopProgress))] private bool _isBusy;
     [ObservableProperty] private bool _isWide;
     [ObservableProperty] private bool _isCompact;
     [ObservableProperty] private bool _connected;
     [ObservableProperty] private IReadOnlyList<ProviderView> _providers = [];
-    public string Heading => IsClient ? Clients.Detail.Heading : IsPlaylists ? Playlists.Heading : IsStations ? Stations.Heading : IsTimedPlays ? TimedPlays.PageHeading : Sectioned?.Heading ?? SelectedPage;
+    public string Heading => IsClient ? Clients.Detail.Heading : IsPlaylists ? Playlists.Heading : IsStations ? Stations.Heading : IsTimedPlays ? TimedPlays.PageHeading : Sectioned?.Heading ?? Loc.T("Page." + SelectedPage);
     public bool IsHome => SelectedPage == "Home";
     public bool IsSettings => SelectedPage == "Server";
     public bool IsServers => SelectedPage == "Servers";
@@ -236,6 +250,20 @@ public partial class ShellViewModel : ObservableObject
         if (!value) Assistant.StepsOpen = false;
         if (value != (_stored?.ShowCommandSteps ?? true)) _ = SavePreferencesAsync();
     }
+    // The app's language (Settings → App, first): the phone's until one is picked, which is saved with the preferences.
+    public IReadOnlyList<Loc.Language> Languages => Loc.Languages;
+    private string? _chosenLanguage;
+    public Loc.Language Language
+    {
+        get => Loc.Languages.First(l => l.Code == Loc.Current);
+        set
+        {
+            if (value is null || value.Code == Loc.Current) return;
+            _chosenLanguage = value.Code;
+            Loc.Use(value.Code);
+            _ = SavePreferencesAsync();
+        }
+    }
     public AssistantViewModel Assistant { get; }
     public bool IsAssistant => SelectedPage == "Assistant";
     // The header's microphone: a command to Galdrun, the page staying as it is (talks are the Assistant page's).
@@ -296,8 +324,8 @@ public partial class ShellViewModel : ObservableObject
         _searching = (serverId, startup);
         var ct = search.Token;
         IsConnecting = true; ShowManual = false;
-        ConnectingText = serverId is not null ? $"Connecting to {DiscoveredServer.DisplayName(serverId)}…"
-            : startup ? "Searching for server…" : $"Connecting to {HostOf(_connectedAddress ?? Address)}…";
+        ConnectingText = serverId is not null ? Loc.T("Shell.ConnectingTo", DiscoveredServer.DisplayName(serverId))
+            : startup ? Loc.T("Shell.SearchingForServer") : Loc.T("Shell.ConnectingTo", HostOf(_connectedAddress ?? Address));
         _manualTimer = DispatcherTimer.RunOnce(() => { if (_search == search) ShowManual = true; }, SplashTime);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         TimeSpan? triedStored = null;
@@ -361,7 +389,7 @@ public partial class ShellViewModel : ObservableObject
     // Pending news from the server, behind the header bar's info icon instead of in a page.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasInfo))] private string _info = "";
     public bool HasInfo => Info.Length != 0;
-    public const string LibraryUpdating = "Your library is being updated. New music shows up by itself once it is done.";
+    public static string LibraryUpdating => Loc.T("Shell.LibraryUpdating");
     // The indexer's count of new or changed files and its passes, as last seen (none before the first
     // indexer.progress), and while an update shows, the pass that must end before the pages are read again.
     private long? _libraryChanges;
@@ -512,7 +540,7 @@ public partial class ShellViewModel : ObservableObject
     private async Task ConnectAsync()
     {
         Address = ManualAddress(Address);
-        ConnectingText = $"Connecting to {HostOf(Address)}…"; ShowManual = false; IsConnecting = true;
+        ConnectingText = Loc.T("Shell.ConnectingTo", HostOf(Address)); ShowManual = false; IsConnecting = true;
         try { await ConnectCoreAsync(null); }
         finally { IsConnecting = false; }
     }
@@ -558,21 +586,21 @@ public partial class ShellViewModel : ObservableObject
             var artworkFolder = Path.Combine(Path.GetDirectoryName(_preferencesPath)!, "Artwork", Convert.ToHexStringLower(
                 System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(serverId ?? client.BaseUri.Authority)))[..16]);
             Browser.Artwork = new ArtworkCache(client, artworkFolder); Playback.Artwork = Search.Artwork = Clients.Artwork = Browser.Artwork;
-            Connection = "Connecting…"; Connected = false;
+            Connection = Loc.T("Shell.Connecting"); Connected = false;
             // A server that does not answer fails after ConnectTimeout, reported as too slow (RunAsync).
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(ConnectTimeout);
             var status = await client.StatusAsync(timeout.Token);
             Providers = await client.ProvidersAsync(timeout.Token);
             ct.ThrowIfCancellationRequested();
-            Connection = status.Core.Connected ? "Connected" : "Server online · audio core offline"; Connected = true;
+            Connection = Loc.T(status.Core.Connected ? "Shell.Connected" : "Shell.CoreOffline"); Connected = true;
             _connectedAddress = client.BaseUri.AbsoluteUri;
             session.ConnectionChanged += online => Dispatch(session, () =>
             {
                 // The stream reports every failed retry; the search starts once, when the connection goes. The session
                 // keeps reconnecting meanwhile; the search finds the server again if it comes back at another address.
                 var lost = !online && Connected;
-                Connected = online; Connection = online ? "Connected" : "Reconnecting… · showing last state";
+                Connected = online; Connection = Loc.T(online ? "Shell.Connected" : "Shell.Reconnecting");
                 if (lost)
                 {
                     _lostTimer?.Dispose();
@@ -639,7 +667,7 @@ public partial class ShellViewModel : ObservableObject
         await Updates.RefreshCountAsync(force: true);
         if (_updatesAnnounced || Updates.Available == 0) return;
         _updatesAnnounced = true;
-        Notify("Updates available.");
+        Notify(Loc.T("Shell.UpdatesAvailable"));
     }
     private void RefreshShownPage()
     {
@@ -667,14 +695,14 @@ public partial class ShellViewModel : ObservableObject
         var ct = _page.Token;
         _pending++; IsBusy = true; Error = "";
         try { await action(ct); }
-        catch (OperationCanceledException) { if (!ct.IsCancellationRequested) Error = "The server took too long to respond. Try again."; }
-        catch (ApiException e) { if (!ct.IsCancellationRequested) { Error = e.Message; if (e.Status == System.Net.HttpStatusCode.Unauthorized) Connection = "Authorization required"; } }
+        catch (OperationCanceledException) { if (!ct.IsCancellationRequested) Error = Loc.T("Shell.TooSlow"); }
+        catch (ApiException e) { if (!ct.IsCancellationRequested) { Error = e.Message; if (e.Status == System.Net.HttpStatusCode.Unauthorized) Connection = Loc.T("Shell.AuthorizationRequired"); } }
         catch (ArgumentException e) { if (!ct.IsCancellationRequested) Error = e.Message; }
         catch (HttpRequestException e)
         {
             // The cause, for the device log (adb logcat): the note says only that the server was not reached.
             Console.Error.WriteLine($"galdrun: request failed: {e}");
-            if (!ct.IsCancellationRequested) { Error = "Cannot reach the server. Check its address and network connection."; Connection = "Unavailable"; }
+            if (!ct.IsCancellationRequested) { Error = Loc.T("Shell.CannotReach"); Connection = Loc.T("Shell.Unavailable"); }
         }
         finally { IsBusy = --_pending != 0; }
     }
@@ -701,7 +729,7 @@ public partial class ShellViewModel : ObservableObject
         var previous = _session; _session = null; HasSession = false;
         if (previous is not null) await previous.DisposeAsync();
         StopSearch(); _lostFrom = null; _lostTimer?.Dispose(); _lostTimer = null;
-        Connection = "Not connected"; Connected = false; Info = ""; _libraryChanges = null; _libraryUntilPass = null;
+        Connection = Loc.T("Shell.NotConnected"); Connected = false; Info = ""; _libraryChanges = null; _libraryUntilPass = null;
     }
     public async Task InitializeAsync()
     {
@@ -726,7 +754,7 @@ public partial class ShellViewModel : ObservableObject
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
-        { Error = "Saved preferences could not be read. Enter the server address to reconnect."; }
+        { Error = Loc.T("Shell.PreferencesUnreadable"); }
         // A remembered server is found again by its id; a first start connects the one server found, or opens the
         // picker for several. The search runs on by itself, behind the connecting page.
         _ = SearchAsync(preferences?.ServerId, startup: true);
@@ -737,13 +765,14 @@ public partial class ShellViewModel : ObservableObject
     {
         // Not connected, a setting changes alone: the server remembered stays.
         var settings = _connectedAddress is { } address
-            ? new Preferences(address, Playback.SelectedZone ?? Playback.PreferredZone, _connectedServerId, ShowPerformance, PlayNowKeepsQueue, RecentSearches, ShowAssistant, ShowCommandSteps, CloseMenuOnPick, ClearStopsPlaying)
+            ? new Preferences(address, Playback.SelectedZone ?? Playback.PreferredZone, _connectedServerId, ShowPerformance, PlayNowKeepsQueue, RecentSearches, ShowAssistant, ShowCommandSteps, CloseMenuOnPick, ClearStopsPlaying, _chosenLanguage)
             : (_stored ?? new Preferences(Address)) with { ShowPerformance = ShowPerformance, PlayNowKeepsQueue = PlayNowKeepsQueue, RecentSearches = RecentSearches,
-                ShowAssistant = ShowAssistant, ShowCommandSteps = ShowCommandSteps, CloseMenuOnPick = CloseMenuOnPick, ClearStopsPlaying = ClearStopsPlaying };
+                ShowAssistant = ShowAssistant, ShowCommandSteps = ShowCommandSteps, CloseMenuOnPick = CloseMenuOnPick, ClearStopsPlaying = ClearStopsPlaying,
+                Language = _chosenLanguage };
         await _settings.WaitAsync();
         try { await settings.SaveAsync(_preferencesPath, CancellationToken.None); _stored = settings; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        { Error = _connectedAddress is null ? "Settings could not be saved." : "Connected, but server preferences could not be saved."; }
+        { Error = Loc.T(_connectedAddress is null ? "Shell.SettingsNotSaved" : "Shell.ServerPreferencesNotSaved"); }
         finally { _settings.Release(); }
     }
 }

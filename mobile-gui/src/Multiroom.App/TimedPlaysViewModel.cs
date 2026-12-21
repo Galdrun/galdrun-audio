@@ -57,21 +57,21 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
     public const int Midnight = 24 * 60;
     private static readonly DayOfWeek[] Week = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
     private readonly Func<IReadOnlyList<RoomView>> _rooms;
-    public override string Title => "Timed plays";
+    public override string Title => Loc.T("Page.Timed plays");
 
     public TimedPlaysViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<IReadOnlyList<RoomView>> rooms) : base(execute)
     {
         _rooms = rooms;
-        FadeIn = new("Fade in", 0, 120, 1, "s", _ => Save());
-        FadeOut = new("Fade out", 0, 120, 1, "s", _ => Save());
-        Volume = new("Zone volume", 0, 100, 1, "%", _ => Save(), "The zone's volume while it plays (a block may set its own).");
-        BlockVolume = new("Volume", 0, 100, 1, "%");
-        foreach (var day in Week) Days.Add(new TimedDay(day, CultureInfo.InvariantCulture.DateTimeFormat.GetDayName(day)));
+        FadeIn = new(Loc.T("TimedPlays.FadeIn"), 0, 120, 1, "s", _ => Save());
+        FadeOut = new(Loc.T("TimedPlays.FadeOut"), 0, 120, 1, "s", _ => Save());
+        Volume = new(Loc.T("TimedPlays.ZoneVolume"), 0, 100, 1, "%", _ => Save(), Loc.T("TimedPlays.ZoneVolumeHint"));
+        BlockVolume = new(Loc.T("TimedPlays.Volume"), 0, 100, 1, "%");
+        foreach (var day in Week) Days.Add(new TimedDay(day, Loc.Culture.DateTimeFormat.GetDayName(day)));
     }
 
     // Day names in English, as the rest of the app (not the phone's language).
     public static string Clock(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
-    private static string Short(DayOfWeek day) => CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedDayName(day);
+    private static string Short(DayOfWeek day) => Loc.Culture.DateTimeFormat.GetAbbreviatedDayName(day);
 
     // --- The list -----------------------------------------------------------------------------------------------
     public ObservableCollection<TimedPlayRow> Rows { get; } = [];
@@ -94,16 +94,16 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
     private TimedPlayRow RowOf(TimedPlay play)
     {
         var d = play.Definition;
-        var playlist = _playlists.FirstOrDefault(p => p.Id == d.Playlist)?.Name ?? "No playlist";
+        var playlist = _playlists.FirstOrDefault(p => p.Id == d.Playlist)?.Name ?? Loc.T("TimedPlays.NoPlaylist");
         var rooms = d.Rooms?.Count ?? 0;
-        var summary = $"{playlist} · {(rooms == 1 ? "1 room" : $"{rooms} rooms")}";
+        var summary = $"{playlist} · {(rooms == 1 ? Loc.T("Common.OneRoom") : Loc.T("Common.Rooms", rooms))}";
         var blocks = d.Blocks ?? [];
         return new TimedPlayRow(play, summary, WeekText(blocks), [.. Week.Select(day => new DayMark(Short(day)[..1], blocks.Any(b => b.Day == day && b.Enabled)))], Switch);
     }
     // The week in words: days with the same times together, runs of days as a range ("Mon–Fri 07:00–08:30").
     private static string WeekText(IReadOnlyList<TimedPlayBlock> blocks)
     {
-        if (blocks.Count == 0) return "No times yet";
+        if (blocks.Count == 0) return Loc.T("TimedPlays.NoTimesYet");
         var parts = new List<string>();
         foreach (var times in blocks.Where(b => b.Enabled).GroupBy(b => (b.Start, b.End)).OrderBy(g => g.Key.Start))
         {
@@ -118,7 +118,7 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
             }
             parts.Add($"{string.Join(", ", ranges)} {Clock(times.Key.Start)}–{Clock(times.Key.End)}");
         }
-        return parts.Count == 0 ? "Every time switched off" : string.Join(" · ", parts);
+        return parts.Count == 0 ? Loc.T("TimedPlays.AllOff") : string.Join(" · ", parts);
     }
     private void Switch(TimedPlayRow row, bool enabled) =>
         _ = Execute(async (api, ct) => Replace(await api.SaveTimedPlayAsync(row.Id, row.Play.Definition with { Enabled = enabled }, ct)));
@@ -131,7 +131,7 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
 
     [RelayCommand] private Task NewAsync() => Execute(async (api, ct) =>
     {
-        var created = await api.AddTimedPlayAsync(new TimedPlayDefinition("Timed play"), ct);
+        var created = await api.AddTimedPlayAsync(new TimedPlayDefinition(Loc.T("TimedPlays.DefaultName")), ct);
         Rows.Add(RowOf(created)); IsEmpty = false;
         Show(created);
     });
@@ -159,13 +159,13 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
     public StepValue Volume { get; }
     [ObservableProperty] private bool _autoFill;
     [ObservableProperty] private bool _shuffle;
-    public IReadOnlyList<SettingOption> RepeatChoices { get; } = [new("off", "Off"), new("all", "All"), new("one", "One")];
+    public IReadOnlyList<SettingOption> RepeatChoices { get; } = [new("off", "TimedPlays.RepeatOff"), new("all", "TimedPlays.RepeatAll"), new("one", "TimedPlays.RepeatOne")];
     [ObservableProperty] private SettingOption? _selectedRepeat;
     public StepValue FadeIn { get; }
     public StepValue FadeOut { get; }
     public ObservableCollection<TimedDay> Days { get; } = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DeleteLabel))] private bool _confirmDelete;
-    public string DeleteLabel => ConfirmDelete ? "Sure? Delete this timed play" : "Delete timed play";
+    public string DeleteLabel => Loc.T(ConfirmDelete ? "TimedPlays.SureDelete" : "TimedPlays.Delete");
 
     private void Show(TimedPlay play)
     {
@@ -256,13 +256,13 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
     [RelayCommand] private void AddBlock(TimedDay day)
     {
         var start = day.Blocks.Count == 0 ? 7 * 60 : day.Blocks.Max(b => b.Block.End);
-        if (start >= Midnight) { BlockNote = $"{day.Name} is full up to midnight."; return; }
+        if (start >= Midnight) { BlockNote = Loc.T("TimedPlays.DayFull", day.Name); return; }
         OpenBlock(day.Day, null, new TimedPlayBlock(day.Day, start, Math.Min(start + 60, Midnight), Volume: Volume.Value / 100));
     }
     private void OpenBlock(DayOfWeek day, TimedBlock? editing, TimedPlayBlock block)
     {
         _editing = editing; _editDay = day;
-        BlockTitle = (editing is null ? "New time on " : "") + CultureInfo.InvariantCulture.DateTimeFormat.GetDayName(day);
+        BlockTitle = editing is null ? Loc.T("TimedPlays.NewTimeOn", Loc.Culture.DateTimeFormat.GetDayName(day)) : Loc.Culture.DateTimeFormat.GetDayName(day);
         EditFrom = block.Start; EditTo = block.End; EditingTo = false;
         BlockEnabled = block.Enabled; BlockResume = block.Resume; BlockOwnVolume = block.OverrideVolume;
         BlockVolume.Load(Math.Round(block.Volume * 100));
@@ -290,9 +290,9 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
         foreach (var minute in Minutes) minute.Selected = minute.Value == time % 60;
     }
     private string? BlockProblem() =>
-        EditTo <= EditFrom ? "It must end after it starts."
+        EditTo <= EditFrom ? Loc.T("TimedPlays.EndAfterStart")
         : Days.First(d => d.Day == _editDay).Blocks.Any(b => b != _editing && b.Block.Start < EditTo && EditFrom < b.Block.End)
-            ? "It overlaps another time of this day." : null;
+            ? Loc.T("TimedPlays.Overlaps") : null;
 
     [RelayCommand] private void CancelBlock() => BlockDialog = false;
     [RelayCommand] private void SaveBlock()
@@ -319,8 +319,8 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
     [RelayCommand] private void AskCopy(TimedBlock block)
     {
         _copySource = block;
-        CopyTitle = $"Copy {block.Text} ({CultureInfo.InvariantCulture.DateTimeFormat.GetDayName(block.Block.Day)}) to";
-        CopyDays = [.. Week.Where(d => d != block.Block.Day).Select(d => new CopyDay(d, CultureInfo.InvariantCulture.DateTimeFormat.GetDayName(d)))];
+        CopyTitle = Loc.T("TimedPlays.CopyTo", block.Text, Loc.Culture.DateTimeFormat.GetDayName(block.Block.Day));
+        CopyDays = [.. Week.Where(d => d != block.Block.Day).Select(d => new CopyDay(d, Loc.Culture.DateTimeFormat.GetDayName(d)))];
         CopyDialog = true;
     }
     [RelayCommand] private void CopyPick(string which)
@@ -347,7 +347,7 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
             var copy = new TimedBlock(source with { Day = target.Day });
             day.Blocks.Insert(day.Blocks.Count(b => b.Block.Start < source.Start), copy);
         }
-        BlockNote = skipped.Count == 0 ? "" : $"Not copied to {string.Join(", ", skipped)}: a time there overlaps.";
+        BlockNote = skipped.Count == 0 ? "" : Loc.T("TimedPlays.NotCopied", string.Join(", ", skipped));
         Save();
     }
 

@@ -18,8 +18,8 @@ public partial class ClientDetailView : UserControl
         if (DataContext is not ClientDetailViewModel model || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage) return;
         var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Room picture", AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("Pictures") { Patterns = ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp"], MimeTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"] }],
+            Title = Loc.T("ClientDetail.RoomPicture"), AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(Loc.T("ClientDetail.Pictures")) { Patterns = ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp"], MimeTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"] }],
         });
         if (files is not [var file]) return;
         var type = Path.GetExtension(file.Name).ToLowerInvariant() switch { ".png" => "image/png", ".gif" => "image/gif", ".webp" => "image/webp", _ => "image/jpeg" };

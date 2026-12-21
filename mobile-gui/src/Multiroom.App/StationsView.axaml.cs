@@ -9,7 +9,7 @@ namespace Multiroom.App;
 // import is read into the import's text.
 public partial class StationsView : UserControl
 {
-    private static readonly FilePickerFileType Playlist = new("M3U or PLS")
+    private static readonly FilePickerFileType Playlist = new(Loc.T("Stations.PlaylistFileType"))
     {
         Patterns = ["*.m3u", "*.m3u8", "*.pls"], MimeTypes = ["audio/x-mpegurl", "audio/mpegurl", "audio/x-scpls", "application/vnd.apple.mpegurl", "text/plain"],
     };
@@ -30,7 +30,7 @@ public partial class StationsView : UserControl
     private async void ChooseImportFile(object? sender, RoutedEventArgs e)
     {
         if (Model is not { } model || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storage) return;
-        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "M3U or PLS file", AllowMultiple = false, FileTypeFilter = [Playlist, FilePickerFileTypes.All] });
+        var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = Loc.T("Stations.PlaylistFileTitle"), AllowMultiple = false, FileTypeFilter = [Playlist, FilePickerFileTypes.All] });
         if (files is not [var file]) return;
         try
         {
@@ -38,6 +38,6 @@ public partial class StationsView : UserControl
             using var reader = new StreamReader(stream);
             model.ImportText = await reader.ReadToEndAsync();
         }
-        catch (IOException ex) { model.ImportText = ""; await model.ReportError($"Could not read the file: {ex.Message}"); }
+        catch (IOException ex) { model.ImportText = ""; await model.ReportError(Loc.T("Common.CouldNotReadFile", ex.Message)); }
     }
 }

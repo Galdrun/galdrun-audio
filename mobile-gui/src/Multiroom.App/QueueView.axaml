@@ -39,9 +39,9 @@
       and length; the playing row is lit. A tap plays a row. In Edit a tap marks a row and its grip moves it. -->
  <Grid>
   <!-- Rows of one height, made once and given item after item while scrolling (RecyclingRowPanel). -->
-  <ScrollViewer x:Name="QueueScroll" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Queue">
+  <ScrollViewer x:Name="QueueScroll" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{vm:Tr Common.Queue}">
    <vm:RecyclingRowPanel x:Name="QueueList" ItemsSource="{Binding Items}" />
   </ScrollViewer>
-  <TextBlock Text="Your queue is empty. Choose music from a source." IsVisible="{Binding IsEmpty}" Classes="muted" TextWrapping="Wrap" Margin="8" />
+  <TextBlock Text="{vm:Tr Queue.YourQueueIsEmptyChooseMusic}" IsVisible="{Binding IsEmpty}" Classes="muted" TextWrapping="Wrap" Margin="8" />
  </Grid>
 </UserControl>

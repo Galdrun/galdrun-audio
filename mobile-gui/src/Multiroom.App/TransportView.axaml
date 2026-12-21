@@ -14,7 +14,7 @@
    <MultiBinding Converter="{x:Static BoolConverters.And}"><Binding Path="HasZone" /><Binding Path="!IsTransportPending" /></MultiBinding>
   </Grid.IsEnabled>
    <Button x:Name="PreviousButton" Grid.Column="1" TabIndex="1" Command="{Binding TransportCommand}" CommandParameter="previous" Width="44" Height="44" HorizontalAlignment="Center" VerticalAlignment="Center"
-    CornerRadius="22" Padding="10" AutomationProperties.Name="Previous" ToolTip.Tip="Previous">
+    CornerRadius="22" Padding="10" AutomationProperties.Name="{vm:Tr Transport.Previous}" ToolTip.Tip="{vm:Tr Transport.Previous}">
     <Path Data="M 3,3 L 6,3 L 6,21 L 3,21 Z M 21,3 L 7,12 L 21,21 Z" Fill="#EEF1ED" Width="24" Height="24" />
    </Button>
    <Arc Classes="busy" Grid.Column="1" Width="44" Height="44" IsVisible="{Binding IsPreviousPending}" />
@@ -27,11 +27,11 @@
    </Button>
    <Arc Classes="busy" Grid.Column="2" Width="64" Height="64" IsVisible="{Binding PlayPauseCommand.IsRunning}" />
    <Button x:Name="NextButton" Grid.Column="3" TabIndex="3" Command="{Binding TransportCommand}" CommandParameter="next" Width="44" Height="44" HorizontalAlignment="Center" VerticalAlignment="Center"
-    CornerRadius="22" Padding="10" AutomationProperties.Name="Next" ToolTip.Tip="Next">
+    CornerRadius="22" Padding="10" AutomationProperties.Name="{vm:Tr Transport.Next}" ToolTip.Tip="{vm:Tr Transport.Next}">
     <Path Data="M 18,3 L 21,3 L 21,21 L 18,21 Z M 3,3 L 17,12 L 3,21 Z" Fill="#EEF1ED" Width="24" Height="24" />
    </Button>
    <Arc Classes="busy" Grid.Column="3" Width="44" Height="44" IsVisible="{Binding IsNextPending}" />
-   <Button x:Name="RepeatButton" Grid.Column="4" TabIndex="4" Command="{Binding RepeatCommand}" Width="44" Height="44" CornerRadius="22" Padding="10" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding Repeat, StringFormat='Repeat: {0}'}" ToolTip.Tip="{Binding Repeat, StringFormat='Repeat: {0}'}">
+   <Button x:Name="RepeatButton" Grid.Column="4" TabIndex="4" Command="{Binding RepeatCommand}" Width="44" Height="44" CornerRadius="22" Padding="10" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding RepeatLabel}" ToolTip.Tip="{Binding RepeatLabel}">
     <Grid Width="24" Height="24">
      <Path Data="M 3,10 L 3,7 Q 3,4 6,4 L 20,4 M 16,1 L 20,4 L 16,7 M 21,14 L 21,17 Q 21,20 18,20 L 4,20 M 8,17 L 4,20 L 8,23" Stroke="#EEF1ED" StrokeThickness="1.7" Opacity="0.5" IsVisible="{Binding !IsRepeatEnabled}" />
      <Path Data="M 3,10 L 3,7 Q 3,4 6,4 L 20,4 M 16,1 L 20,4 L 16,7 M 21,14 L 21,17 Q 21,20 18,20 L 4,20 M 8,17 L 4,20 L 8,23" Stroke="#CBEC97" StrokeThickness="1.7" IsVisible="{Binding IsRepeatEnabled}" />
@@ -39,7 +39,7 @@
     </Grid>
    </Button>
    <Arc Classes="busy" Grid.Column="4" Width="44" Height="44" IsVisible="{Binding RepeatCommand.IsRunning}" />
-   <ToggleButton x:Name="ShuffleButton" Grid.Column="0" TabIndex="0" IsChecked="{Binding Shuffle, Mode=OneWay}" Command="{Binding ShuffleCommand}" Width="44" Height="44" CornerRadius="22" Padding="10" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="Shuffle" ToolTip.Tip="Shuffle">
+   <ToggleButton x:Name="ShuffleButton" Grid.Column="0" TabIndex="0" IsChecked="{Binding Shuffle, Mode=OneWay}" Command="{Binding ShuffleCommand}" Width="44" Height="44" CornerRadius="22" Padding="10" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{vm:Tr Common.Shuffle}" ToolTip.Tip="{vm:Tr Common.Shuffle}">
     <Grid Width="24" Height="24">
      <Path Data="M 3,5 L 6,5 C 11,5 13,19 18,19 L 22,19 M 18,15 L 22,19 L 18,23 M 3,19 L 6,19 C 11,19 13,5 18,5 L 22,5 M 18,1 L 22,5 L 18,9" Stroke="#EEF1ED" StrokeThickness="1.7" Opacity="0.5" IsVisible="{Binding !Shuffle}" />
      <Path Data="M 3,5 L 6,5 C 11,5 13,19 18,19 L 22,19 M 18,15 L 22,19 L 18,23 M 3,19 L 6,19 C 11,19 13,5 18,5 L 22,5 M 18,1 L 22,5 L 18,9" Stroke="#CBEC97" StrokeThickness="1.7" IsVisible="{Binding Shuffle}" />

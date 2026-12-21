@@ -19,7 +19,7 @@
        </Border.Background>
        <StackPanel Spacing="1">
         <Border Classes="kind" IsVisible="{Binding Kind, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-         <TextBlock Text="{Binding Kind}" />
+         <TextBlock Text="{Binding Kind, Converter={x:Static vm:LocKey.Instance}, ConverterParameter=Kind.}" />
         </Border>
         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
         <TextBlock Text="{Binding Subtitle}" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="11" />
@@ -78,8 +78,8 @@
         </StackPanel>
         <!-- Laid out even while the shelf is empty (only hidden), so the header keeps the button's height and the
             shelves below do not move when covers come in. -->
-       <Button Grid.Column="1" Classes="seeall" Classes.none="{Binding IsEmpty}" IsEnabled="{Binding !IsEmpty}" Content="See all" Tag="{Binding}" Click="SeeAll"
-         Background="Transparent" AutomationProperties.Name="{Binding Title, StringFormat='See all {0}'}" />
+       <Button Grid.Column="1" Classes="seeall" Classes.none="{Binding IsEmpty}" IsEnabled="{Binding !IsEmpty}" Content="{vm:Tr Home.SeeAll}" Tag="{Binding}" Click="SeeAll"
+         Background="Transparent" AutomationProperties.Name="{Binding Title, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Home.SeeAll2}" />
        </Grid>
        <!-- One cover high whatever it holds, so the page never moves as shelves load: dummy covers while it is read
             (static: nothing animates), its "none" text once read and empty, else its covers. -->
@@ -98,7 +98,7 @@
         <Border><Path /></Border><Border><Path /></Border><Border><Path /></Border><Border><Path /></Border><Border><Path /></Border><Border><Path /></Border>
        </StackPanel>
        <Border IsVisible="{Binding ShowEmpty}" Classes="panel" VerticalAlignment="Stretch">
-        <TextBlock Text="{Binding Empty}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding EmptyText}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
        </Border>
        <ListBox ItemsSource="{Binding Items}" ItemTemplate="{StaticResource Cover}" Background="Transparent"
         IsVisible="{Binding !IsEmpty}" ScrollViewer.HorizontalScrollBarVisibility="Hidden" ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -127,7 +127,7 @@
     <Button x:Name="RefreshProposals" Grid.Column="2" IsVisible="{Binding Home.IsForYouOpen}" Command="{Binding Home.RefreshProposalsCommand}"
      Background="Transparent" BorderThickness="0" Padding="0" Width="40" Height="40" Margin="0,-8,0,-8"
      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-     AutomationProperties.Name="Ask for new proposals" ToolTip.Tip="Ask the AI for new proposals">
+     AutomationProperties.Name="{vm:Tr Home.AskForNewProposals}" ToolTip.Tip="{vm:Tr Home.AskTheAIForNewProposals}">
      <!-- The AI's sparkle (as For you's own icon) inside a renewing arrow; only the arrow turns. -->
      <Grid Classes="icon" Classes.running="{Binding Home.IsProposing}" Width="26" Height="26">
       <Path x:Name="RefreshProposalsIcon" Classes="refresh" Classes.running="{Binding Home.IsProposing}"
@@ -163,7 +163,7 @@
    <vm:CoverGrid x:Name="ShelfGrid" Grid.Row="3" ItemsSource="{Binding Home.OpenShelf.Shown, FallbackValue={x:Null}}" RowsMargin="16,0,2,16" />
   </Grid>
   <!-- Shown while "See all" lays out its covers, which takes a moment on a phone. -->
-  <Border x:Name="ShelfLoading" IsVisible="False" Background="#B0101315" AutomationProperties.Name="Loading">
+  <Border x:Name="ShelfLoading" IsVisible="False" Background="#B0101315" AutomationProperties.Name="{vm:Tr Common.Loading}">
    <!-- Its own visibility follows the shade's, so it only spins while shown (Arc.busy, App.axaml). -->
    <Arc Classes="busy" Width="48" Height="48" StrokeThickness="4" IsVisible="{Binding #ShelfLoading.IsVisible}" />
   </Border>

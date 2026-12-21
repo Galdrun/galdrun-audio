@@ -10,7 +10,7 @@
  <Grid RowDefinitions="*,Auto,Auto,Auto" Margin="0,4,0,8" Classes.edge="{Binding IsCompact}">
   <Viewbox x:Name="CoverSpace" Stretch="Uniform">
    <Button x:Name="CoverButton" Width="640" Height="640" Padding="0" Background="Transparent" Command="{Binding OpenCurrentSheetCommand}"
-    AutomationProperties.Name="Album cover: tap for actions, swipe to change zone" ToolTip.Tip="Tap for actions; swipe left or right to change zone">
+    AutomationProperties.Name="{vm:Tr NowPlaying.AlbumCoverTapForActionsSwipe}" ToolTip.Tip="{vm:Tr NowPlaying.TapForActionsSwipeLeftOr}">
     <Button.KeyBindings>
      <KeyBinding Gesture="Left" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="previous" />
      <KeyBinding Gesture="Right" Command="{Binding Playback.ChangeZoneCommand}" CommandParameter="next" />
@@ -43,7 +43,7 @@
    <StackPanel Grid.Row="2" Spacing="4" MaxWidth="650" Margin="16,0,16,12">
     <Slider x:Name="PositionSlider" Classes="seek" Minimum="0" Maximum="{Binding Playback.ProgressMaximum}"
      Value="{Binding Playback.ProgressSeconds, Mode=TwoWay}" IsEnabled="{Binding Playback.CanScrub}"
-     AutomationProperties.Name="Track position" />
+     AutomationProperties.Name="{vm:Tr Common.TrackPosition}" />
     <Grid ColumnDefinitions="*,*">
      <TextBlock x:Name="PositionLabel" Text="{Binding Playback.PositionText}" Classes="muted" />
      <TextBlock Grid.Column="1" Text="{Binding Playback.LengthText}" HorizontalAlignment="Right" Classes="muted" />

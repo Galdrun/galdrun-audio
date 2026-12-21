@@ -7,6 +7,8 @@ namespace Multiroom.App;
 
 public sealed partial class BrowserViewModel : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
     private readonly Func<string?> _zone;
     private readonly Func<string, string> _zoneName;
@@ -38,7 +40,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     { _execute = execute; _zone = zone; _zoneName = zoneName ?? (z => z); }
     public ObservableCollection<MediaRow> Items { get; } = [];
     [ObservableProperty] private MediaRow? _selectedItem;
-    [ObservableProperty] private string _title = "Your music";
+    [ObservableProperty] private string _title = Loc.T("Browser.YourMusic");
     [ObservableProperty] private string _filter = "";
     [ObservableProperty] private string? _sort;
     [ObservableProperty] private IReadOnlyList<string> _sorts = [];
@@ -212,9 +214,9 @@ public sealed partial class BrowserViewModel : ObservableObject
         get
         {
             var length = TimeSpan.FromTicks(AlbumTracks.Sum(t => t.Row.Track!.Duration?.Ticks ?? 0));
-            var count = AlbumTracks.Count == 1 ? "1 track" : $"{AlbumTracks.Count} tracks";
+            var count = AlbumTracks.Count == 1 ? Loc.T("Common.OneTrack") : Loc.T("Common.Tracks", AlbumTracks.Count);
             return length <= TimeSpan.Zero ? count
-                : $"{count} · {(length.TotalHours >= 1 ? $"{(int)length.TotalHours} h {length.Minutes} min" : $"{Math.Max(1, (int)Math.Round(length.TotalMinutes))} min")}";
+                : $"{count} · {(length.TotalHours >= 1 ? Loc.T("Common.HoursMinutes", (int)length.TotalHours, length.Minutes) : Loc.T("Common.Minutes", Math.Max(1, (int)Math.Round(length.TotalMinutes))))}";
         }
     }
     public bool CanMarkAlbum => AlbumMarks is not null;
@@ -277,7 +279,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     public void Reset()
     {
         Cancel(); _provider = null; _node = null; _history.Clear(); _offset = 0; ClearPage();
-        Title = "Your music"; Notice = ""; ResetOptions(); UpdateBreadcrumb(); NotifyPlace();
+        Title = Loc.T("Browser.YourMusic"); Notice = ""; ResetOptions(); UpdateBreadcrumb(); NotifyPlace();
     }
     // Another page opens empty, never showing the last one (an album, say) while it loads; a refresh keeps it.
     private void ClearPage()
@@ -335,7 +337,7 @@ public sealed partial class BrowserViewModel : ObservableObject
                     list.AddRange(section.Nodes.Select(n => MediaRow.From(n) with { Grid = section.Layout == BrowseLayout.Grid })); list.AddRange(MediaRow.From(section.Items));
                     // "More ..." only when the section shows part of its list.
                     if (section.More is { } more && (section.Total is not { } all || all > section.Nodes.Count + section.Items.Tracks.Count))
-                        list.Add(MediaRow.From(more) with { Title = $"More {section.Title}" });
+                        list.Add(MediaRow.From(more) with { Title = Loc.T("Browser.More", section.Title) });
                 }
                 rows = list;
                 if (!append) NewList();
@@ -448,11 +450,11 @@ public sealed partial class BrowserViewModel : ObservableObject
             Next: placement == "next");
         var answer = placement == "now" ? await PlayNow.PlayAsync(api, zone, request, KeepQueueOnPlayNow(), null, ct)
             : await api.QueueAsync(zone, request, ct);
-        Notice = "Added to " + _zoneName(zone);
+        Notice = Loc.T("Browser.AddedTo", _zoneName(zone));
         if (answer is { } json && json.TryGetProperty("refused", out var refused) && refused.GetArrayLength() > 0)
-            Notice += $" · {refused.GetArrayLength()} items refused by the server";
+            Notice += Loc.T("Common.ItemsRefusedByServer", refused.GetArrayLength());
         if (answer is { } response && response.TryGetProperty("truncated", out var truncated) && truncated.GetBoolean())
-            Notice += " · container exceeded the server's limit";
+            Notice += Loc.T("Browser.ContainerTooLarge");
         QueueChanged?.Invoke();
     });
     // "Play now" keeps the queue (PlayNow), as the app's settings say.

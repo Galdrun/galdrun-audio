@@ -14,6 +14,8 @@ public sealed partial class ServersViewModel(
     Func<DiscoveredServer, Task> connect,
     Func<TimeSpan, CancellationToken, IAsyncEnumerable<DiscoveredServer>>? browse = null) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<TimeSpan, CancellationToken, IAsyncEnumerable<DiscoveredServer>> _browse =
         browse ?? ServerDiscovery.BrowseAsync;
     private CancellationTokenSource _scan = new();
@@ -45,6 +47,7 @@ public sealed partial class ServersViewModel(
     }
 
     public void Cancel() => _scan.Cancel();
+    private string FoundText => Servers.Count == 1 ? Loc.T("Servers.OneFound") : Loc.T("Servers.Found", Servers.Count);
 
     // The servers the shell's search found, shown as a finished scan.
     public void Show(IEnumerable<DiscoveredServer> servers)
@@ -53,7 +56,7 @@ public sealed partial class ServersViewModel(
         Servers.Clear(); Warning = "";
         foreach (var server in servers) Apply(server);
         IsScanning = false;
-        ScanState = $"{Servers.Count} server{(Servers.Count == 1 ? "" : "s")} found.";
+        ScanState = FoundText;
         OnPropertyChanged(nameof(HasServers)); OnPropertyChanged(nameof(ShowEmpty));
     }
 
@@ -68,7 +71,7 @@ public sealed partial class ServersViewModel(
         OnPropertyChanged(nameof(HasServers));
         OnPropertyChanged(nameof(ShowEmpty));
         IsScanning = true;
-        ScanState = "Searching for Galdrun servers on this network…";
+        ScanState = Loc.T("Servers.Searching");
         try
         {
             await foreach (var server in _browse(window, token))
@@ -77,8 +80,8 @@ public sealed partial class ServersViewModel(
                 if (keepBrowsing is not null && !keepBrowsing(server)) break;
             }
             ScanState = Servers.Count == 0
-                ? "No servers answered. Check that a Galdrun server is running on this network, then scan again."
-                : $"{Servers.Count} server{(Servers.Count == 1 ? "" : "s")} found.";
+                ? Loc.T("Servers.NoneAnswered")
+                : FoundText;
         }
         catch (Exception e) when (e is OperationCanceledException or SocketException or ObjectDisposedException) { }
         finally { IsScanning = false; }

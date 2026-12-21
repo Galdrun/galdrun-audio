@@ -25,30 +25,30 @@
    <Grid ColumnDefinitions="56,*">
     <!-- Shows the picked source's icon (SearchScope.Icon). -->
     <Button x:Name="SourceTab" Classes="tab" Classes.selected="{Binding IsOneSource}" Padding="0" BorderThickness="0" Click="ChooseSource"
-     AutomationProperties.Name="{Binding Scope.Label, StringFormat='Source to search: {0}'}" ToolTip.Tip="{Binding Scope.Label}">
+     AutomationProperties.Name="{Binding Scope.Label, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Search.SourceToSearch}" ToolTip.Tip="{Binding Scope.Label}">
      <Path Data="{Binding Scope.IconGeometry}" Fill="{Binding Scope.IconFill}" Stroke="#EEF1ED" StrokeThickness="{Binding Scope.IconStroke}" StrokeJoin="Round" StrokeLineCap="Round"
       Width="24" Height="24" />
     </Button>
    <UniformGrid Grid.Column="1" Rows="1">
     <Button x:Name="TracksTab" Classes="tab" Classes.selected="{Binding IsTracks}"
-     Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Tracks}" AutomationProperties.Name="Search tracks">
-     <TextBlock Text="Tracks" />
+     Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Tracks}" AutomationProperties.Name="{vm:Tr Search.SearchTracks}">
+     <TextBlock Text="{vm:Tr Search.Tracks}" />
     </Button>
     <Button x:Name="ArtistsTab" Classes="tab" Classes.selected="{Binding IsArtists}"
-     Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Artists}" AutomationProperties.Name="Search artists">
-     <TextBlock Text="Artists" />
+     Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Artists}" AutomationProperties.Name="{vm:Tr Search.SearchArtists}">
+     <TextBlock Text="{vm:Tr Search.Artists}" />
     </Button>
     <Button x:Name="AlbumsTab" Classes="tab" Classes.selected="{Binding IsAlbums}"
-     Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Albums}" AutomationProperties.Name="Search albums">
-     <TextBlock Text="Albums" />
+     Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Albums}" AutomationProperties.Name="{vm:Tr Search.SearchAlbums}">
+     <TextBlock Text="{vm:Tr Search.Albums}" />
     </Button>
-    <Button x:Name="MoreTab" Classes="tab" Classes.selected="{Binding IsMore}" AutomationProperties.Name="More kinds to search">
+    <Button x:Name="MoreTab" Classes="tab" Classes.selected="{Binding IsMore}" AutomationProperties.Name="{vm:Tr Search.MoreKindsToSearch}">
      <TextBlock Text="{Binding MoreLabel}" TextTrimming="CharacterEllipsis" />
      <Button.Flyout>
       <MenuFlyout Placement="BottomEdgeAlignedRight">
-       <MenuItem Header="Radio" Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Radio}" />
-       <MenuItem Header="Audiobooks" Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Audiobooks}" />
-       <MenuItem Header="Playlists" Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Playlists}" />
+       <MenuItem Header="{vm:Tr Common.Radio}" Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Radio}" />
+       <MenuItem Header="{vm:Tr Search.Audiobooks}" Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Audiobooks}" />
+       <MenuItem Header="{vm:Tr Search.Playlists}" Command="{Binding ChooseKindCommand}" CommandParameter="{x:Static vm:SearchViewModel.Playlists}" />
       </MenuFlyout>
      </Button.Flyout>
     </Button>
@@ -56,7 +56,7 @@
    </Grid>
   </Border>
   <!-- The query, searched as it is typed; a ring turns in it while the search runs, else it can be cleared. -->
-  <TextBox x:Name="SearchBox" Grid.Row="1" Text="{Binding Query}" PlaceholderText="{Binding Kind.Placeholder}" AutomationProperties.Name="Search">
+  <TextBox x:Name="SearchBox" Grid.Row="1" Text="{Binding Query}" PlaceholderText="{Binding Kind.Placeholder}" AutomationProperties.Name="{vm:Tr Common.Search}">
    <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding SubmitCommand}" /></TextBox.KeyBindings>
    <TextBox.InnerLeftContent>
     <Path Data="M 10.5,3 A 7.5,7.5 0 1 1 10.5,18 A 7.5,7.5 0 1 1 10.5,3 M 16,16 L 21,21" Stroke="#9BA6A3" StrokeThickness="1.8" StrokeLineCap="Round"
@@ -65,7 +65,7 @@
    <TextBox.InnerRightContent>
     <Grid Width="40" VerticalAlignment="Center">
      <Arc x:Name="SearchBusy" Classes="busy" Width="20" Height="20" StrokeThickness="2.5" IsVisible="{Binding IsSearching}" />
-     <Button x:Name="ClearSearch" Classes="clear" Command="{Binding ClearCommand}" IsVisible="{Binding ShowClear}" AutomationProperties.Name="Clear search">
+     <Button x:Name="ClearSearch" Classes="clear" Command="{Binding ClearCommand}" IsVisible="{Binding ShowClear}" AutomationProperties.Name="{vm:Tr Search.ClearSearch}">
       <Path Data="M 6,6 L 18,18 M 18,6 L 6,18" Stroke="#9BA6A3" StrokeThickness="1.8" StrokeLineCap="Round" Width="24" Height="24" />
      </Button>
     </Grid>
@@ -77,7 +77,7 @@
   </StackPanel>
   <!-- The results (MediaList's rows); near the end the next page loads, a spinner as their last row. -->
   <vm:SearchList x:Name="ResultList" Grid.Row="3" ItemsSource="{Binding Results}" IsLoadingMore="{Binding IsLoadingMore}" />
-  <TextBlock Grid.Row="3" Text="Find music, radio and books in all your sources." IsVisible="{Binding !HasQuery}" Classes="muted"
+  <TextBlock Grid.Row="3" Text="{vm:Tr Search.FindMusicRadioAndBooksIn}" IsVisible="{Binding !HasQuery}" Classes="muted"
    TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" />
   <!-- The kind's recent searches, under the box while it is tapped into; a pick searches it again. The rows take no
        focus, so a tap on one keeps the box focused (the box closes them when it loses focus). -->
@@ -85,7 +85,7 @@
    <ItemsControl ItemsSource="{Binding RecentOfKind}">
     <ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String">
      <Button Classes="recent" Command="{Binding $parent[vm:SearchView].((vm:SearchViewModel)DataContext).PickRecentCommand}" CommandParameter="{Binding}"
-      AutomationProperties.Name="{Binding StringFormat='Search again for {0}'}">
+      AutomationProperties.Name="{Binding Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Search.SearchAgainFor}">
       <StackPanel Orientation="Horizontal" Spacing="12">
        <Path Data="M 12,3 A 9,9 0 1 1 3,12 M 12,7 L 12,12 L 15.5,14" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" Width="24" Height="24" VerticalAlignment="Center" />
        <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

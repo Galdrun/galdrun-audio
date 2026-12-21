@@ -12,7 +12,7 @@
      <Grid ColumnDefinitions="*,Auto">
       <StackPanel Spacing="4">
        <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
-       <TextBlock Text="Saved unencrypted in the file: keep it private." Classes="note warn" IsVisible="{Binding Secret}" />
+       <TextBlock Text="{vm:Tr Settings.SavedUnencryptedInTheFileKeep}" Classes="note warn" IsVisible="{Binding Secret}" />
       </StackPanel>
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsChecked}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{Binding Label}" />
      </Grid>
@@ -37,64 +37,69 @@
 
      <!-- App: this app's own. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=App}">
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="{vm:Tr Settings.Language}" />
+       <ComboBox x:Name="LanguageChoice" ItemsSource="{Binding Shell.Languages}" SelectedItem="{Binding Shell.Language}" DisplayMemberBinding="{Binding Name, x:DataType=vm:Loc+Language}"
+        AutomationProperties.Name="{vm:Tr Settings.Language}" />
+      </StackPanel></Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Play now keeps the queue" FontWeight="SemiBold" />
-         <TextBlock Text="Off: Play now replaces the zone's queue. On: the music goes in after the playing track and starts at once. Play in room always replaces the queue there." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.PlayNowKeepsTheQueue}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.OffPlayNowReplacesTheZones}" Classes="note" />
         </StackPanel>
         <ToggleSwitch x:Name="PlayNowKeepsQueueSwitch" Grid.Column="1" IsChecked="{Binding Shell.PlayNowKeepsQueue}" OnContent="" OffContent="" Margin="12,0,0,0"
-         AutomationProperties.Name="Play now keeps the queue" />
+         AutomationProperties.Name="{vm:Tr Settings.PlayNowKeepsTheQueue}" />
        </Grid>
       </Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Clearing the queue stops the music" FontWeight="SemiBold" />
-         <TextBlock Text="Off: the queue's Clear keeps the playing track. On: it removes that track too, and the zone stops." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.ClearingTheQueueStopsTheMusic}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.OffTheQueuesClearKeepsThe}" Classes="note" />
         </StackPanel>
         <ToggleSwitch x:Name="ClearStopsPlayingSwitch" Grid.Column="1" IsChecked="{Binding Shell.ClearStopsPlaying}" OnContent="" OffContent="" Margin="12,0,0,0"
-         AutomationProperties.Name="Clearing the queue stops the music" />
+         AutomationProperties.Name="{vm:Tr Settings.ClearingTheQueueStopsTheMusic}" />
        </Grid>
       </Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Show performance" FontWeight="SemiBold" />
-         <TextBlock Text="The app's CPU use, once a second: the whole app in % of all cores, the UI and render threads in % of one core at its current clock." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.ShowPerformance}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.TheAppsCPUUseOnceA}" Classes="note" />
         </StackPanel>
         <ToggleSwitch x:Name="ShowPerformanceSwitch" Grid.Column="1" IsChecked="{Binding Shell.ShowPerformance}" OnContent="" OffContent="" Margin="12,0,0,0"
-         AutomationProperties.Name="Show performance" />
+         AutomationProperties.Name="{vm:Tr Settings.ShowPerformance}" />
        </Grid>
       </Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Close the menu after choosing" FontWeight="SemiBold" />
-         <TextBlock Text="A page chosen in the menu closes it. Off: the menu stays open from page to page." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.CloseTheMenuAfterChoosing}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.APageChosenInTheMenu}" Classes="note" />
         </StackPanel>
         <ToggleSwitch x:Name="CloseMenuOnPickSwitch" Grid.Column="1" IsChecked="{Binding Shell.CloseMenuOnPick}" OnContent="" OffContent="" Margin="12,0,0,0"
-         AutomationProperties.Name="Close the menu after choosing" />
+         AutomationProperties.Name="{vm:Tr Settings.CloseTheMenuAfterChoosing}" />
        </Grid>
       </Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Talk to Galdrun" FontWeight="SemiBold" />
-         <TextBlock Text="A microphone at the top right for a quick command: say what you want, Galdrun does it and answers. For a talk, open Assistant in the menu." Classes="note" />
+         <TextBlock Text="{vm:Tr Common.TalkToGaldrun}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.AMicrophoneAtTheTopRight}" Classes="note" />
         </StackPanel>
         <ToggleSwitch x:Name="ShowAssistantSwitch" Grid.Column="1" IsChecked="{Binding Shell.ShowAssistant}" OnContent="" OffContent="" Margin="12,0,0,0"
-         AutomationProperties.Name="Talk to Galdrun" />
+         AutomationProperties.Name="{vm:Tr Common.TalkToGaldrun}" />
        </Grid>
       </Border>
       <Border Classes="setting" IsVisible="{Binding Shell.ShowAssistant}">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Show what Galdrun does" FontWeight="SemiBold" />
-         <TextBlock Text="While a spoken command runs, each step over the top of the page; off: only the answer as a short note." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.ShowWhatGaldrunDoes}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.WhileASpokenCommandRunsEach}" Classes="note" />
         </StackPanel>
         <ToggleSwitch x:Name="ShowCommandStepsSwitch" Grid.Column="1" IsChecked="{Binding Shell.ShowCommandSteps}" OnContent="" OffContent="" Margin="12,0,0,0"
-         AutomationProperties.Name="Show what Galdrun does" />
+         AutomationProperties.Name="{vm:Tr Settings.ShowWhatGaldrunDoes}" />
        </Grid>
       </Border>
      </StackPanel>
@@ -112,14 +117,14 @@
           <StackPanel Grid.Column="1" Margin="14,0,8,0" Spacing="2" VerticalAlignment="Center">
            <TextBlock Text="{Binding Id}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
            <TextBlock Text="{Binding Address, StringFormat='{}{0}'}" Classes="note" />
-           <TextBlock Text="{Binding Version, StringFormat='Version {0}'}" Classes="note" />
+           <TextBlock Text="{Binding Version, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Settings.Version}" Classes="note" />
           </StackPanel>
           <Button Grid.Column="2" Classes="action" Margin="0" Content="{Binding UseLabel}" IsVisible="{Binding !Connected}"
            Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).UseCoreCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
          </Grid>
         </DataTemplate></ItemsControl.ItemTemplate>
        </ItemsControl>
-       <Button Classes="action" Content="Use the configured address" Command="{Binding UseConfiguredCoreCommand}" HorizontalAlignment="Left" />
+       <Button Classes="action" Content="{vm:Tr Settings.UseTheConfiguredAddress}" Command="{Binding UseConfiguredCoreCommand}" HorizontalAlignment="Left" />
       </StackPanel></Border>
      </StackPanel>
 
@@ -128,28 +133,28 @@
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Group audiobooks" FontWeight="SemiBold" />
-         <TextBlock Text="On: a book goes in as one item with its chapters. Off: as single tracks." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.GroupAudiobooks}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.OnABookGoesInAs}" Classes="note" />
         </StackPanel>
-        <ToggleSwitch Grid.Column="1" IsChecked="{Binding GroupBooks}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Group audiobooks" />
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding GroupBooks}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{vm:Tr Settings.GroupAudiobooks}" />
        </Grid>
       </Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Resume audiobooks" FontWeight="SemiBold" />
-         <TextBlock Text="On: a book plays on from where its listener left it." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.ResumeAudiobooks}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.OnABookPlaysOnFrom}" Classes="note" />
         </StackPanel>
-        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResumeBooks}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Resume audiobooks" />
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ResumeBooks}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{vm:Tr Settings.ResumeAudiobooks}" />
        </Grid>
       </Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Find liked radio songs" FontWeight="SemiBold" />
-         <TextBlock Text="On: a song liked off the radio is looked for in the library, then the streaming services, and plays as the track found." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.FindLikedRadioSongs}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.OnASongLikedOffThe}" Classes="note" />
         </StackPanel>
-        <ToggleSwitch Grid.Column="1" IsChecked="{Binding FindRadioLikes}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Find liked radio songs" />
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding FindRadioLikes}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{vm:Tr Settings.FindLikedRadioSongs}" />
        </Grid>
       </Border>
       <Border Classes="setting"><vm:StepSlider DataContext="{Binding SleepFade}" /></Border>
@@ -158,15 +163,15 @@
      <!-- Listeners: add one by name; remove asks whether their marks go to the household or with them. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Listeners}">
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Add a listener" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.AddAListener}" />
        <Grid ColumnDefinitions="*,Auto">
-        <TextBox x:Name="NewListenerBox" Text="{Binding NewListener}" MaxLength="40" PlaceholderText="Name (no login)" AutomationProperties.Name="New listener's name" />
-        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Add" Command="{Binding AddListenerCommand}" />
+        <TextBox x:Name="NewListenerBox" Text="{Binding NewListener}" MaxLength="40" PlaceholderText="{vm:Tr Settings.NameNoLogin}" AutomationProperties.Name="{vm:Tr Settings.NewListenersName}" />
+        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="{vm:Tr Common.Add}" Command="{Binding AddListenerCommand}" />
        </Grid>
-       <TextBlock Text="A like, a favourite or a play may be one person's. Without a listener it is the household's. A room's listener is set on its client's page, under Listening." Classes="note" />
+       <TextBlock Text="{vm:Tr Settings.ALikeAFavouriteOrA}" Classes="note" />
       </StackPanel></Border>
       <Border Classes="setting" IsVisible="{Binding !HasListeners}">
-       <TextBlock Text="No listeners yet: every like, favourite and play is the household's." Classes="note" />
+       <TextBlock Text="{vm:Tr Settings.NoListenersYetEveryLikeFavourite}" Classes="note" />
       </Border>
       <ItemsControl ItemsSource="{Binding ListenerRows}">
        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:ListenerRow">
@@ -176,17 +181,17 @@
            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
            <TextBlock Text="{Binding Added}" Classes="note" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="mute" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" ToolTip.Tip="Remove"
+          <Button Grid.Column="1" Classes="mute" AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Settings.Remove2}" ToolTip.Tip="{vm:Tr Settings.Remove}"
            Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).AskRemoveListenerCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}">
            <Path Classes="speaker" Data="M 4,6 L 16,6 M 8,6 L 8,3.5 L 12,3.5 L 12,6 M 5.5,6 L 6.5,17 L 13.5,17 L 14.5,6" />
           </Button>
          </Grid>
          <StackPanel Spacing="8" IsVisible="{Binding Asking}">
-          <TextBlock Text="Their likes, favourites, plays and book positions: move them to the household, or delete them? Their proposals go either way." Classes="note" TextWrapping="Wrap" />
+          <TextBlock Text="{vm:Tr Settings.TheirLikesFavouritesPlaysAndBook}" Classes="note" TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" Spacing="8">
-           <Button Classes="action" Margin="0" Content="Move to household"
+           <Button Classes="action" Margin="0" Content="{vm:Tr Settings.MoveToHousehold}"
             Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).KeepListenerDataCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
-           <Button Classes="action danger" Margin="0" Content="Delete them"
+           <Button Classes="action danger" Margin="0" Content="{vm:Tr Settings.DeleteThem}"
             Command="{Binding $parent[vm:SettingsView].((vm:SettingsViewModel)DataContext).DeleteListenerDataCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}" />
           </StackPanel>
          </StackPanel>
@@ -205,31 +210,31 @@
        <Button Classes="action danger" Margin="0" Content="{Binding DefaultsLabel}" Command="{Binding SetAudioDefaultsCommand}" HorizontalAlignment="Left" />
       </Border>
       <!-- Saved at once, used after a core restart. -->
-      <TextBlock Classes="part" Text="Used after a core restart" IsVisible="{Binding HasRestartSettings}" Margin="0,8,0,4" />
+      <TextBlock Classes="part" Text="{vm:Tr Settings.UsedAfterACoreRestart}" IsVisible="{Binding HasRestartSettings}" Margin="0,8,0,4" />
       <TextBlock Text="{Binding RestartNote}" Classes="note warn" IsVisible="{Binding RestartNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
       <Border Classes="setting" IsVisible="{Binding SampleRates.Count}"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Max sample rate" />
-       <ListBox Classes="segments" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SelectedSampleRate}" AutomationProperties.Name="Max sample rate" />
-       <TextBlock Text="The highest rate a zone plays; sizes the audio memory." Classes="note" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.MaxSampleRate}" />
+       <ListBox Classes="segments" ItemsSource="{Binding SampleRates}" SelectedItem="{Binding SelectedSampleRate}" AutomationProperties.Name="{vm:Tr Settings.MaxSampleRate}" />
+       <TextBlock Text="{vm:Tr Settings.TheHighestRateAZonePlays}" Classes="note" />
       </StackPanel></Border>
       <ItemsControl ItemsSource="{Binding RestartValues}">
        <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:StepValue"><Border Classes="setting"><vm:StepSlider /></Border></DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
       <Border Classes="setting" IsVisible="{Binding HouseAudioControls.Count}"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Default Audio Control" />
-       <ListBox Classes="segments" ItemsSource="{Binding HouseAudioControls}" SelectedItem="{Binding SelectedHouseAudioControl}" AutomationProperties.Name="Default Audio Control" />
-       <TextBlock Text="Every room's Audio Control unless the room sets its own." Classes="note" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.DefaultAudioControl}" />
+       <ListBox Classes="segments" ItemsSource="{Binding HouseAudioControls}" SelectedItem="{Binding SelectedHouseAudioControl}" AutomationProperties.Name="{vm:Tr Settings.DefaultAudioControl}" />
+       <TextBlock Text="{vm:Tr Settings.EveryRoomsAudioControlUnlessThe}" Classes="note" />
       </StackPanel></Border>
       <Border Classes="setting" IsVisible="{Binding Dithers.Count}"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Dither" />
-       <ListBox Classes="segments" ItemsSource="{Binding Dithers}" SelectedItem="{Binding SelectedDither}" AutomationProperties.Name="Dither" />
-       <TextBlock Text="Dither when a resampled room plays below 24 bits." Classes="note" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.Dither}" />
+       <ListBox Classes="segments" ItemsSource="{Binding Dithers}" SelectedItem="{Binding SelectedDither}" AutomationProperties.Name="{vm:Tr Settings.Dither}" />
+       <TextBlock Text="{vm:Tr Settings.DitherWhenAResampledRoomPlays}" Classes="note" />
       </StackPanel></Border>
       <Border Classes="setting" IsVisible="{Binding HasRestartSettings}">
        <Button Classes="action danger" Margin="0" Content="{Binding RestartLabel}" Command="{Binding RestartCoreCommand}" HorizontalAlignment="Left" />
       </Border>
       <Border Classes="setting" IsVisible="{Binding AudioFixed.Count}"><StackPanel>
-       <TextBlock Classes="part" Text="Read at the core's start" />
+       <TextBlock Classes="part" Text="{vm:Tr Settings.ReadAtTheCoresStart}" />
        <ItemsControl ItemsSource="{Binding AudioFixed}" ItemTemplate="{StaticResource FactRow}" />
       </StackPanel></Border>
      </StackPanel>
@@ -237,18 +242,18 @@
      <!-- Resampler. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Resampler}">
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Resampler" />
-       <ListBox Classes="segments" ItemsSource="{Binding Resamplers}" SelectedItem="{Binding SelectedResampler}" AutomationProperties.Name="Resampler" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.Resampler}" />
+       <ListBox Classes="segments" ItemsSource="{Binding Resamplers}" SelectedItem="{Binding SelectedResampler}" AutomationProperties.Name="{vm:Tr Settings.Resampler}" />
        <TextBlock Text="{Binding ResamplerNote}" Classes="note" IsVisible="{Binding ResamplerNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-       <TextBlock Text="How the core changes a stream's sample rate for a room that cannot play it, and keeps rooms in step. soxr varies its ratio smoothly; a change re-negotiates the rooms playing." Classes="note" />
+       <TextBlock Text="{vm:Tr Settings.HowTheCoreChangesAStreams}" Classes="note" />
       </StackPanel></Border>
      </StackPanel>
 
      <!-- Logging. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Logging}">
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Log level" />
-       <ListBox Classes="segments" ItemsSource="{Binding LogLevels}" SelectedItem="{Binding SelectedLogLevel}" AutomationProperties.Name="Log level" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.LogLevel}" />
+       <ListBox Classes="segments" ItemsSource="{Binding LogLevels}" SelectedItem="{Binding SelectedLogLevel}" AutomationProperties.Name="{vm:Tr Settings.LogLevel}" />
       </StackPanel></Border>
      </StackPanel>
 
@@ -257,22 +262,22 @@
           pickers' (SettingsView.axaml.cs); a restore lists only the parts its file holds. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter=Backup}">
       <StackPanel IsVisible="{Binding IsBackupMenu}">
-       <Button Classes="sectionrow" Command="{Binding OpenBackupPageCommand}" CommandParameter="{x:Static vm:SettingsViewModel.ExportPage}" AutomationProperties.Name="Save a backup">
+       <Button Classes="sectionrow" Command="{Binding OpenBackupPageCommand}" CommandParameter="{x:Static vm:SettingsViewModel.ExportPage}" AutomationProperties.Name="{vm:Tr Settings.SaveABackup}">
         <Grid ColumnDefinitions="Auto,*,Auto">
          <Path Classes="icon" Data="{x:Static vm:SettingsViewModel.ExportIcon}" VerticalAlignment="Center" />
          <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
-          <TextBlock Text="Save a backup" FontSize="16" FontWeight="SemiBold" />
-          <TextBlock Text="Pick what goes into a zip file and where it is saved" Classes="note" />
+          <TextBlock Text="{vm:Tr Settings.SaveABackup}" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{vm:Tr Settings.PickWhatGoesIntoAZip}" Classes="note" />
          </StackPanel>
          <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
         </Grid>
        </Button>
-       <Button Classes="sectionrow" Command="{Binding OpenBackupPageCommand}" CommandParameter="{x:Static vm:SettingsViewModel.ImportPage}" AutomationProperties.Name="Restore a backup">
+       <Button Classes="sectionrow" Command="{Binding OpenBackupPageCommand}" CommandParameter="{x:Static vm:SettingsViewModel.ImportPage}" AutomationProperties.Name="{vm:Tr Settings.RestoreABackup}">
         <Grid ColumnDefinitions="Auto,*,Auto">
          <Path Classes="icon" Data="{x:Static vm:SettingsViewModel.ImportIcon}" VerticalAlignment="Center" />
          <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
-          <TextBlock Text="Restore a backup" FontSize="16" FontWeight="SemiBold" />
-          <TextBlock Text="Choose a backup file, then what of it to restore" Classes="note" />
+          <TextBlock Text="{vm:Tr Settings.RestoreABackup}" FontSize="16" FontWeight="SemiBold" />
+          <TextBlock Text="{vm:Tr Settings.ChooseABackupFileThenWhat}" Classes="note" />
          </StackPanel>
          <Path Grid.Column="2" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
         </Grid>
@@ -291,7 +296,7 @@
        <ItemsControl ItemsSource="{Binding ExportParts}" ItemTemplate="{StaticResource BackupPart}" />
        <Border Classes="setting">
         <StackPanel Orientation="Horizontal" Spacing="12">
-         <Button x:Name="ExportBackupButton" Classes="action" Margin="0" Content="Save backup…" Click="ExportBackup" IsEnabled="{Binding !IsBackupBusy}" />
+         <Button x:Name="ExportBackupButton" Classes="action" Margin="0" Content="{vm:Tr Settings.SaveBackup}" Click="ExportBackup" IsEnabled="{Binding !IsBackupBusy}" />
          <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsBackupBusy}" />
         </StackPanel>
        </Border>
@@ -300,9 +305,9 @@
       <!-- Restore a backup. -->
       <StackPanel IsVisible="{Binding IsImportPage}">
        <Border Classes="setting"><StackPanel Spacing="8">
-        <TextBlock Text="Choose a backup file, then what of it to restore." Classes="note" />
+        <TextBlock Text="{vm:Tr Settings.ChooseABackupFileThenWhat2}" Classes="note" />
         <StackPanel Orientation="Horizontal" Spacing="12">
-         <Button x:Name="PickBackupButton" Classes="action" Margin="0" Content="Choose a backup file…" Click="PickBackup" IsEnabled="{Binding !IsBackupBusy}" />
+         <Button x:Name="PickBackupButton" Classes="action" Margin="0" Content="{vm:Tr Settings.ChooseABackupFile}" Click="PickBackup" IsEnabled="{Binding !IsBackupBusy}" />
          <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsBackupBusy}" />
         </StackPanel>
        </StackPanel></Border>
@@ -310,20 +315,20 @@
         <TextBlock Text="{Binding ImportFileNote}" Classes="note" Margin="0,0,0,4" />
         <ItemsControl ItemsSource="{Binding ImportParts}" ItemTemplate="{StaticResource BackupPart}" />
         <StackPanel IsVisible="{Binding ShowRoomMapping}">
-         <TextBlock Classes="part" Text="Which room takes each saved room's settings" Margin="0,12,0,4" />
+         <TextBlock Classes="part" Text="{vm:Tr Settings.WhichRoomTakesEachSavedRooms}" Margin="0,12,0,4" />
          <ItemsControl ItemsSource="{Binding ImportRooms}">
           <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:BackupRoomChoice">
            <Border Classes="setting"><StackPanel Classes="field">
             <TextBlock Classes="label" Text="{Binding Name}" />
             <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" ItemTemplate="{StaticResource Option}"
-             AutomationProperties.Name="{Binding Name, StringFormat='Room for {0}'}" />
+             AutomationProperties.Name="{Binding Name, Converter={x:Static vm:Fmt.Instance}, ConverterParameter=Settings.RoomFor}" />
            </StackPanel></Border>
           </DataTemplate></ItemsControl.ItemTemplate>
          </ItemsControl>
-         <TextBlock Text="Settings the client keeps itself (device, buffer, buttons, LEDs) reach only a room that is connected." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.SettingsTheClientKeepsItselfDevice}" Classes="note" />
         </StackPanel>
         <Border Classes="setting" Margin="0,8,0,0"><StackPanel Spacing="8">
-         <TextBlock Text="Each part picked replaces what is here now. The server keeps what it replaces in restore/before-import.zip in its data folder." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.EachPartPickedReplacesWhatIs}" Classes="note" />
          <Button Classes="action danger" Margin="0" Content="{Binding ImportLabel}" Command="{Binding ImportBackupCommand}" IsEnabled="{Binding !IsBackupBusy}" HorizontalAlignment="Left" />
         </StackPanel></Border>
        </StackPanel>
@@ -334,15 +339,15 @@
      <!-- Proposals: the AI's background runs. -->
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='Proposals'}">
       <StackPanel DataContext="{Binding Shell.ProviderSettings}" x:DataType="vm:ProvidersViewModel">
-      <TextBlock Text="Proposals need an AI. Switch one on and set it up under AI providers." Classes="note warn" IsVisible="{Binding !HasAi}" />
+      <TextBlock Text="{vm:Tr Settings.ProposalsNeedAnAISwitchOne}" Classes="note warn" IsVisible="{Binding !HasAi}" />
       <StackPanel IsVisible="{Binding HasAi}">
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">
-         <TextBlock Text="Background runs" FontWeight="SemiBold" />
-         <TextBlock Text="What the house or a listener might like, proposed now and then." Classes="note" />
+         <TextBlock Text="{vm:Tr Settings.BackgroundRuns}" FontWeight="SemiBold" />
+         <TextBlock Text="{vm:Tr Settings.WhatTheHouseOrAListener}" Classes="note" />
         </StackPanel>
-        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProposalsOn}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="Background runs" />
+        <ToggleSwitch Grid.Column="1" IsChecked="{Binding ProposalsOn}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{vm:Tr Settings.BackgroundRuns}" />
        </Grid>
       </Border>
       <Border Classes="setting"><vm:StepSlider DataContext="{Binding Interval}" /></Border>
@@ -354,17 +359,17 @@
       <Border Classes="setting"><vm:StepSlider DataContext="{Binding Audiobooks}" /></Border>
       <Border Classes="setting"><vm:StepSlider DataContext="{Binding Keep}" /></Border>
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Request" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.Request}" />
        <Grid ColumnDefinitions="*,Auto">
-        <TextBox Text="{Binding ProposalRequest}" PlaceholderText="Instructions (default: the house's taste)" TextWrapping="Wrap" AutomationProperties.Name="Request" />
-        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="Save" Command="{Binding SaveRequestCommand}" />
+        <TextBox Text="{Binding ProposalRequest}" PlaceholderText="{vm:Tr Settings.InstructionsDefaultTheHousesTaste}" TextWrapping="Wrap" AutomationProperties.Name="{vm:Tr Settings.Request}" />
+        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="{vm:Tr Common.Save}" Command="{Binding SaveRequestCommand}" />
        </Grid>
        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,8,0,0">
         <Grid>
-         <Button Classes="action" Margin="0" Content="Run now" Command="{Binding RefreshProposalsCommand}" IsEnabled="{Binding !ProposalsRunning}" />
+         <Button Classes="action" Margin="0" Content="{vm:Tr Settings.RunNow}" Command="{Binding RefreshProposalsCommand}" IsEnabled="{Binding !ProposalsRunning}" />
          <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding ProposalsRunning}" />
         </Grid>
-        <TextBlock Text="Proposals calculating…" Classes="note" VerticalAlignment="Center" IsVisible="{Binding ProposalsRunning}" />
+        <TextBlock Text="{vm:Tr Settings.ProposalsCalculating}" Classes="note" VerticalAlignment="Center" IsVisible="{Binding ProposalsRunning}" />
        </StackPanel>
       </StackPanel></Border>
       </StackPanel>
@@ -375,8 +380,8 @@
      <StackPanel IsVisible="{Binding Section, Converter={x:Static vm:SectionIs.Instance}, ConverterParameter='AI defaults'}">
       <StackPanel DataContext="{Binding Shell.ProviderSettings}" x:DataType="vm:ProvidersViewModel">
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Default provider" />
-       <ComboBox ItemsSource="{Binding ProviderChoices}" SelectedItem="{Binding DefaultProvider}" AutomationProperties.Name="Default provider">
+       <TextBlock Classes="label" Text="{vm:Tr Settings.DefaultProvider}" />
+       <ComboBox ItemsSource="{Binding ProviderChoices}" SelectedItem="{Binding DefaultProvider}" AutomationProperties.Name="{vm:Tr Settings.DefaultProvider}">
         <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AiProviderItem">
          <StackPanel Orientation="Horizontal" Spacing="10">
           <ContentControl Content="{Binding}" ContentTemplate="{StaticResource AiMark}" />
@@ -384,8 +389,8 @@
          </StackPanel>
         </DataTemplate></ComboBox.ItemTemplate>
        </ComboBox>
-       <TextBlock Classes="label" Text="Default model" Margin="0,6,0,0" />
-       <Button x:Name="ModelButton" Classes="sectionrow picker" Command="{Binding OpenModelsCommand}" AutomationProperties.Name="Default model">
+       <TextBlock Classes="label" Text="{vm:Tr Settings.DefaultModel}" Margin="0,6,0,0" />
+       <Button x:Name="ModelButton" Classes="sectionrow picker" Command="{Binding OpenModelsCommand}" AutomationProperties.Name="{vm:Tr Settings.DefaultModel}">
         <Grid ColumnDefinitions="*,Auto">
          <TextBlock Text="{Binding DefaultModelLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
          <Path Grid.Column="1" Data="M 9,6 L 15,12 L 9,18" Stroke="#9BA6A3" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Center" />
@@ -393,20 +398,20 @@
        </Button>
        <!-- The default provider's processing tier, where it has tiers (OpenAI's flex or priority, Groq's flex). -->
        <StackPanel Classes="field" IsVisible="{Binding HasTiers}" Margin="0,6,0,0">
-        <TextBlock Classes="label" Text="Processing tier" />
-        <ListBox Classes="segments" ItemsSource="{Binding TierChoices}" SelectedItem="{Binding SelectedTier}" AutomationProperties.Name="Processing tier" />
-        <TextBlock Text="How the provider schedules its answers: flex is cheaper and may be slower, priority faster and dearer." Classes="note" />
+        <TextBlock Classes="label" Text="{vm:Tr Settings.ProcessingTier}" />
+        <ListBox Classes="segments" ItemsSource="{Binding TierChoices}" SelectedItem="{Binding SelectedTier}" AutomationProperties.Name="{vm:Tr Settings.ProcessingTier}" />
+        <TextBlock Text="{vm:Tr Settings.HowTheProviderSchedulesItsAnswers}" Classes="note" />
        </StackPanel>
       </StackPanel></Border>
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Reasoning: the assistant" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningAgent}" AutomationProperties.Name="Reasoning of the assistant" />
-       <TextBlock Classes="label" Text="Reasoning: suggestions" Margin="0,8,0,0" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningSuggestions}" AutomationProperties.Name="Reasoning of suggestions" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.ReasoningTheAssistant}" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningAgent}" AutomationProperties.Name="{vm:Tr Settings.ReasoningOfTheAssistant}" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.ReasoningSuggestions}" Margin="0,8,0,0" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.ReasoningLevels}" SelectedItem="{Binding ReasoningSuggestions}" AutomationProperties.Name="{vm:Tr Settings.ReasoningOfSuggestions}" />
       </StackPanel></Border>
       <Border Classes="setting"><StackPanel Classes="field">
-       <TextBlock Classes="label" Text="Web lookup" />
-       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.WebLookups}" SelectedItem="{Binding WebLookup}" AutomationProperties.Name="Web lookup" />
+       <TextBlock Classes="label" Text="{vm:Tr Settings.WebLookup}" />
+       <ListBox Classes="segments" ItemsSource="{x:Static vm:ProvidersViewModel.WebLookups}" SelectedItem="{Binding WebLookup}" AutomationProperties.Name="{vm:Tr Settings.WebLookup}" />
       </StackPanel></Border>
       <Border Classes="setting"><vm:StepSlider DataContext="{Binding Timeout}" /></Border>
       <Border Classes="setting"><vm:StepSlider DataContext="{Binding ToolCalls}" /></Border>
@@ -424,8 +429,8 @@
    <Border Background="#A6000000" Tapped="ModelScrimTapped" />
    <Border Classes="dialog" Margin="24,40,24,24">
     <StackPanel Spacing="12">
-     <TextBlock Text="Default model" Classes="section" FontSize="18" />
-     <TextBox Text="{Binding ModelFilter}" PlaceholderText="Search or type a model" AutomationProperties.Name="Search models" />
+     <TextBlock Text="{vm:Tr Settings.DefaultModel}" Classes="section" FontSize="18" />
+     <TextBox Text="{Binding ModelFilter}" PlaceholderText="{vm:Tr Settings.SearchOrTypeAModel}" AutomationProperties.Name="{vm:Tr Settings.SearchModels}" />
      <TextBlock Text="{Binding ModelNote}" Classes="note" IsVisible="{Binding ModelNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
      <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Hidden">
       <ItemsControl ItemsSource="{Binding ShownModels}">
@@ -435,7 +440,7 @@
        </DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
      </ScrollViewer>
-     <Button Classes="action" Margin="0" Height="48" Content="Cancel" HorizontalAlignment="Stretch" Command="{Binding CloseModelsCommand}" />
+     <Button Classes="action" Margin="0" Height="48" Content="{vm:Tr Common.Cancel}" HorizontalAlignment="Stretch" Command="{Binding CloseModelsCommand}" />
     </StackPanel>
    </Border>
   </Grid>

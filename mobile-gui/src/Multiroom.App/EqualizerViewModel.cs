@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using Avalonia.Threading;
@@ -12,7 +13,7 @@ namespace Multiroom.App;
 public sealed partial class EqBand(Action changed) : ObservableObject
 {
     public static IReadOnlyList<SettingOption> Types { get; } =
-        [new("peak", "Peak"), new("lowShelf", "Low shelf"), new("highShelf", "High shelf"), new("highPass", "High pass"), new("lowPass", "Low pass")];
+        [new("peak", "Eq.Peak"), new("lowShelf", "Eq.LowShelf"), new("highShelf", "Eq.HighShelf"), new("highPass", "Eq.HighPass"), new("lowPass", "Eq.LowPass")];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(UsesGain))] private SettingOption _type = Types[0];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(FrequencyLabel))] private double _frequencyHz;
     [ObservableProperty] private double _q;
@@ -36,6 +37,8 @@ public sealed partial class EqBand(Action changed) : ObservableObject
 // room's next snapshots do not move what is still being sent.
 public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<string?> client) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private static readonly double[] BasicHz = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
     private const double BasicQ = 1.41;
     public const int MaxBands = 20;
@@ -109,12 +112,12 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
     private bool IsBasic() => Bands.Count == BasicHz.Length && Bands.Select((b, i) => b.Type.Value == "peak" && b.FrequencyHz == BasicHz[i] && Math.Abs(b.Q - BasicQ) < 1e-9).All(x => x);
     private static string StatusOf(bool enabled, RoomPlan? plan)
     {
-        if (!enabled) return "Off";
+        if (!enabled) return Loc.T("Eq.Off");
         var core = plan?.Equalizer;
-        var clipped = ClientRow.Number(core, "clippedSamples") is > 0 and var n ? $" · {n:0} samples clipped" : "";
-        return ClientRow.Flag(core, "active") == true ? "Active" + clipped
-            : plan?.BitPerfect == true ? "Not applied: the stream is bit-perfect, which the equalizer would change"
-            : plan is null ? "On; the room is not playing" : "On, not active" + clipped;
+        var clipped = ClientRow.Number(core, "clippedSamples") is > 0 and var n ? Loc.T("Eq.Clipped", n.ToString("0", CultureInfo.CurrentCulture)) : "";
+        return ClientRow.Flag(core, "active") == true ? Loc.T("Eq.Active") + clipped
+            : plan?.BitPerfect == true ? Loc.T("Eq.BitPerfect")
+            : plan is null ? Loc.T("Eq.NotPlaying") : Loc.T("Eq.NotActive") + clipped;
     }
 
     // The response 20 Hz – 20 kHz, the peak with the preamp, and the preamp itself while automatic.
@@ -126,7 +129,7 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
         if (AutoPreamp && bandsChanged) { _loading = true; PreampDb = Math.Max(-30, -Math.Ceiling(Math.Max(0, peak) * 10) / 10) + 0.0; _loading = false; }
         var loudest = peak + PreampDb;
         MayClip = loudest > 0.05;
-        PeakText = $"Peak {(loudest > 0 ? "+" : "")}{loudest:0.0} dB" + (MayClip ? ": may clip" : "");
+        PeakText = Loc.T("Eq.PeakLevel", $"{(loudest > 0 ? "+" : "")}{loudest:0.0}") + (MayClip ? Loc.T("Eq.MayClip") : "");
         IsBasicLayout = IsBasic();
     }
     // While AutoPreamp, a change of the bands (or switching it on) sets the preamp for their headroom.
@@ -196,7 +199,7 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
     [RelayCommand] private Task SaveProfileAsync()
     {
         var name = ProfileName.Trim();
-        if (name.Length == 0) return execute((_, _) => throw new ArgumentException("Enter a name for the profile."));
+        if (name.Length == 0) return execute((_, _) => throw new ArgumentException(Loc.T("Eq.EnterProfileName")));
         return execute(async (api, ct) =>
         {
             await api.SaveEqualizerProfileAsync(name, Math.Round(PreampDb, 1), Bands.Select(b => b.ToJson()).ToArray(), ct);

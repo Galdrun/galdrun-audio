@@ -11,6 +11,8 @@ namespace Multiroom.App;
 // the last move (SendSoon).
 public abstract partial class SectionedViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     protected Func<Func<MultiroomClient, CancellationToken, Task>, Task> Execute { get; } = execute;
     public abstract string Title { get; }
     public IReadOnlyList<ClientSection> Sections { get; protected init; } = [];

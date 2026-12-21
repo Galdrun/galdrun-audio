@@ -40,25 +40,25 @@ public sealed partial class SettingsViewModel
 
     private static readonly Dictionary<string, string> BackupGroups = new()
     {
-        ["server"] = "Server", ["core"] = "Core", ["clients"] = "Rooms",
+        ["server"] = Loc.T("Backup.Group.Server"), ["core"] = Loc.T("Backup.Group.Core"), ["clients"] = Loc.T("Backup.Group.Rooms"),
     };
     private static readonly Dictionary<string, string> BackupLabels = new()
     {
-        ["playlists"] = "Playlists and their folders",
-        ["favorites"] = "Favourites",
-        ["stations"] = "My stations and their folders",
-        ["likes"] = "Likes",
-        ["users"] = "Listeners, server name and pictures",
-        ["bookPositions"] = "Audiobook positions",
-        ["history"] = "Play history",
-        ["timedPlays"] = "Timed plays",
-        ["libraryFolders"] = "Music library folders",
-        ["playback"] = "Zones, queues, room levels, playback settings and equalizer profiles",
-        ["settings"] = "Server settings: log level, GUI, selected core, artwork",
-        ["ai"] = "AI settings, instructions and MCP clients",
-        ["secrets"] = "Sign-ins, API keys and passwords",
-        ["coreAudio"] = "Core audio settings and resampler",
-        ["rooms"] = "Room settings: name, device, buffer, volume control, equalizer, latency, buttons, LEDs, idle delays",
+        ["playlists"] = Loc.T("Backup.Playlists"),
+        ["favorites"] = Loc.T("Backup.Favourites"),
+        ["stations"] = Loc.T("Backup.Stations"),
+        ["likes"] = Loc.T("Backup.Likes"),
+        ["users"] = Loc.T("Backup.Users"),
+        ["bookPositions"] = Loc.T("Backup.BookPositions"),
+        ["history"] = Loc.T("Backup.History"),
+        ["timedPlays"] = Loc.T("Backup.TimedPlays"),
+        ["libraryFolders"] = Loc.T("Backup.LibraryFolders"),
+        ["playback"] = Loc.T("Backup.Playback"),
+        ["settings"] = Loc.T("Backup.Settings"),
+        ["ai"] = Loc.T("Backup.Ai"),
+        ["secrets"] = Loc.T("Backup.Secrets"),
+        ["coreAudio"] = Loc.T("Backup.CoreAudio"),
+        ["rooms"] = Loc.T("Backup.Rooms"),
     };
 
     // The server's parts, in its order: (id, group, secret).
@@ -85,7 +85,7 @@ public sealed partial class SettingsViewModel
     public bool IsExportPage => BackupPage == ExportPage;
     public bool IsImportPage => BackupPage == ImportPage;
     public override string Heading => Section == Backup && BackupPage is { } page
-        ? page == ExportPage ? "Save a backup" : "Restore a backup"
+        ? Loc.T(page == ExportPage ? "Backup.SaveTitle" : "Backup.RestoreTitle")
         : base.Heading;
     // A page opens as new: nothing said before, no file picked before.
     [RelayCommand] private void OpenBackupPage(string page)
@@ -112,7 +112,7 @@ public sealed partial class SettingsViewModel
                 .Where(p => p.Item1.Length > 0)]
             : [];
         Fill(ExportParts, _backupCatalog);
-        if (ClientRow.Flag(answer, "importPending") == true) BackupNote = "An import is waiting for the server's restart.";
+        if (ClientRow.Flag(answer, "importPending") == true) BackupNote = Loc.T("Backup.ImportPending");
     }
 
     private static void Fill(ObservableCollection<BackupPartChoice> into, IEnumerable<(string Id, string Group, bool Secret)> parts)
@@ -134,7 +134,7 @@ public sealed partial class SettingsViewModel
     {
         var parts = ExportParts.Where(p => p.IsChecked).Select(p => p.Id).ToList();
         BackupWarnings.Clear();
-        if (parts.Count == 0) { BackupNote = "Pick at least one part."; return null; }
+        if (parts.Count == 0) { BackupNote = Loc.T("Backup.PickPart"); return null; }
         byte[]? zip = null;
         BackupNote = "";
         IsBackupBusy = true;
@@ -150,7 +150,7 @@ public sealed partial class SettingsViewModel
         return zip;
     }
 
-    public void BackupSaved(string name) => BackupNote = $"Saved {name}.";
+    public void BackupSaved(string name) => BackupNote = Loc.T("Backup.Saved", name);
 
     // A backup file picked: what it holds, its parts to pick and its rooms to give a room here.
     public async Task InspectBackupAsync(byte[] zip, string fileName)
@@ -173,9 +173,9 @@ public sealed partial class SettingsViewModel
 
                 var targets = ClientRow.Property(answer, "targets") is { ValueKind: JsonValueKind.Array } t
                     ? t.EnumerateArray().Select(x => new SettingOption(ClientRow.Text(x, "client") ?? "",
-                        (ClientRow.Text(x, "name") ?? ClientRow.Text(x, "client") ?? "") + (ClientRow.Flag(x, "connected") == true ? "" : " (offline)"))).ToList()
+                        (ClientRow.Text(x, "name") ?? ClientRow.Text(x, "client") ?? "") + (ClientRow.Flag(x, "connected") == true ? "" : Loc.T("Backup.Offline")))).ToList()
                     : [];
-                var none = new SettingOption("", "Not restored");
+                var none = new SettingOption("", "Backup.NotRestored");
                 IReadOnlyList<SettingOption> choices = [none, .. targets];
                 ImportRooms.Clear();
                 if (ClientRow.Property(answer, "rooms") is { ValueKind: JsonValueKind.Array } rooms)
@@ -187,11 +187,11 @@ public sealed partial class SettingsViewModel
                     }
 
                 var made = DateTimeOffset.TryParse(ClientRow.Text(answer, "created"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var created)
-                    ? $", made {created.ToLocalTime():g}" : "";
-                ImportFileNote = $"{fileName}{made} by server {ClientRow.Text(answer, "serverVersion")}.";
+                    ? Loc.T("Backup.Made", created.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)) : "";
+                ImportFileNote = Loc.T("Backup.FileNote", fileName, made, ClientRow.Text(answer, "serverVersion"));
                 _importZip = zip;
                 HasImport = ImportParts.Count > 0;
-                if (!HasImport) BackupNote = "This backup holds nothing this server can import.";
+                if (!HasImport) BackupNote = Loc.T("Backup.NothingToImport");
                 UpdateRoomMapping();
             });
         }
@@ -203,12 +203,12 @@ public sealed partial class SettingsViewModel
 
     // Asked once more first: each part picked replaces what is here.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ImportLabel))] private bool _confirmImport;
-    public string ImportLabel => ConfirmImport ? "Sure? It replaces what is here" : "Import";
+    public string ImportLabel => Loc.T(ConfirmImport ? "Backup.SureImport" : "Backup.Import");
     [RelayCommand] private Task ImportBackupAsync()
     {
         var parts = ImportParts.Where(p => p.IsChecked).Select(p => p.Id).ToList();
         if (_importZip is not { } zip) return Task.CompletedTask;
-        if (parts.Count == 0) { BackupNote = "Pick at least one part."; return Task.CompletedTask; }
+        if (parts.Count == 0) { BackupNote = Loc.T("Backup.PickPart"); return Task.CompletedTask; }
         if (!ConfirmImport) { ConfirmImport = true; return Task.CompletedTask; }
         ConfirmImport = false;
         var rooms = parts.Contains("rooms") ? ImportRooms.ToDictionary(r => r.Client, r => r.Target.Value) : null;
@@ -224,13 +224,13 @@ public sealed partial class SettingsViewModel
                 if (ClientRow.Property(answer, "warnings") is { ValueKind: JsonValueKind.Array } warnings)
                     foreach (var warning in warnings.EnumerateArray().Select(w => w.GetString()).OfType<string>()) BackupWarnings.Add(warning);
                 var core = ClientRow.Flag(answer, "coreRestartPending") == true
-                    ? " Some core audio settings are used only after the core restarts (Core audio → Restart core)." : "";
+                    ? Loc.T("Backup.CoreRestart") : "";
                 BackupNote = restart switch
                 {
-                    "now" => "Imported. The server restarts to restore its data…",
-                    "manual" => "Imported. The server runs as a Windows service and cannot restart itself: restart the service to finish the import.",
-                    _ => "Imported.",
-                } + core + (BackupWarnings.Count > 0 ? $" {BackupWarnings.Count} settings were not restored:" : "");
+                    "now" => Loc.T("Backup.ImportedNow"),
+                    "manual" => Loc.T("Backup.ImportedManual"),
+                    _ => Loc.T("Backup.Imported"),
+                } + core + (BackupWarnings.Count > 0 ? Loc.T("Backup.NotRestoredCount", BackupWarnings.Count) : "");
                 if (restart == "now") _ = AwaitBackupRestartAsync(api, core);
             }
             catch (ApiException e) { BackupNote = e.Message; }
@@ -250,10 +250,10 @@ public sealed partial class SettingsViewModel
                 if (ClientRow.Flag(await api.BackupPartsAsync(CancellationToken.None), "importPending") == true) continue;
             }
             catch (Exception e) when (e is ApiException or HttpRequestException or TaskCanceledException) { continue; } // Not back yet.
-            BackupNote = "The server is back with the imported data." + core;
+            BackupNote = Loc.T("Backup.ServerBack") + core;
             await LoadAsync();
             return;
         }
-        BackupNote = "The server has not come back yet. Check it, then open Settings again.";
+        BackupNote = Loc.T("Backup.ServerNotBack");
     }
 }

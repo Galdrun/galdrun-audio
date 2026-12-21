@@ -8,6 +8,8 @@ namespace Multiroom.App;
 
 public sealed partial class PlaybackViewModel : ObservableObject
 {
+    // Its texts read again in another language (the shell, on a change).
+    internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
     private PlaybackSnapshot _snapshot = new([], []);
     private readonly LatestValue _zoneVolumeSend;
@@ -33,10 +35,11 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // The zones as people call them, in Zones' order; a picker selects by Zone (the id).
     [ObservableProperty] private IReadOnlyList<ZoneChoice> _zoneChoices = [];
     [ObservableProperty] private QueueRow? _selectedItem;
-    [ObservableProperty] private string _title = "Nothing playing";
-    [ObservableProperty] private string _subtitle = "Choose music to fill the room";
+    [ObservableProperty] private string _title = Loc.T("Playback.NothingPlaying");
+    [ObservableProperty] private string _subtitle = Loc.T("Playback.ChooseMusic");
     [ObservableProperty] private string _transport = "Stopped";
-    [ObservableProperty] private string _repeat = "Off";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RepeatLabel))] private string _repeat = "Off";
+    public string RepeatLabel => Loc.T("Transport.Repeat", Loc.T("Repeat." + Repeat));
     [ObservableProperty] private bool _shuffle;
     [ObservableProperty] private bool _canSeek;
     [ObservableProperty] private decimal _seekSeconds;
@@ -58,16 +61,16 @@ public sealed partial class PlaybackViewModel : ObservableObject
         ? $"{index + 1} / {Queue.Items.Count}" : "";
     private static string FormatPosition(double seconds) => TimeSpan.FromSeconds(Math.Max(0, seconds)).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
     public bool IsPlaying => Queue?.Transport is QueueTransport.Playing or QueueTransport.Starting;
-    public string PlayPauseLabel => IsPlaying ? "Pause" : "Play";
+    public string PlayPauseLabel => Loc.T(IsPlaying ? "Playback.Pause" : "Playback.Play");
     public string? ZoneName => _snapshot.Zones.FirstOrDefault(z => z.Zone == SelectedZone)?.DisplayName ?? SelectedZone;
     // Every room the server knows (Timed plays picks among them).
     public IReadOnlyList<RoomView> AllRooms => _snapshot.Rooms;
     public string ZoneNameOf(string zone) => _snapshot.Zones.FirstOrDefault(z => z.Zone == zone)?.DisplayName ?? zone;
-    public string ZonePosition => $"Zone {Zones.ToList().IndexOf(SelectedZone ?? "") + 1} of {Zones.Count}: {ZoneName}";
+    public string ZonePosition => Loc.T("Playback.ZonePosition", Zones.ToList().IndexOf(SelectedZone ?? "") + 1, Zones.Count, ZoneName);
     public IReadOnlyList<bool> ZoneIndicators => Zones.Select(zone => zone == SelectedZone).ToArray();
     public ZoneDesired? ZoneSettings => _snapshot.Zones.FirstOrDefault(z => z.Zone == SelectedZone)?.Desired;
     public bool ZoneMuted => ZoneSettings?.Muted == true;
-    public string ZoneMuteLabel => ZoneMuted ? "Unmute zone" : "Mute zone";
+    public string ZoneMuteLabel => Loc.T(ZoneMuted ? "Playback.UnmuteZone" : "Playback.MuteZone");
     public bool CanSetZoneVolume => HasZone && ZoneSettings?.Volume is not null;
     public bool CanMuteZone => HasZone && ZoneSettings?.Muted is not null;
     // The zone's AutoFill (the queue page's header switches it); absent when the server has none.
@@ -77,12 +80,12 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // As the web interface: on but held back by repeat all or shuffle (read off the queue, which follows a toggle at
     // once) or by a fill that found nothing.
     public string AutoFillLabel =>
-        !IsAutoFillOn ? "AutoFill is off"
-        : AutoFill!.Filling ? "AutoFill is on, filling the queue"
-        : Queue?.Repeat == RepeatMode.All ? "AutoFill is on, paused while repeat all is on"
-        : Queue?.Shuffle == true ? "AutoFill is on, paused while shuffle is on"
-        : AutoFill.Waiting == "nothingAdded" ? "AutoFill is on, paused: the last fill found nothing to add"
-        : "AutoFill is on";
+        Loc.T(!IsAutoFillOn ? "Playback.AutoFillOff"
+        : AutoFill!.Filling ? "Playback.AutoFillFilling"
+        : Queue?.Repeat == RepeatMode.All ? "Playback.AutoFillRepeat"
+        : Queue?.Shuffle == true ? "Playback.AutoFillShuffle"
+        : AutoFill.Waiting == "nothingAdded" ? "Playback.AutoFillNothing"
+        : "Playback.AutoFillOn");
     [RelayCommand] private Task ToggleAutoFillAsync()
     {
         var zone = SelectedZone; var on = IsAutoFillOn;
@@ -104,7 +107,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
         : Current?.Station is { } station ? new(LikeKind.Station, station.ProviderId, station.ProviderItemId) : null;
     public bool CanFavoriteCurrent => CurrentMarkItem is not null && _marks is not null;
     public bool FavoriteSaved => _marks?.Favorite == true;
-    public string FavoriteLabel => FavoriteSaved ? "Remove from favourites" : "Add to favourites";
+    public string FavoriteLabel => Loc.T(FavoriteSaved ? "Playback.RemoveFavourite" : "Playback.AddFavourite");
     private ItemStatus? _likeMarks;
     private ItemRef? _likeItem;
     public Track? CurrentLikeTrack => Current?.Track ?? (Current?.Station is not null
@@ -112,7 +115,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
     public ItemRef? CurrentLikeItem => CurrentLikeTrack is { } track ? new(LikeKind.Track, track.ProviderId, track.ProviderItemId) : null;
     public bool CanLikeCurrent => CurrentLikeItem is not null && _likeMarks is not null;
     public bool Liked => _likeMarks?.Liked == true;
-    public string LikeLabel => Liked ? "Unlike" : "I like it";
+    public string LikeLabel => Loc.T(Liked ? "Playback.Unlike" : "Playback.Like");
     public bool IsRepeatEnabled => Queue?.Repeat is RepeatMode.All or RepeatMode.One;
     public bool IsRepeatOne => Queue?.Repeat == RepeatMode.One;
     public bool HasZone => SelectedZone is not null;
@@ -236,8 +239,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // answered, so the clocks need not agree.
     public int SleepMinutesLeft { get; private set; }
     public bool IsSleepActive => SleepMinutesLeft > 0;
-    public string SleepLabel => IsSleepActive ? $"Sleep timer: stops in {SleepMinutesLeft} min (tap: 10 minutes less, hold: off)"
-        : "Sleep timer off (tap: 60 minutes)";
+    public string SleepLabel => IsSleepActive ? Loc.T("Playback.SleepActive", SleepMinutesLeft) : Loc.T("Playback.SleepOff");
     private void RefreshSleep()
     {
         var left = SelectedZone is { } zone && _sleepDeadlines.TryGetValue(zone, out var timer)
@@ -278,7 +280,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
         if (!waiting) _wakingZone = null;
         else if (_wakingZone != SelectedZone) { _wakingZone = SelectedZone; _wakingSince = _time.GetTimestamp(); }
         var text = waiting && _time.GetElapsedTime(_wakingSince) < WakeTimeout
-            ? $"Waking up {string.Join(", ", asleep.Select(r => r.DisplayName))}…" : null;
+            ? Loc.T("Playback.WakingUp", string.Join(", ", asleep.Select(r => r.DisplayName))) : null;
         if (text is not null && text != WakingText) { WakingText = text; OnPropertyChanged(nameof(WakingText)); }
         if ((text is not null) == IsWaking) return;
         IsWaking = text is not null; OnPropertyChanged(nameof(IsWaking));
@@ -320,7 +322,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
                 var response = await api.SeekAsync(zone, item, positionMs, ct);
                 QueueState queue;
                 try { queue = response?.Deserialize<QueueState>(MultiroomClient.Json) ?? throw new JsonException(); }
-                catch (JsonException) { throw new ApiException(System.Net.HttpStatusCode.OK, "invalidResponse", "The server returned an unexpected response."); }
+                catch (JsonException) { throw new ApiException(System.Net.HttpStatusCode.OK, "invalidResponse", Loc.T("Common.UnexpectedResponse")); }
                 ct.ThrowIfCancellationRequested();
                 if (SelectedZone == zone && Current?.Id == item && queue.Zone == zone)
                     Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
@@ -360,7 +362,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
             if (statuses.Count != items.Length || statuses.Where((status, index) => status is null || status.Kind != items[index].Kind ||
                 status.ProviderId != items[index].ProviderId || status.ProviderItemId != items[index].ProviderItemId ||
                 (status.Liked && status.LikeId is not > 0) || (status.Favorite && status.FavoriteId is not > 0)).Any())
-                throw new ApiException(System.Net.HttpStatusCode.OK, "invalidResponse", "The server returned an unexpected response.");
+                throw new ApiException(System.Net.HttpStatusCode.OK, "invalidResponse", Loc.T("Common.UnexpectedResponse"));
             SetMarks(statuses[0], likeItem is null ? null : statuses[^1]);
         }
         // Superseded by a newer read: however the cut connection failed (Android: "Socket closed"), it is no error.
@@ -397,8 +399,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
     }
 
     private static (string Title, string Subtitle) Describe(ZoneView? zone, QueueItem? item) =>
-        (item?.Track?.Title ?? item?.Station?.Name ?? "Nothing playing",
-         zone?.StreamTitle ?? (item?.Track is { } track ? string.Join(" · ", new[] { track.Artist, track.Album }.Where(s => !string.IsNullOrEmpty(s))) : "Choose music to fill the room"));
+        (item?.Track?.Title ?? item?.Station?.Name ?? Loc.T("Playback.NothingPlaying"),
+         zone?.StreamTitle ?? (item?.Track is { } track ? string.Join(" · ", new[] { track.Artist, track.Album }.Where(s => !string.IsNullOrEmpty(s))) : Loc.T("Playback.ChooseMusic")));
     private string? NeighbourZone(string direction)
     {
         var index = Zones.ToList().IndexOf(SelectedZone ?? "");
@@ -426,7 +428,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
         {
             if (zone is null) return;
             if (silent) throw new ApiException(System.Net.HttpStatusCode.Conflict, "notConnected",
-                $"No device in {ZoneNameOf(zone)} is connected. Turn a device on and try again.");
+                Loc.T("Playback.NoDeviceConnected", ZoneNameOf(zone)));
             var response = await api.TransportAsync(zone, action, null, ct);
             ct.ThrowIfCancellationRequested();
             // At once, not after the event's refresh: the icon flips as the spinner ends.
@@ -518,13 +520,14 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // The queue page's Edit: rows marked for deletion by their item id, shown with a check box instead of their
     // number and a grip to move them (QueueView).
     [ObservableProperty, NotifyPropertyChangedFor(nameof(EditLabel))] private bool _isEditing;
-    public string EditLabel => IsEditing ? "Done" : "Edit";
+    public string EditLabel => Loc.T(IsEditing ? "Common.Done" : "Common.Edit");
     private readonly HashSet<long> _marked = [];
     public event Action? MarksChanged;
     public bool IsMarked(QueueRow row) => _marked.Contains(row.Item.Id);
     public bool HasMarked => _marked.Count > 0;
-    public string DeleteMarkedLabel => _marked.Count == 0 ? "Delete" : $"Delete ({_marked.Count})";
-    public string MarkAllLabel => Items.Count > 0 && _marked.Count == Items.Count ? "None" : "All";
+    public string DeleteMarkedLabel => _marked.Count == 0 ? Loc.T("Common.Delete") : Loc.T("Playback.DeleteCount", _marked.Count);
+    private bool AllMarked => Items.Count > 0 && _marked.Count == Items.Count;
+    public string MarkAllLabel => Loc.T(AllMarked ? "Playback.MarkNone" : "Playback.MarkAll");
     private void MarksUpdated()
     {
         foreach (var property in new[] { nameof(HasMarked), nameof(DeleteMarkedLabel), nameof(MarkAllLabel) }) OnPropertyChanged(property);
@@ -539,7 +542,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
     }
     [RelayCommand] private void MarkAll()
     {
-        var all = MarkAllLabel == "All";
+        var all = !AllMarked;
         _marked.Clear();
         if (all) foreach (var row in Items) _marked.Add(row.Item.Id);
         MarksUpdated();
@@ -558,8 +561,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
     [ObservableProperty] private bool _isConfirmingClear;
     public int ClearableCount => ClearStopsPlaying ? Items.Count : Items.Count(row => !row.IsCurrent);
     public bool CanClear => ClearableCount > 0;
-    public string ClearQuestion => (ClearableCount == 1 ? "1 track" : $"{ClearableCount} tracks") + " will be removed from the queue."
-        + (!Items.Any(row => row.IsCurrent) ? "" : ClearStopsPlaying ? " The music stops." : " The playing track stays.");
+    public string ClearQuestion => (ClearableCount == 1 ? Loc.T("Playback.ClearOne") : Loc.T("Playback.ClearMany", ClearableCount))
+        + (!Items.Any(row => row.IsCurrent) ? "" : Loc.T(ClearStopsPlaying ? "Playback.ClearStops" : "Playback.ClearKeeps"));
     [RelayCommand] private void AskClear()
     {
         OnPropertyChanged(nameof(CanClear)); OnPropertyChanged(nameof(ClearQuestion));
@@ -589,7 +592,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
     {
         var name = SaveName.Trim();
         if (SelectedZone is not { } zone) return;
-        if (name.Length == 0) { SaveError = "Enter a name for the playlist."; return; }
+        if (name.Length == 0) { SaveError = Loc.T("Playback.EnterPlaylistName"); return; }
         try
         {
             var saved = await api.SaveQueueAsync(zone, name, overwrite, ct);
@@ -597,7 +600,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
             QueueSaved?.Invoke(saved.Playlist);
         }
         catch (ApiException e) when (e.Code == "alreadyExists")
-        { SaveError = $"A playlist named \"{name}\" already exists."; CanReplacePlaylist = true; }
+        { SaveError = Loc.T("Playback.PlaylistExists", name); CanReplacePlaylist = true; }
         catch (ApiException e) { SaveError = e.Message; }
     });
 
@@ -642,7 +645,7 @@ public sealed partial class RoomVolume : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(MuteLabel))] private bool _muted;
     [ObservableProperty] private bool _connected;
     public string VolumeText => $"{Volume:0}%";
-    public string MuteLabel => Muted ? $"Unmute {Name}" : $"Mute {Name}";
+    public string MuteLabel => Loc.T(Muted ? "Playback.Unmute" : "Playback.Mute", Name);
     // The room's own picture, else its art as the web interface shows it.
     private Avalonia.Media.Imaging.Bitmap? _picture;
     public Avalonia.Media.IImage Picture => _picture ?? RoomArt.For(Client);
@@ -756,7 +759,7 @@ public sealed record QueueRow(QueueItem Item, bool IsCurrent, int Number)
     }
 
     public string Subtitle => Item.Track is { } track ? string.Join(" · ", new[] { track.Artist, track.Album }.Where(t => !string.IsNullOrEmpty(t)))
-        : Item.Station is { } station ? string.Join(" · ", new[] { station.Genre, "Radio" }.Where(t => !string.IsNullOrEmpty(t)))
+        : Item.Station is { } station ? string.Join(" · ", new[] { station.Genre, Loc.T("Kind.Radio") }.Where(t => !string.IsNullOrEmpty(t)))
         : (Item.Item as MediaGroup)?.Artist ?? "";
     public bool HasFailure => Item.Failure is not null;
 }
