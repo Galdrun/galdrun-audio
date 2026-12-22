@@ -41,7 +41,7 @@ public partial class ShellViewModel : ObservableObject
             Clients.Detail.Relocalize, Clients.Detail.Eq.Relocalize, Settings.Relocalize, ProviderSettings.Relocalize, Playlists.Relocalize,
             Stations.Relocalize, TimedPlays.Relocalize, Updates.Relocalize, Assistant.Relocalize, Servers.Relocalize, Home.Relocalize }) page();
     }
-    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Browse", "Playlists", "My stations", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"];
+    public IReadOnlyList<string> MenuPages { get; } = ["Home", "Browse", "Playlists", "My stations", "Clients", "Timed plays", "Assistant", "Providers", "Updates", "Servers", "Settings"];
     // The menu: the hamburger opens a rail of icons beside the page, open until the hamburger closes it; its
     // first entry expands it with the pages' names, folded again once a page is picked.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(MenuShown))] private bool _isMenuOpen;
@@ -55,7 +55,7 @@ public partial class ShellViewModel : ObservableObject
     // On a page's sub-page (a section of Settings, Providers or a client, a client's page, an open playlist or
     // folder) the hamburger is a back arrow: one step back, as the phone's back.
     public bool ShowBack => IsClient || IsQueue || IsSearch || IsNowPlaying || IsZoneSetup
-        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsStations && (Stations.IsOpen || Stations.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsBrowser && !Browser.IsSources;
+        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsStations && (Stations.IsOpen || Stations.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsAssistant && Assistant.IsChatOpen || IsBrowser && !Browser.IsSources;
     // A page picked in the menu closes it (Settings → App), on by default.
     [ObservableProperty] private bool _closeMenuOnPick = true;
     partial void OnCloseMenuOnPickChanged(bool value) { if (value != (_stored?.CloseMenuOnPick ?? true)) _ = SavePreferencesAsync(); }
@@ -90,7 +90,12 @@ public partial class ShellViewModel : ObservableObject
         Clients = new(WriteAsync, () => _session?.Client);
         Settings = new(WriteAsync, this);
         // A client by the name the Clients page shows it by.
-        Assistant = new(() => _session?.Client, () => Playback.SelectedZone) { Notify = Notify };
+        Assistant = new(() => _session?.Client, () => Playback.SelectedZone) { Notify = Notify, AskDelete = ShowDeleteSheet };
+        Assistant.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AssistantViewModel.IsChatOpen) or nameof(AssistantViewModel.Title)) OnPropertyChanged(nameof(Heading));
+            if (e.PropertyName == nameof(AssistantViewModel.IsChatOpen)) OnPropertyChanged(nameof(ShowBack));
+        };
         Updates = new(WriteAsync, () => _session?.Client, id => Clients.Clients.FirstOrDefault(c => c.Id == id)?.Name ?? id,
             id => Clients.Clients.FirstOrDefault(c => c.Id == id)?.Place ?? "", Clients);
         Clients.Updates = Updates;
@@ -138,7 +143,7 @@ public partial class ShellViewModel : ObservableObject
             if (e.PropertyName == nameof(StationsViewModel.Heading)) OnPropertyChanged(nameof(Heading));
             if (e.PropertyName is nameof(StationsViewModel.IsOpen) or nameof(StationsViewModel.Folder)) OnPropertyChanged(nameof(ShowBack));
         };
-        TimedPlays = new(WriteAsync, () => Playback.AllRooms);
+        TimedPlays = new(WriteAsync, () => Playback.AllRooms) { AskDelete = ShowDeleteSheet };
         TimedPlays.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(TimedPlaysViewModel.PageHeading)) OnPropertyChanged(nameof(Heading));
@@ -185,7 +190,7 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private bool _isCompact;
     [ObservableProperty] private bool _connected;
     [ObservableProperty] private IReadOnlyList<ProviderView> _providers = [];
-    public string Heading => IsClient ? Clients.Detail.Heading : IsPlaylists ? Playlists.Heading : IsStations ? Stations.Heading : IsTimedPlays ? TimedPlays.PageHeading : Sectioned?.Heading ?? Loc.T("Page." + SelectedPage);
+    public string Heading => IsClient ? Clients.Detail.Heading : IsPlaylists ? Playlists.Heading : IsStations ? Stations.Heading : IsTimedPlays ? TimedPlays.PageHeading : IsAssistant && Assistant.IsChatOpen ? Assistant.Title : Sectioned?.Heading ?? Loc.T("Page." + SelectedPage);
     public bool IsHome => SelectedPage == "Home";
     public bool IsSettings => SelectedPage == "Server";
     public bool IsServers => SelectedPage == "Servers";
@@ -265,6 +270,23 @@ public partial class ShellViewModel : ObservableObject
         }
     }
     public AssistantViewModel Assistant { get; }
+    // The delete sheet: a held row's one action (a chat, a timed play), sliding up as the item sheet; Delete deletes at
+    // once, the dimmed rest (or Back) closes it.
+    [ObservableProperty] private bool _isDeleteSheetOpen;
+    [ObservableProperty] private string _deleteSheetTitle = "";
+    [ObservableProperty] private string _deleteSheetDetail = "";
+    private Func<Task>? _deleteSheetAction;
+    private void ShowDeleteSheet(string title, string detail, Func<Task> delete)
+    {
+        DeleteSheetTitle = title; DeleteSheetDetail = detail; _deleteSheetAction = delete; IsDeleteSheetOpen = true;
+    }
+    [RelayCommand] public void CloseDeleteSheet() => IsDeleteSheetOpen = false;
+    [RelayCommand] private Task DeleteSheetItem()
+    {
+        IsDeleteSheetOpen = false;
+        var delete = _deleteSheetAction; _deleteSheetAction = null;
+        return delete?.Invoke() ?? Task.CompletedTask;
+    }
     public bool IsAssistant => SelectedPage == "Assistant";
     // The header's microphone: a command to Galdrun, the page staying as it is (talks are the Assistant page's).
     // Tappable while one runs: that one is stopped and a new one heard (AssistantViewModel.CommandAsync).
@@ -458,12 +480,14 @@ public partial class ShellViewModel : ObservableObject
             nameof(IsChooser), nameof(IsSetup), nameof(ShowZoneBar), nameof(ShowContentHeader), nameof(ShowTopProgress) }) OnPropertyChanged(property);
         if (IsCollections) Collections.Page = value;
         if (!IsHome) { Home.OpenShelf = null; Home.CloseSheet(); }
+        IsDeleteSheetOpen = false;
         if (IsServers && !Servers.IsScanning && Servers.Servers.Count == 0) _ = Servers.ScanAsync();
         if (_session is not null && (IsHome || value is "Playlists" or "Favourites")) _ = RefreshAsync();
         if (_session is not null && IsNowPlaying) _ = RefreshCurrentMarksAsync();
         if (Sectioned is { } page) { page.Section = null; if (_session is not null) _ = page.LoadAsync(); }
         if (IsStations && _session is not null) _ = Stations.LoadAsync();
         if (IsTimedPlays && _session is not null) { TimedPlays.Back(); _ = TimedPlays.LoadAsync(); }
+        if (IsAssistant && _session is not null) { Assistant.IsChatOpen = false; _ = Assistant.LoadChatsAsync(); }
         // A client's page shows its updates too (Updates' rows, read when its Updates opens): polled while one updates.
         Updates.SetShown((IsUpdates || IsClient) && _session is not null);
         if (IsUpdates && _session is not null) _ = Updates.LoadAsync();
@@ -509,6 +533,7 @@ public partial class ShellViewModel : ObservableObject
         }
         // The rail stays (only the hamburger closes it); its names fold away first.
         if (IsMenuExpanded) { IsMenuExpanded = false; return true; }
+        if (IsDeleteSheetOpen) { IsDeleteSheetOpen = false; return true; }
         if (Playback.IsConfirmingClear) { Playback.IsConfirmingClear = false; return true; }
         if (Playback.IsSavingQueue) { Playback.IsSavingQueue = false; return true; }
         if (IsQueue && Playback.IsEditing) { Playback.IsEditing = false; return true; }
@@ -518,6 +543,7 @@ public partial class ShellViewModel : ObservableObject
         if (IsPlaylists && Playlists.Back()) return true;
         if (IsStations && Stations.Back()) return true;
         if (IsTimedPlays && TimedPlays.Back()) return true;
+        if (IsAssistant && Assistant.Back()) return true;
         if (Home.IsSheetOpen) { if (Home.IsActionsStep) Home.CloseSheet(); else Home.SheetBackCommand.Execute(null); return true; }
         if (IsVolume) { CloseVolume(); return true; }
         if (IsBrowser && Browser.CanBack) { Browser.BackCommand.Execute(null); return true; }
@@ -686,6 +712,7 @@ public partial class ShellViewModel : ObservableObject
         if (IsPlaylists) return Playlists.LoadAsync();
         if (IsStations) return Stations.LoadAsync();
         if (IsTimedPlays) return TimedPlays.LoadAsync();
+        if (IsAssistant) return Assistant.LoadChatsAsync();
         if (IsClients) return Clients.ReadDiscoveredAsync();
         return ReadAsync(async (api, ct) => { Providers = await api.ProvidersAsync(ct); _session?.Refresh(); });
     }

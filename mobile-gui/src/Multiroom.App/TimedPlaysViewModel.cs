@@ -220,14 +220,18 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
         if (Open is not { } open) return Task.CompletedTask;
         if (!ConfirmDelete) { ConfirmDelete = true; return Task.CompletedTask; }
         ConfirmDelete = false;
-        return Execute(async (api, ct) =>
-        {
-            await api.DeleteTimedPlayAsync(open.Id, ct);
-            if (Rows.FirstOrDefault(r => r.Id == open.Id) is { } row) Rows.Remove(row);
-            IsEmpty = Rows.Count == 0;
-            Open = null;
-        });
+        return DeletePlayAsync(open.Id);
     }
+    // A row held on the list: its delete sheet (the shell's), which deletes it at once.
+    public Action<string, string, Func<Task>>? AskDelete { get; set; }
+    public void HoldRow(TimedPlayRow row) => AskDelete?.Invoke(row.Name, row.Summary, () => DeletePlayAsync(row.Id));
+    private Task DeletePlayAsync(long id) => Execute(async (api, ct) =>
+    {
+        await api.DeleteTimedPlayAsync(id, ct);
+        if (Rows.FirstOrDefault(r => r.Id == id) is { } row) Rows.Remove(row);
+        IsEmpty = Rows.Count == 0;
+        if (Open?.Id == id) Open = null;
+    });
 
     // --- A time of the week, edited in a popup ------------------------------------------------------------------
     // A chip opens its time, a day's + a new one (an hour after the day's last, 07:00 on an empty day). The popup's

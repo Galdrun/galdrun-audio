@@ -35,6 +35,7 @@ Release builds (repo root): `scripts\build-{client,server-core,server,mobile-gui
 - [build] Connector 3 firmware: `scripts/build-client.ps1 -Target connector3`, needs private inputs `hardware/buildroot/private/connector3/`; not in `all`
 - [build] Firmware host checks: `hardware/buildroot/scripts/test-*.py`; host checks don't prove physical boot/playback
 - [test] `client/tests/*.cjs` browser helpers are manual, may target real devices; don't run blindly
+- [testbench] The user's testbench is this PC: start-local.ps1 runs `releases/<component>/windows-x64/*.exe` (server serves `releases/server/windows-x64/gui/`), not `server/src/.../bin`. Edits under `server-gui/www/` or `shared/web/` are NOT live until `scripts/copy-server-gui.ps1` (no restart, then Ctrl+F5). Server/core/client code changes: `stop-local.ps1` → `build-<component>.ps1 -Target windows-x64` → `start-local.ps1`. Always deploy to the testbench after a change; don't stop at editing source.
 - [verify] Matrix: MATP change -> client+core suites; control API -> core tests + .NET CoreLinkTests; GUI -> copy-server-gui + browser; docs -> `python scripts/check-agent-docs.py` + `git diff --check`
 
 ## Relations

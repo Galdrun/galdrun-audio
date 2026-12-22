@@ -246,4 +246,5 @@ public partial class MainView : UserControl
     private void SaveScrimTapped(object? sender, TappedEventArgs e) => _model.Playback.IsSavingQueue = false;
     private void MenuScrimTapped(object? sender, TappedEventArgs e) => _model.IsMenuExpanded = false;
     private void SheetScrimTapped(object? sender, Avalonia.Input.TappedEventArgs e) => _model.Home.CloseSheet();
+    private void DeleteSheetScrimTapped(object? sender, Avalonia.Input.TappedEventArgs e) => _model.CloseDeleteSheet();
 }

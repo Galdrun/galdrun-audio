@@ -124,4 +124,19 @@ public sealed class TimedPlaysTests
         Assert.Equal("DELETE /api/v1/timed-plays/7", Assert.Single(sent));
         Assert.False(model.IsOpen); Assert.True(model.IsEmpty);
     }
+
+    [Fact]
+    public async Task A_held_row_offers_its_delete_which_deletes_at_once()
+    {
+        var (model, sent, api) = Model(); using var _ = api;
+        await model.LoadAsync();
+        Func<Task>? delete = null; string? title = null;
+        model.AskDelete = (name, _, action) => { title = name; delete = action; };
+        model.HoldRow(model.Rows[0]);
+        Assert.Equal(model.Rows[0].Name, title);
+        Assert.Empty(sent);
+        await delete!();
+        Assert.Equal("DELETE /api/v1/timed-plays/7", Assert.Single(sent));
+        Assert.True(model.IsEmpty);
+    }
 }

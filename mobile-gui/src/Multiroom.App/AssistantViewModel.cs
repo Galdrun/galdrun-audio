@@ -22,8 +22,8 @@ public sealed record AssistantChat(string Id, string Title, string When);
 
 // The Assistant page, as the web interface's: talking to Galdrun's AI. What is said or typed goes to the server's
 // agent (POST ai/commands) with the selected zone and the chat's id, so the server keeps it as a chat (ai/chats) and the
-// agent remembers it; the answer is shown and, after something spoken, read aloud. Its chats can be opened again or
-// deleted. Speech is the phone's own (App.Listen, App.Speak); without it, typing only. The header's microphone
+// agent remembers it; the answer is shown and, after something spoken, read aloud. The page lists its chats (a tap
+// opens one, a long press offers its delete); the header's + starts a new one, Back returns to the list. Speech is the phone's own (App.Listen, App.Speak); without it, typing only. The header's microphone
 // (Settings → App) only takes a command (CommandAsync): no chat, no page; its answer is a note over the page.
 public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Func<string?> zone) : ObservableObject
 {
@@ -34,7 +34,7 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private string _title = Loc.T("Assistant.NewChat");
     [ObservableProperty] private bool _isSaved;
-    [ObservableProperty] private bool _chatsOpen;
+    [ObservableProperty] private bool _isChatOpen;
     [ObservableProperty] private IReadOnlyList<AssistantChat> _chats = [];
     public bool CanListen => App.Listen is not null;
     private string _conversation = Guid.NewGuid().ToString("N");
@@ -122,21 +122,43 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
         catch (JsonException) { }
     }
 
-    [RelayCommand] private void NewChat()
+    [RelayCommand] private void NewChat() { Reset(); IsChatOpen = true; }
+    private void Reset()
     {
         Lines.Clear(); _conversation = Guid.NewGuid().ToString("N");
-        Title = Loc.T("Assistant.NewChat"); IsSaved = false; ChatsOpen = false; App.Speak?.Invoke("");
+        Title = Loc.T("Assistant.NewChat"); IsSaved = false; App.Speak?.Invoke("");
     }
-    // The chats the server keeps, newest first, in a popup.
-    [RelayCommand] private Task OpenChats() => Read(async (api, ct) =>
+    // Back from a chat to the list (read again: a new chat may be on it now).
+    public bool Back()
+    {
+        if (!IsChatOpen) return false;
+        IsChatOpen = false; App.Speak?.Invoke("");
+        _ = LoadChatsAsync();
+        return true;
+    }
+    // The chats the server keeps, newest first.
+    public Task LoadChatsAsync() => Read(async (api, ct) =>
     {
         var list = await api.JsonAsync("ai/chats", ct);
         Chats = list.ValueKind != JsonValueKind.Array ? [] : [.. list.EnumerateArray()
-            .Select(c => new AssistantChat(ClientRow.Text(c, "id") ?? "", ClientRow.Text(c, "title") ?? "", DateTimeOffset.TryParse(ClientRow.Text(c, "updated"), out var u) ? u.ToLocalTime().ToString("g") : ""))
-            .Where(c => c.Id.Length > 0).OrderByDescending(c => c.When)];
-        ChatsOpen = true;
+            .Select(c => (Id: ClientRow.Text(c, "id") ?? "", Title: ClientRow.Text(c, "title") ?? "", Updated: DateTimeOffset.TryParse(ClientRow.Text(c, "updated"), out var u) ? u : (DateTimeOffset?)null))
+            .Where(c => c.Id.Length > 0).OrderByDescending(c => c.Updated)
+            .Select(c => new AssistantChat(c.Id, c.Title.Length > 0 ? c.Title : Loc.T("Assistant.Chat"), c.Updated?.ToLocalTime().ToString("g") ?? ""))];
     });
-    [RelayCommand] private void CloseChats() => ChatsOpen = false;
+    // A chat held on the list: its delete sheet (the shell's), which deletes it at once.
+    public Action<string, string, Func<Task>>? AskDelete { get; set; }
+    public void HoldChat(AssistantChat chat) => AskDelete?.Invoke(chat.Title, chat.When, () => DeleteChatAsync(chat.Id));
+    // The open chat's delete (the header's trash): a first tap asks ("Sure?"), a second deletes it and returns to the list.
+    [ObservableProperty] private bool _confirmDelete;
+    partial void OnIsChatOpenChanged(bool value) => ConfirmDelete = false;
+    [RelayCommand] private async Task DeleteChat()
+    {
+        if (!IsSaved) return;
+        if (!ConfirmDelete) { ConfirmDelete = true; return; }
+        ConfirmDelete = false;
+        await DeleteChatAsync(_conversation);
+        if (!IsSaved) Back();
+    }
     [RelayCommand] private Task OpenChat(AssistantChat chat) => Read(async (api, ct) =>
     {
         var read = await api.JsonAsync($"ai/chats/{Uri.EscapeDataString(chat.Id)}", ct);
@@ -148,13 +170,14 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
                 if (ClientRow.Text(turn, "reply") is { Length: > 0 } reply) Lines.Add(new(reply, false));
                 else if (ClientRow.Text(turn, "error") is { Length: > 0 } error) Lines.Add(new(error, false, Failed: true));
             }
-        _conversation = chat.Id; Title = chat.Title.Length > 0 ? chat.Title : Loc.T("Assistant.Chat"); IsSaved = true; ChatsOpen = false;
+        _conversation = chat.Id; Title = chat.Title; IsSaved = true; IsChatOpen = true;
         Added?.Invoke();
     });
-    [RelayCommand] private Task DeleteChat() => !IsSaved ? Task.CompletedTask : Read(async (api, ct) =>
+    private Task DeleteChatAsync(string id) => Read(async (api, ct) =>
     {
-        await api.SendJsonAsync(HttpMethod.Delete, $"ai/chats/{Uri.EscapeDataString(_conversation)}", null, ct);
-        NewChat();
+        await api.SendJsonAsync(HttpMethod.Delete, $"ai/chats/{Uri.EscapeDataString(id)}", null, ct);
+        Chats = [.. Chats.Where(c => c.Id != id)];
+        if (id == _conversation) Reset();
     });
 
     private bool CanSend() => Input.Trim().Length > 0 && !Busy;
@@ -196,7 +219,10 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
     {
         if (client() is not { } api) return;
         try { await read(api, CancellationToken.None); }
-        catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException or JsonException) { Add(new(e.Message, false, Failed: true)); }
+        catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException or JsonException)
+        {
+            if (IsChatOpen) Add(new(e.Message, false, Failed: true)); else Notify?.Invoke(e.Message);
+        }
     }
 }
 

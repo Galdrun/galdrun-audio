@@ -176,6 +176,73 @@
       </Button>
      </StackPanel>
     </StackPanel>
+    <!-- The Playlists overview's actions: a new playlist, a new folder (here: the top or the open folder). -->
+    <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding IsPlaylists}">
+     <StackPanel Orientation="Horizontal" IsVisible="{Binding Playlists.IsOverview}">
+      <Button x:Name="NewPlaylistButton" Classes="queueaction" Command="{Binding Playlists.AskNameCommand}" CommandParameter="playlist"
+       AutomationProperties.Name="{vm:Tr Playlists.NewPlaylist}" ToolTip.Tip="{vm:Tr Playlists.NewPlaylist}">
+       <Path Stroke="#EEF1ED" Data="M 3,6 L 14,6 M 3,11 L 14,11 M 3,16 L 10,16 M 18,12 L 18,21 M 13.5,16.5 L 22.5,16.5" />
+      </Button>
+      <Button x:Name="NewPlaylistFolderButton" Classes="queueaction" Command="{Binding Playlists.AskNameCommand}" CommandParameter="folder"
+       AutomationProperties.Name="{vm:Tr Common.NewFolder}" ToolTip.Tip="{vm:Tr Common.NewFolder}">
+       <Path Stroke="#EEF1ED" Data="M 3,6 L 9,6 L 11,8 L 21,8 L 21,19 L 3,19 Z M 12,10.5 L 12,16.5 M 9,13.5 L 15,13.5" />
+      </Button>
+     </StackPanel>
+    </StackPanel>
+    <!-- My stations' overview actions: add a station, import a list, a new folder. -->
+    <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding IsStations}">
+     <StackPanel Orientation="Horizontal" IsVisible="{Binding Stations.IsOverview}">
+      <Button x:Name="AddStationButton" Classes="queueaction" Command="{Binding Stations.AskStationCommand}"
+       AutomationProperties.Name="{vm:Tr Stations.AddStation}" ToolTip.Tip="{vm:Tr Stations.AddStation}">
+       <Path Stroke="#EEF1ED" Data="M 12,5 L 12,19 M 5,12 L 19,12" />
+      </Button>
+      <Button x:Name="ImportStationsButton" Classes="queueaction" Command="{Binding Stations.AskImportCommand}"
+       AutomationProperties.Name="{vm:Tr Stations.Import}" ToolTip.Tip="{vm:Tr Stations.Import}">
+       <Path Stroke="#EEF1ED" Data="M 12,4 L 12,15 M 7.5,10.5 L 12,15 L 16.5,10.5 M 4,15 L 4,20 L 20,20 L 20,15" />
+      </Button>
+      <Button x:Name="NewStationFolderButton" Classes="queueaction" Command="{Binding Stations.AskNameCommand}" CommandParameter="folder"
+       AutomationProperties.Name="{vm:Tr Common.NewFolder}" ToolTip.Tip="{vm:Tr Common.NewFolder}">
+       <Path Stroke="#EEF1ED" Data="M 3,6 L 9,6 L 11,8 L 21,8 L 21,19 L 3,19 Z M 12,10.5 L 12,16.5 M 9,13.5 L 15,13.5" />
+      </Button>
+     </StackPanel>
+    </StackPanel>
+    <!-- Timed plays: on the list a new timed play; on an open one its delete (a second tap, on "Sure?", deletes). -->
+    <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding IsTimedPlays}">
+     <Button x:Name="NewTimedPlayButton" Classes="queueaction" Command="{Binding TimedPlays.NewCommand}" IsVisible="{Binding !TimedPlays.IsOpen}"
+      AutomationProperties.Name="{vm:Tr TimedPlays.NewTimedPlay}" ToolTip.Tip="{vm:Tr TimedPlays.NewTimedPlay}">
+      <Path Stroke="#EEF1ED" Data="M 12,5 L 12,19 M 5,12 L 19,12" />
+     </Button>
+     <Button x:Name="DeleteTimedPlayButton" Classes="queueaction" Command="{Binding TimedPlays.DeleteCommand}" IsVisible="{Binding TimedPlays.IsOpen}"
+      AutomationProperties.Name="{Binding TimedPlays.DeleteLabel}" ToolTip.Tip="{vm:Tr TimedPlays.Delete}">
+      <Grid>
+       <Path Stroke="#F4BA9D" IsVisible="{Binding !TimedPlays.ConfirmDelete}" Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" />
+       <TextBlock IsVisible="{Binding TimedPlays.ConfirmDelete}" Text="{vm:Tr Common.Sure}" Foreground="#F4BA9D" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </Grid>
+     </Button>
+    </StackPanel>
+    <!-- The Assistant: on its list a new chat; in an open chat its delete. -->
+    <StackPanel Grid.Column="2" Orientation="Horizontal" IsVisible="{Binding IsAssistant}">
+     <Button x:Name="NewChatButton" Classes="queueaction" Command="{Binding Assistant.NewChatCommand}" IsVisible="{Binding !Assistant.IsChatOpen}"
+      AutomationProperties.Name="{vm:Tr Assistant.NewChat}" ToolTip.Tip="{vm:Tr Assistant.NewChat}">
+      <Path Stroke="#EEF1ED" Data="M 12,5 L 12,19 M 5,12 L 19,12" />
+     </Button>
+     <!-- An open chat's delete, once it is kept (something asked): a second tap, on "Sure?", deletes it. -->
+     <Button x:Name="DeleteChatButton" Classes="queueaction" Command="{Binding Assistant.DeleteChatCommand}" IsVisible="{Binding Assistant.IsChatOpen}"
+      IsEnabled="{Binding Assistant.IsSaved}" AutomationProperties.Name="{vm:Tr Common.Delete}" ToolTip.Tip="{vm:Tr Common.Delete}">
+      <Grid>
+       <Path Stroke="#F4BA9D" IsVisible="{Binding !Assistant.ConfirmDelete}" Data="M 5,7 L 19,7 M 9,7 L 9,5 L 15,5 L 15,7 M 7,7 L 8,19 L 16,19 L 17,7 M 10,11 L 10,16 M 14,11 L 14,16" />
+       <TextBlock IsVisible="{Binding Assistant.ConfirmDelete}" Text="{vm:Tr Common.Sure}" Foreground="#F4BA9D" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </Grid>
+     </Button>
+    </StackPanel>
+    <!-- Updates: look for new releases now (the server keeps its list an hour); spins until everything is read again. -->
+    <Grid Grid.Column="2" IsVisible="{Binding IsUpdates}">
+     <Button x:Name="CheckUpdatesButton" Classes="queueaction" Command="{Binding Updates.CheckCommand}" IsEnabled="{Binding !Updates.IsChecking}"
+      AutomationProperties.Name="{vm:Tr Updates.CheckForUpdates}" ToolTip.Tip="{vm:Tr Updates.CheckForUpdates}">
+      <Path Stroke="#EEF1ED" Data="M 19,12 A 7,7 0 1,1 16.95,7.05 M 17,3 L 17,7 L 13,7" />
+     </Button>
+     <Arc Classes="busy" Width="28" Height="28" IsVisible="{Binding Updates.IsChecking}" />
+    </Grid>
     <Border x:Name="ToolbarDivider" Grid.Column="3" Background="#4A5450" IsHitTestVisible="False" />
     <StackPanel Grid.Column="4" Orientation="Horizontal">
      <Button x:Name="InfoButton" IsVisible="{Binding HasInfo}" Background="Transparent" CornerRadius="0" Padding="0" Width="48" Height="48" AutomationProperties.Name="{vm:Tr Main.Information}" ToolTip.Tip="{vm:Tr Main.Information}">
@@ -498,6 +565,36 @@
          </ItemsControl>
         </ScrollViewer>
        </StackPanel>
+      </StackPanel>
+     </Border>
+    </Grid>
+    <!-- A held row's delete sheet (a chat, a timed play; ShellViewModel.ShowDeleteSheet): slides up as the item sheet. -->
+    <Grid x:Name="DeleteSheet" ZIndex="4" Grid.RowSpan="3" RowDefinitions="*,Auto" Classes.open="{Binding IsDeleteSheetOpen}">
+     <Grid.Styles>
+      <Style Selector="Grid#DeleteSheet"><Setter Property="IsHitTestVisible" Value="False" /></Style>
+      <Style Selector="Grid#DeleteSheet.open"><Setter Property="IsHitTestVisible" Value="True" /></Style>
+      <Style Selector="Border#DeleteSheetScrim">
+       <Setter Property="Opacity" Value="0" />
+       <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.22" /></Transitions></Setter>
+      </Style>
+      <Style Selector="Grid#DeleteSheet.open Border#DeleteSheetScrim"><Setter Property="Opacity" Value="1" /></Style>
+      <Style Selector="Border#DeleteSheetPanel">
+       <Setter Property="RenderTransform" Value="translateY(900px)" /><Setter Property="IsEnabled" Value="False" />
+       <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" /></Transitions></Setter>
+      </Style>
+      <Style Selector="Grid#DeleteSheet.open Border#DeleteSheetPanel"><Setter Property="RenderTransform" Value="translateY(0px)" /><Setter Property="IsEnabled" Value="True" /></Style>
+     </Grid.Styles>
+     <Border x:Name="DeleteSheetScrim" Grid.RowSpan="2" Background="#A6000000" Tapped="DeleteSheetScrimTapped" />
+     <Border x:Name="DeleteSheetPanel" Grid.Row="1" Background="#1B2123" CornerRadius="16,16,0,0" Padding="16,18,16,24" MaxWidth="640">
+      <StackPanel Spacing="14">
+       <StackPanel Spacing="4">
+        <TextBlock Text="{Binding DeleteSheetTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding DeleteSheetDetail}" Classes="muted" TextTrimming="CharacterEllipsis"
+         IsVisible="{Binding DeleteSheetDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+       </StackPanel>
+       <Border Height="1" Background="#2E3638" />
+       <Button x:Name="DeleteSheetDelete" Content="{vm:Tr Common.Delete}" Command="{Binding DeleteSheetItemCommand}" Foreground="#F4BA9D"
+        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="50" Padding="18,8" Background="#252D30" FontSize="15" />
       </StackPanel>
      </Border>
     </Grid>

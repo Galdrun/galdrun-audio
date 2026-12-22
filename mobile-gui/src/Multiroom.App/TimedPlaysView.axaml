@@ -48,18 +48,12 @@
   <!-- The list. -->
   <ScrollViewer IsVisible="{Binding !IsOpen}" VerticalScrollBarVisibility="Hidden">
    <StackPanel MaxWidth="760" IsVisible="{Binding !IsLoading}">
-    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-     <TextBlock Text="{vm:Tr TimedPlays.APlaylistStartedAndStoppedIn}" Classes="note" VerticalAlignment="Center" TextWrapping="Wrap" />
-     <Button x:Name="NewTimedPlayButton" Grid.Column="1" Classes="action" Margin="12,0,0,0" Content="{vm:Tr TimedPlays.New}" Command="{Binding NewCommand}" AutomationProperties.Name="{vm:Tr TimedPlays.NewTimedPlay}" />
-    </Grid>
-    <TextBlock Text="{vm:Tr TimedPlays.NoTimedPlayYetAddOne}" Classes="note" IsVisible="{Binding IsEmpty}" Margin="0,16,0,0" />
     <ItemsControl x:Name="TimedPlayList" ItemsSource="{Binding Rows}">
      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:TimedPlayRow">
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <Button Classes="sectionrow" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-         Command="{Binding $parent[vm:TimedPlaysView].((vm:TimedPlaysViewModel)DataContext).OpenPlayCommand, FallbackValue={x:Null}}" CommandParameter="{Binding}"
-         AutomationProperties.Name="{Binding Name}">
+         Click="RowClick" ContextRequested="RowHeld" AutomationProperties.Name="{Binding Name}">
          <Grid ColumnDefinitions="Auto,*">
           <Path Classes="icon" Data="M 12,21 a 9,9 0 1,1 0.01,0 M 12,7 L 12,12 L 15.5,14" VerticalAlignment="Top" Margin="0,2,0,0" />
           <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="4">
@@ -171,10 +165,9 @@
      <TextBlock Text="{Binding BlockNote}" Classes="note warn" IsVisible="{Binding BlockNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel></Border>
 
-    <Border Classes="setting"><StackPanel Spacing="8">
+    <Border Classes="setting">
      <TextBlock Text="{vm:Tr TimedPlays.AtATimesEndTheZone}" Classes="note" />
-     <Button Classes="action danger" Margin="0" Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" HorizontalAlignment="Left" />
-    </StackPanel></Border>
+    </Border>
    </StackPanel>
   </ScrollViewer>
   <!-- A time's popup (a chip tapped, or a day's +), sized to fit without scrolling: From and To as two tiles, the

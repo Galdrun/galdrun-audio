@@ -4356,6 +4356,8 @@ function openPlaylist(id) {
   act(renderPlaylistEntries);
 }
 
+const enqueuePlaylist = (playlist, next) => queueRef({ playlist }, next ? 'next' : 'end');
+
 function playlistMenu(p) {
   return [
     h('button', { type: 'button', onclick: () => act(() => enqueuePlaylist(p.id, false)) }, icon('queue'), tt('playlists.addToZones')),

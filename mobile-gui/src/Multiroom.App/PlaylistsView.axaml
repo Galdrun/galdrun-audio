@@ -69,9 +69,7 @@
        <Button Grid.Column="1" Classes="action" Margin="8,0,0,0" Content="{vm:Tr Common.Cancel}" Command="{Binding CancelAddingCommand}" />
       </Grid>
      </Border>
-     <WrapPanel>
-      <Button Classes="action" Content="{vm:Tr Playlists.NewPlaylist}" Command="{Binding AskNameCommand}" CommandParameter="playlist" />
-      <Button Classes="action" Content="{vm:Tr Common.NewFolder}" Command="{Binding AskNameCommand}" CommandParameter="folder" />
+     <WrapPanel IsVisible="{Binding InFolder}">
       <Button Classes="action" Content="{vm:Tr Common.RenameFolder}" Command="{Binding AskNameCommand}" CommandParameter="rename" IsVisible="{Binding InFolder}" />
       <Button Classes="action danger" Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsVisible="{Binding InFolder}" />
      </WrapPanel>

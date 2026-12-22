@@ -28,11 +28,7 @@
   <vm:StationList x:Name="StationRows" ItemsSource="{Binding Rows}" IsVisible="{Binding IsOverview}" RowsMargin="16,0,16,16">
    <vm:StationList.Header>
     <StackPanel Margin="16,0" MaxWidth="760">
-     <TextBlock Text="{vm:Tr Stations.YourOwnStationsEachByIts}" Classes="note" Margin="0,0,0,8" />
-     <WrapPanel>
-      <Button x:Name="AddStationButton" Classes="action" Content="{vm:Tr Stations.AddStation}" Command="{Binding AskStationCommand}" />
-      <Button Classes="action" Content="{vm:Tr Stations.Import}" Command="{Binding AskImportCommand}" />
-      <Button Classes="action" Content="{vm:Tr Common.NewFolder}" Command="{Binding AskNameCommand}" CommandParameter="folder" />
+     <WrapPanel IsVisible="{Binding InFolder}">
       <Button Classes="action" Content="{vm:Tr Common.RenameFolder}" Command="{Binding AskNameCommand}" CommandParameter="rename" IsVisible="{Binding InFolder}" />
       <Button Classes="action danger" Content="{Binding DeleteLabel}" Command="{Binding DeleteCommand}" IsVisible="{Binding InFolder}" />
      </WrapPanel>

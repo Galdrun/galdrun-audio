@@ -8,12 +8,6 @@
   <Arc Classes="busy" Width="40" Height="40" StrokeThickness="3" IsVisible="{Binding IsLoading}" VerticalAlignment="Top" Margin="0,80,0,0" />
   <ScrollViewer IsVisible="{Binding !IsLoading}" VerticalScrollBarVisibility="Hidden">
    <StackPanel MaxWidth="760">
-    <!-- Look for new releases now (the server keeps its list an hour): spins until everything is read again. -->
-    <Grid HorizontalAlignment="Left" Margin="0,0,0,12">
-     <Button Classes="action" Margin="0" Content="{vm:Tr Updates.CheckForUpdates}" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsChecking}"
-      AutomationProperties.Name="{vm:Tr Updates.CheckForUpdates}" />
-     <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsChecking}" />
-    </Grid>
     <TextBlock Text="{Binding Note}" Classes="note warn" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,0,0,8" />
     <ItemsControl x:Name="UpdateList" ItemsSource="{Binding Groups}">
      <!-- A line between devices, none above the first. -->

@@ -352,10 +352,10 @@ public sealed class LayoutTests
             Assert.Equal(56, view.FindControl<Border>("MenuNamesHost")!.Bounds.X, 0.5); // Beside the rail (both may still be sliding).
             Assert.True(view.FindControl<Border>("MenuScrim")!.IsHitTestVisible);
             var picker = view.FindControl<ListBox>("PagePicker")!;
-            Assert.Equal(["Home", "Browse", "Playlists", "My stations", "Timed plays", "Assistant", "Clients", "Providers", "Updates", "Settings", "Servers"], picker.Items.OfType<string>());
+            Assert.Equal(["Home", "Browse", "Playlists", "My stations", "Clients", "Timed plays", "Assistant", "Providers", "Updates", "Servers", "Settings"], picker.Items.OfType<string>());
             // Every entry is realized at once (a virtualizing panel once showed only Home until scrolled), its name centred in its row.
             Assert.Equal(11, picker.GetRealizedContainers().Count());
-            var entry = (ListBoxItem)picker.ContainerFromIndex(6)!;
+            var entry = (ListBoxItem)picker.ContainerFromIndex(4)!;
             var name = entry.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Clients");
             var middle = name.TranslatePoint(new Point(0, name.Bounds.Height / 2), entry)!.Value.Y;
             Assert.InRange(middle, entry.Bounds.Height / 2 - 1, entry.Bounds.Height / 2 + 1);
