@@ -5,7 +5,9 @@
 #include "discovery/NodeId.h"
 #include "util/FileUtil.h"
 #include "util/Json.h"
+#include "util/Logger.h"
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <string>
@@ -45,6 +47,16 @@ AudioFormat AudioConfig::largestFormat() const
 
 namespace server_config {
 namespace {
+
+constexpr uint32_t kRetentionMs =
+    static_cast<uint32_t>(NativePcmStore::kDefaultRetentionNs / 1'000'000ULL);
+
+// Zone::create()'s sizing rule: the prebuffer, the lookahead (one packet more)
+// and another packet leave some of the retention for a late join.
+constexpr uint32_t maxTargetBufferMs(uint32_t packetDurationMs)
+{
+    return (kRetentionMs - 1 - 2 * packetDurationMs) / 2;
+}
 
 // Serialization is explicit field by field, both directions. A missing key
 // keeps the default, a present key of the wrong type is an error, and a key
@@ -493,6 +505,23 @@ Result<ServerConfig, ConfigError> deserialize(std::string_view text)
             return fail(ConfigError::WrongType, "audio must be an object");
         if (auto taken = readAudio(*audio, config.audio); !taken)
             return std::unexpected(taken.error());
+
+        // Accepted and saved by earlier versions, which then could not create
+        // a zone. A wrong config is fatal, so it is lowered here rather than
+        // refused: the core that would be told a better value has to start.
+        if (config.audio.packetDurationMs >= 1 && config.audio.packetDurationMs <= 200 &&
+            config.audio.targetBufferMs <= 30000)
+        {
+            const uint32_t most = maxTargetBufferMs(config.audio.packetDurationMs);
+            if (config.audio.targetBufferMs > most)
+            {
+                MULTIROOM_WARN("audio.targetBufferMs {} is more than a zone can hold, using {}",
+                               config.audio.targetBufferMs, most);
+                config.audio.targetBufferMs = most;
+                config.audio.minimumStartBufferMs =
+                    std::min(config.audio.minimumStartBufferMs, most);
+            }
+        }
     }
 
     if (const json::Value* network = root.find("network"); network != nullptr)
@@ -570,6 +599,16 @@ Status<ConfigError> validate(const ServerConfig& config)
         return fail(ConfigError::OutOfRange, "audio.targetBufferMs is " +
                                                  std::to_string(config.audio.targetBufferMs) +
                                                  ", expected 100..30000");
+    }
+    if (const uint32_t most = maxTargetBufferMs(config.audio.packetDurationMs);
+        config.audio.targetBufferMs > most)
+    {
+        return fail(ConfigError::OutOfRange,
+                    "audio.targetBufferMs is " + std::to_string(config.audio.targetBufferMs) +
+                        ", expected at most " + std::to_string(most) + " with packets of " +
+                        std::to_string(config.audio.packetDurationMs) +
+                        " ms: a zone keeps " + std::to_string(kRetentionMs) +
+                        " ms of audio, twice the target has to fit in it");
     }
     if (config.audio.targetBufferMs < config.audio.packetDurationMs)
     {

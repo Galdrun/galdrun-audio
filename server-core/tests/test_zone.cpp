@@ -1640,6 +1640,88 @@ MULTIROOM_TEST(a_refused_reopen_recovers_when_the_device_answers_in_a_format_it_
     }));
 }
 
+namespace {
+
+// A forced-bitperfect room at 44.1 kHz whose device came back at 48 kHz.
+struct RefusedRoom
+{
+    RefusedRoom()
+    {
+        rig.clock.setNs(50ULL * kNanosecondsPerSecond);
+        ZoneSettings settings = rig.settings();
+        settings.roomPreference = [](const ClientId&) {
+            return RoomAudioSettings{AudioControl::BitPerfect, true};
+        };
+        zone = rig.zone(settings);
+        CHECK_OK(zone->stage(segmentOf("one", "ramp")));
+        CHECK_OK(zone->play());
+        CHECK_OK(zone->admit(session, room, offering({formatOf(), formatOf(48000)}), formatOf()));
+        output = zone->member(room);
+        first = connect(*zone, session, room);
+        zone->pump();
+        CHECK(waitFor([&] { return output->packets() > 0; }));
+        zone->onStreamReady(room, true, formatOf(48000));
+        CHECK(output->state() == OutputState::Parked);
+    }
+
+    // Its device answers in `format`, and the room is heard on a new connection.
+    void recoversIn(const AudioFormat& format)
+    {
+        zone->pump();
+        zone->pump(); // a boundary opened by the first pass is asked about by the second
+        CHECK_EQ(rig.starts->count(RoomCommandKind::Renegotiate), size_t{1});
+        zone->onStreamReady(room, true, format);
+        CHECK(output->state() == OutputState::Streaming);
+        auto second = connect(*zone, session, room);
+        CHECK(waitFor([&] {
+            zone->pump();
+            std::lock_guard<std::mutex> lock(second->mutex);
+            return !second->received.empty();
+        }));
+        CHECK(output->plan().outputFormat == format);
+        std::string payloads;
+        const auto headers = decodeHeaders(*second, payloads);
+        CHECK(!headers.empty());
+        if (!headers.empty())
+            CHECK_EQ(describeFormat(headers.front().format), describeFormat(format));
+    }
+
+    ZoneRig rig;
+    ClientId room{"kitchen"};
+    SessionId session = sessionOf(1);
+    std::unique_ptr<Zone> zone;
+    std::shared_ptr<ClientOutput> output;
+    std::shared_ptr<SinkState> first;
+};
+
+} // namespace
+
+MULTIROOM_TEST(a_refused_room_is_heard_again_after_a_stop_and_a_play_in_its_devices_format)
+{
+    RefusedRoom refused;
+    CHECK_OK(refused.zone->stopPlayback());
+    CHECK_OK(refused.zone->stage(segmentOf("two", "other")));
+    CHECK_OK(refused.zone->play());
+    refused.recoversIn(formatOf(48000));
+}
+
+MULTIROOM_TEST(a_refused_room_is_asked_for_its_format_again_by_the_next_play)
+{
+    RefusedRoom refused;
+    CHECK_OK(refused.zone->stopPlayback());
+    CHECK_OK(refused.zone->stage(segmentOf("two", "ramp")));
+    CHECK_OK(refused.zone->play());
+    CHECK(refused.output->state() == OutputState::Parked);
+    refused.recoversIn(formatOf());
+}
+
+MULTIROOM_TEST(a_refused_room_is_heard_again_after_a_boundary_into_its_devices_format)
+{
+    RefusedRoom refused;
+    CHECK_OK(refused.zone->stage(segmentOf("two", "other")));
+    refused.recoversIn(formatOf(48000));
+}
+
 MULTIROOM_TEST(a_bitperfect_room_in_a_shared_zone_sets_no_ratio_at_all)
 {
     // Bit-Perfect is the one way out of correction, even in a zone shared with
@@ -5604,4 +5686,83 @@ MULTIROOM_TEST(a_room_left_alone_while_it_reopens_for_a_format_boundary_is_plann
     CHECK_EQ(output->formatSwitches(), 1u);
     CHECK_EQ(rig.starts->of(RoomCommandKind::Renegotiate, "livingroom").size(), size_t{1});
     CHECK(zone->state() != ZoneState::Failed);
+}
+
+MULTIROOM_TEST(a_buffer_report_during_a_stop_starts_nothing)
+{
+    // The STOP_AT is sent and the pipeline still running: a report about the
+    // abandoned audio arrives and another pass is made on it.
+    ZoneRig rig;
+    rig.clock.setNs(50ULL * kNanosecondsPerSecond);
+    const ClientId room("kitchen");
+    Zone* running = nullptr;
+    bool stopping = false;
+    size_t passes = 0;
+    ZoneSettings settings = rig.settings();
+    settings.onEvent = [&](const ZoneEvent&) {
+        if (!stopping)
+            return;
+        stopping = false;
+        reportBuffer(*running, room, 0, 1500 * 1000000ULL);
+        rig.clock.advanceMs(6000);
+        std::thread([&] { running->pump(); }).join();
+        ++passes;
+    };
+    auto zone = rig.zone(settings);
+    running = zone.get();
+    CHECK_OK(zone->stage(segmentOf("one", "ramp")));
+    CHECK_OK(zone->play());
+    CHECK_OK(zone->admit(sessionOf(1), room, offering({formatOf()}), formatOf()));
+    reportBuffer(*zone, room, 0, 1500 * 1000000ULL);
+    zone->pump();
+    CHECK_EQ(rig.starts->count(RoomCommandKind::Start), size_t{1});
+    acknowledge(*zone, room, 0);
+
+    stopping = true;
+    CHECK_OK(zone->stopPlayback());
+    CHECK_EQ(passes, size_t{1});
+    CHECK_EQ(rig.starts->count(RoomCommandKind::Start), size_t{1});
+    CHECK(zone->transport() == TransportState::Stopped);
+
+    // And the next play starts it as ever.
+    CHECK_OK(zone->stage(segmentOf("two", "ramp")));
+    CHECK_OK(zone->play());
+    reportBuffer(*zone, room, std::to_underlying(zone->sources().back().timelineStartNs),
+                 1500 * 1000000ULL);
+    zone->pump();
+    CHECK_EQ(rig.starts->count(RoomCommandKind::Start), size_t{2});
+}
+
+MULTIROOM_TEST(a_play_long_after_the_rooms_joined_still_waits_for_both)
+{
+    ZoneRig rig;
+    rig.clock.setNs(50ULL * kNanosecondsPerSecond);
+    auto zone = rig.zone();
+    const ClientId kitchen("kitchen");
+    const ClientId living("living");
+    CHECK_OK(zone->stage(segmentOf("one", "ramp")));
+    CHECK_OK(zone->play());
+    CHECK_OK(zone->admit(sessionOf(1), kitchen, offering({formatOf()}), formatOf()));
+    CHECK_OK(zone->admit(sessionOf(2), living, offering({formatOf()}), formatOf()));
+    reportBuffer(*zone, kitchen, 0, 1500 * 1000000ULL);
+    reportBuffer(*zone, living, 0, 1500 * 1000000ULL);
+    zone->pump();
+    CHECK_EQ(rig.starts->count(RoomCommandKind::Start), size_t{2});
+
+    rig.clock.advanceMs(30000);
+    CHECK_OK(zone->stopPlayback());
+    CHECK_OK(zone->stage(segmentOf("two", "ramp")));
+    CHECK_OK(zone->play());
+    const uint64_t base = std::to_underlying(zone->sources().back().timelineStartNs);
+    reportBuffer(*zone, kitchen, base, 1500 * 1000000ULL);
+    zone->pump();
+    CHECK_EQ(rig.starts->count(RoomCommandKind::Start), size_t{2});
+
+    rig.clock.advanceMs(20);
+    reportBuffer(*zone, living, base, 1500 * 1000000ULL);
+    zone->pump();
+    const std::vector<RoomCommand> starts = rig.starts->of(RoomCommandKind::Start);
+    CHECK_EQ(starts.size(), size_t{4});
+    CHECK_EQ(starts[2].start.timelineNs, starts[3].start.timelineNs);
+    CHECK_EQ(starts[2].start.serverTimeNs, starts[3].start.serverTimeNs);
 }

@@ -525,6 +525,43 @@ MULTIROOM_TEST(stream_playback_unflagged_jump_is_still_a_rejoin)
     CHECK(room.runtime.timelineState == TimelineState::Rejoining);
 }
 
+// The packet flagged after the seek was lost, and the audio that replaces it
+// carries no flag: the room rejoins, and its next pause and resume work.
+MULTIROOM_TEST(stream_playback_pause_works_after_a_flush_whose_packet_was_lost)
+{
+    TestListener listener;
+    CHECK(listener.ready());
+    Room room;
+    uint64_t sequence = 0;
+    CHECK(playing(room, listener, sequence));
+
+    matp::TransportAt flush;
+    flush.timelineNs = kBaseNs + 20 * kMsNs;
+    std::string error;
+    CHECK(room.playback->flush(flush, error));
+    const uint64_t movedNs = kBaseNs + 200 * kMsNs;
+    CHECK(sendRun(listener, sequence, movedNs, 50001, 100));
+    CHECK(waitUntil([&] { return room.playback->stream().resyncPending(); }, 2000));
+    resolve(room);
+    CHECK_EQ(room.playback->stream().rejoins(), 1u);
+    CHECK(waitUntil([&] { return room.playback->stream().status().streamFrames >= 4800; }, 2000));
+
+    CHECK(room.start(movedNs));
+    const uint64_t startFrame = room.cursor() + 480;
+    room.play(startFrame + 480);
+    CHECK_EQ(room.output[startFrame], 50001u);
+
+    matp::TransportAt pause;
+    pause.timelineNs = movedNs + 20 * kMsNs;
+    CHECK(room.playback->pause(pause, error));
+    room.play(startFrame + 1440);
+    room.playback->poll();
+    CHECK_EQ(room.output[startFrame + 959], 50960u);
+    CHECK(room.silent(startFrame + 960, startFrame + 1440));
+    CHECK(room.runtime.timelineState == TimelineState::Paused);
+    CHECK(room.start(pause.timelineNs));
+}
+
 // SET_BUFFER applied to a running stream (MATP section 58). The room's ring
 // buffer is 1200 ms rounded up to 65,536 frames: 1300 ms rounds to the same
 // buffer and changes nothing, 3000 ms does not and reopens the device with a
@@ -1017,6 +1054,44 @@ MULTIROOM_TEST(stream_playback_refused_mute_without_readback_silences_the_sample
     CHECK(!room.stub->hardwareVolume.muted);
     room.play(4416);
     CHECK(room.output[4415] != 0u);
+}
+
+// The same under Disabled, whose mute is on the switch alone: once the switch
+// takes it, the samples are let through again.
+MULTIROOM_TEST(stream_playback_unmute_under_disabled_after_a_failed_mute_is_heard)
+{
+    TestListener listener;
+    CHECK(listener.ready());
+    Room room;
+    room.config.volumeControl = matp::VolumeControlMode::Disabled;
+    room.offerHardwareVolume();
+    uint64_t sequence = 0;
+    CHECK(playing(room, listener, sequence));
+
+    room.stub->hardwareVolume.failSet = true;
+    room.stub->hardwareVolume.failRead = true;
+    matp::SetVolume mute;
+    mute.hasMuted = true;
+    mute.muted = true;
+    std::string error;
+    CHECK(setVolume(room, mute, error));
+    room.play(2400);
+    CHECK_EQ(room.output[2399], 0u);
+
+    room.stub->hardwareVolume.failSet = false;
+    room.stub->hardwareVolume.failRead = false;
+    CHECK(waitUntil(
+        [&] {
+            room.playback->poll();
+            return room.stub->hardwareVolume.muted;
+        },
+        3000));
+
+    mute.muted = false;
+    CHECK(setVolume(room, mute, error));
+    CHECK(!room.stub->hardwareVolume.muted);
+    room.play(3408);
+    CHECK_EQ(room.output[3407], 2928u);
 }
 
 // Disabled is Disabled with or without the control, so giving the switch up is

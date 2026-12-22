@@ -119,6 +119,16 @@ void StartScheduler::rejoin(const ClientId& client, TimelineNs origin)
     room.state = room.member ? RoomStartState::Waiting : RoomStartState::Expecting;
 }
 
+void StartScheduler::renewReadyWindows(uint64_t nowNs)
+{
+    for (auto& entry : rooms_)
+    {
+        Room& room = entry.second;
+        if (room.member && room.streamReady)
+            room.deadlineNs = nowNs + settings_.readyTimeoutNs;
+    }
+}
+
 void StartScheduler::setLatency(const ClientId& client, uint64_t latencyNs)
 {
     if (const auto found = rooms_.find(client); found != rooms_.end())
@@ -602,7 +612,7 @@ std::vector<RoomCommand> StartScheduler::pause(uint64_t nowNs, TimelineNs& posit
     return commands;
 }
 
-void StartScheduler::resume()
+void StartScheduler::resume(uint64_t nowNs)
 {
     if (transport_ != TransportState::Paused)
         return;
@@ -623,6 +633,7 @@ void StartScheduler::resume()
         room.startServerTimeNs = 0;
     }
 
+    renewReadyWindows(nowNs);
     transport_ = TransportState::Starting;
     startServerTimeNs_ = 0;
 

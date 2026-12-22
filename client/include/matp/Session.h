@@ -519,6 +519,9 @@ private:
     uint32_t trackBoundaries_ = 0;
     uint32_t trackInfos_ = 0;
     uint32_t pongs_ = 0;
+    // The capability report a refused PREPARE_STREAM still owes; 0 is none.
+    uint64_t capabilitiesRetryNs_ = 0;
+    uint32_t prepareRefusals_ = 0; // in a row
     uint64_t bufferStatusNextNs_ = 0;
     uint32_t bufferStatusReports_ = 0;
     uint64_t playbackReportNextNs_ = 0;

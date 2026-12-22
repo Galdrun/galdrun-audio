@@ -251,6 +251,14 @@ int main(int argc, char** argv)
             MULTIROOM_INFO("audio cache %s lists no device, rescan required", cachePath.c_str());
             rescanNeeded = true;
         }
+        else if (result == device_cache::LoadResult::Ok && !config.audioDeviceId.empty() &&
+                 cache.findById(config.audioDeviceId) == nullptr)
+        {
+            // Lost to a scan made while it was off; it may be back by now.
+            MULTIROOM_INFO("audio cache %s does not list the configured device %s, rescan required",
+                     cachePath.c_str(), config.audioDeviceId.c_str());
+            rescanNeeded = true;
+        }
         else if (result == device_cache::LoadResult::Ok)
         {
             MULTIROOM_INFO("audio cache loaded from %s", cachePath.c_str());
@@ -306,8 +314,10 @@ int main(int argc, char** argv)
     runtime.server = &connection;
     runtime.startedAtNs = startedAtNs;
     runtime.updateTrial = trial == self_update::Trial::Running;
-    runtime.rescanAudio = [&cachePath, &runtime](std::string& scanError) {
-        if (!rescanAudioDevices(cachePath, runtime.config->i2s, *runtime.deviceCache, scanError))
+    const auto rescan = [&cachePath, &runtime](const std::string& keepDeviceId,
+                                               std::string& scanError) {
+        if (!rescanAudioDevices(cachePath, runtime.config->i2s, *runtime.deviceCache, scanError,
+                                keepDeviceId))
             return false;
         applyDeviceSelection(runtime);
         if (runtime.playback != nullptr)
@@ -321,6 +331,12 @@ int main(int argc, char** argv)
             runtime.session->audioDevicesChanged();
         }
         return true;
+    };
+    runtime.rescanAudio = [rescan](std::string& scanError) {
+        return rescan(std::string(), scanError);
+    };
+    runtime.recoverAudio = [rescan, &runtime](std::string& scanError) {
+        return rescan(runtime.deviceId, scanError);
     };
 
     applyDeviceSelection(runtime);

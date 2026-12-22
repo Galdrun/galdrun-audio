@@ -137,8 +137,8 @@ StreamPlayback::StreamPlayback(ClientRuntime& runtime, matp::Identity identity,
     // A device that keeps refusing is eventually the cache being wrong rather
     // than the device being busy, and the rescan re-reports capabilities so
     // the server can renegotiate a format the new device can actually play.
-    if (runtime_.rescanAudio)
-        supervisor_.setRescan(runtime_.rescanAudio);
+    if (runtime_.recoverAudio)
+        supervisor_.setRescan(runtime_.recoverAudio);
 
     updateVolumePath(false);
 }
@@ -501,6 +501,12 @@ bool StreamPlayback::start(const matp::StartAt& request, uint64_t localStartNs,
     hasStartTimeline_ = true;
     startTimelineNs_ = request.timelineNs;
     hasDeferredEnd_ = false; // a held pause or stop came before this start
+
+    // The start ended any flush in the schedule. One whose flagged packet
+    // never came would otherwise hold every later pause and stop.
+    hasFlush_ = false;
+    flushResumeArmed_ = false;
+    flushWaiting_ = false;
 
     // A room the server has no level for is never sent one: it plays at the
     // control's own level, as it did before the hold in updateVolumePath().
@@ -915,6 +921,8 @@ void StreamPlayback::applyVolume(double gain, bool muted)
         {
             if (hardwareVolume_->setMute(muted, error))
             {
+                // A mute the switch refused earlier silenced the samples.
+                source_.setVolume(1.0, false);
                 hardwareReadNs_ = 0;
                 return;
             }

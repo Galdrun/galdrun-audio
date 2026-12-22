@@ -1302,6 +1302,16 @@ private:
     // taken while mutex_ is held, and mutex_ is taken inside it.
     std::mutex rejoinMutex_;
 
+    // Held from a decision about the line to the messages it sends, by a
+    // scheduling pass and by a stop, so that no START_AT decided before the
+    // stop is sent after its STOP_AT. Taken after pipelineMutex_ and before
+    // mutex_.
+    std::mutex commandMutex_;
+
+    // Under mutex_: from a stop to the next play(). What rooms still report
+    // about the abandoned audio must not start it again.
+    bool stopping_ = false;
+
     // The decoder's, and one pass of pump() at a time against a seek that
     // replaces it (phase 26). Taken before rejoinMutex_ and mutex_, and never
     // while either is held.

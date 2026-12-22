@@ -12,11 +12,11 @@ tags:
 Findings reports (root): `BugFindingsServerCore.md`, `BugFindingsClient.md`, `BugFindingsServer.md` (empty). Maintained by `bug-analyst` agent. Backlog: `TODOS.md`. Statuses below are as recorded in those reports; verify against current code before acting.
 
 ## Core (review 2026-11-26 at `f63d7f9`, reported open)
-- [issue] N16 P2: short first track skipped when next needs device reopen (`Zone::advanceTransitions`, `server-core/src/zone/Zone.cpp`)
-- [issue] N17 P2: BUFFER_STATUS can restart zone while Stop completes (race with pipeline pass)
-- [issue] N18 P2: `targetBufferMs` ≥ ~2480 ms (20 ms packets) accepted by config but zone creation fails (retention 5000 ms)
-- [issue] N19 P2: `startDelayMs` 4000 blocks late join (`Zone::joinPosition` vs `StartScheduler::placeOnLine`)
-- [issue] N15 still open per report
+## Core (review and fix pass 2026-12-22 on `d5d2de1`)
+- [issue] N21 P2 open: a stalled media source blocks the control thread ~8-9 s for all zones (`ControlListener` runs `Zone::play`/`seek`/`stopPlayback` inline); awaiting user's decision on scope
+- [fixed] N15, N17, N18, N20 fixed in the working tree, uncommitted at time of writing (`server-core/src/zone/Zone.cpp`, `StartScheduler.cpp`, `config/ServerConfig.cpp`)
+- [decision] N16, N19, N22 are wontfix (user, 2026-12-22), like N10; do not report them again
+- [constraint] `targetBufferMs` max is (4999 - 2 x packetDurationMs) / 2 (2479 at 20 ms), from the 5 s zone retention; larger saved values are lowered on load because an invalid config stops the core
 
 ## Client (review 2026-11-23 at `0e2e7fd`, reported open)
 - [issue] CL-20261123-01 P1: pause right after seek cancels FLUSH cut, drops audio conn (`TimelineSource` end slot)

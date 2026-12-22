@@ -209,6 +209,11 @@ public:
     // takeRejoins() below is the asking, and this is the answer.
     void rejoin(const ClientId& client, TimelineNs origin);
 
+    // A new barrier is about to form for rooms that are already here: every
+    // one with an open device gets the ready timeout from now, not from when
+    // it first connected. A room without a stream holds nobody up.
+    void renewReadyWindows(uint64_t nowNs);
+
     // Phase 27: this room is heard `latencyNs` after its card plays, so every
     // START_AT it is sent names an instant that much earlier for the same
     // position, and it plays that far ahead of the line out of audio it
@@ -287,11 +292,9 @@ public:
     // sent from here, because a resume is a start and a start goes through the
     // barrier. Ignored on a transport that is not paused.
     //
-    // It takes no instant, which is the one place this class departs from "the
-    // time is a parameter": nothing about a resume happens now. It puts the
-    // barrier back, and the barrier is resolved by evaluate() against the
-    // instant evaluate() is given.
-    void resume();
+    // The barrier is resolved by evaluate(); `nowNs` is only where each room's
+    // ready window begins again.
+    void resume(uint64_t nowNs);
 
     // Section 38. The same two numbers as a pause and a different consequence:
     // what each room holds is dropped rather than kept, the line is abandoned,

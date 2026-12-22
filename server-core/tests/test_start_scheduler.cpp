@@ -671,7 +671,7 @@ MULTIROOM_TEST(the_pause_delay_changes_live_and_leaves_the_start_delay_alone)
     CHECK_EQ(paused.front().at.serverTimeNs, pauseAt + 40 * kMs);
 
     // The resume is a start, a start delay ahead.
-    scheduler.resume();
+    scheduler.resume(pauseAt);
     const uint64_t held = std::to_underlying(position);
     scheduler.onBufferStatus(kitchen, buffered(held, 1500 * kMs), 20);
     scheduler.onBufferStatus(living, buffered(held, 1500 * kMs), 20);
@@ -701,7 +701,7 @@ MULTIROOM_TEST(a_resume_starts_at_exactly_the_position_the_pause_named)
     scheduler.onBufferStatus(living, buffered(held, 1500 * kMs), 20);
     CHECK(scheduler.evaluate(pauseAt + 1 * kSecond).empty());
 
-    scheduler.resume();
+    scheduler.resume(pauseAt);
     CHECK(scheduler.transport() == TransportState::Starting);
 
     const uint64_t resumeAt = pauseAt + 2 * kSecond;
@@ -818,7 +818,7 @@ MULTIROOM_TEST(a_room_that_is_not_on_the_line_is_told_neither_to_pause_nor_to_st
     CHECK_EQ(paused.size(), size_t{1});
     CHECK_EQ(paused.front().client.str(), std::string("playing"));
 
-    scheduler.resume();
+    scheduler.resume(kT0 + 2 * kSecond);
     CHECK_EQ(scheduler.evaluate(kT0 + 3 * kSecond).size(), size_t{0});
 
     TimelineNs where{};
@@ -905,4 +905,60 @@ MULTIROOM_TEST(a_late_joiner_with_an_output_latency_is_still_started_a_start_del
     scheduler.setLatency(cramped, 1200 * kMs);
     CHECK(scheduler.evaluate(now).empty());
     CHECK(scheduler.roomState(cramped) == RoomStartState::Rejoining);
+}
+
+MULTIROOM_TEST(a_later_start_waits_for_every_room_again)
+{
+    // Long past the window each room got when it connected: the second start,
+    // and a resume whose device was reopened, wait like the first one did.
+    StartScheduler scheduler(defaults());
+    const ClientId kitchen("kitchen");
+    const ClientId living("living");
+    const uint64_t startedAt = startTwoRooms(scheduler, kitchen, living);
+
+    const uint64_t stopAt = startedAt + 30 * kSecond;
+    TimelineNs position{};
+    CHECK_EQ(scheduler.stop(stopAt, position).size(), size_t{2});
+    const uint64_t restart = 60 * kSecond;
+    scheduler.rejoin(kitchen, TimelineNs{restart});
+    scheduler.rejoin(living, TimelineNs{restart});
+    scheduler.renewReadyWindows(stopAt);
+
+    scheduler.onBufferStatus(kitchen, buffered(restart, 1500 * kMs), 20);
+    CHECK(scheduler.evaluate(stopAt + 100 * kMs).empty());
+    scheduler.onBufferStatus(living, buffered(restart, 1500 * kMs), 20);
+    const std::vector<RoomCommand> again = scheduler.evaluate(stopAt + 120 * kMs);
+    CHECK_EQ(again.size(), size_t{2});
+    CHECK_EQ(again.front().start.timelineNs, again.back().start.timelineNs);
+    const uint64_t audibleAt2 = again.front().start.serverTimeNs;
+    scheduler.onPlaybackReport(kitchen, audibleAt(restart));
+    scheduler.onPlaybackReport(living, audibleAt(restart));
+
+    const uint64_t pauseAt = audibleAt2 + 30 * kSecond;
+    CHECK_EQ(scheduler.pause(pauseAt, position).size(), size_t{2});
+    const uint64_t held = std::to_underlying(position);
+    scheduler.onBufferStatus(kitchen, buffered(held, 1500 * kMs), 20);
+    scheduler.onStreamReady(living, true);
+    const uint64_t resumeAt = pauseAt + 30 * kSecond;
+    scheduler.resume(resumeAt);
+    CHECK(scheduler.evaluate(resumeAt + 100 * kMs).empty());
+
+    // Bounded still: a room that never fills holds nobody past its window.
+    CHECK_EQ(scheduler.evaluate(resumeAt + 5 * kSecond).size(), size_t{1});
+}
+
+MULTIROOM_TEST(a_room_without_a_stream_does_not_hold_a_later_start)
+{
+    StartScheduler scheduler(defaults());
+    const ClientId kitchen("kitchen");
+    const ClientId living("living");
+    const uint64_t startedAt = startTwoRooms(scheduler, kitchen, living);
+
+    const uint64_t stopAt = startedAt + 30 * kSecond;
+    TimelineNs position{};
+    static_cast<void>(scheduler.stop(stopAt, position));
+    scheduler.onStreamReady(living, false);
+    scheduler.renewReadyWindows(stopAt);
+    scheduler.onBufferStatus(kitchen, buffered(60 * kSecond, 1500 * kMs), 20);
+    CHECK_EQ(scheduler.evaluate(stopAt + 100 * kMs).size(), size_t{1});
 }

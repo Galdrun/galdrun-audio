@@ -191,6 +191,10 @@ struct ClientRuntime
     // Runs the capability scan, writes the cache and re-selects the device.
     // Returns false and fills the message when that is not possible at all.
     std::function<bool(std::string& error)> rescanAudio;
+
+    // The same scan while playback recovers a failed device, which keeps the
+    // selected device in the cache when it is absent: it may only be off.
+    std::function<bool(std::string& error)> recoverAudio;
 };
 
 // Writes config to runtime.configPath without this run's command-line overrides.

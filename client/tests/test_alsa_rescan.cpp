@@ -86,9 +86,9 @@ int main()
     assert(fd >= 0);
     close(fd);
     std::string error;
-    auto scan = [&] {
+    auto scan = [&](const std::string& keepDeviceId = std::string()) {
         AudioDeviceCacheData cache = original;
-        assert(rescanAudioDevices(path, I2sSettings(), cache, error));
+        assert(rescanAudioDevices(path, I2sSettings(), cache, error, keepDeviceId));
         AudioDeviceCacheData saved;
         assert(device_cache::load(path, saved, error) == device_cache::LoadResult::Ok);
         return saved;
@@ -131,10 +131,15 @@ int main()
     cache = scan();
     device = cache.findById(hardware.id);
     assert(device && device->exclusiveFormats.empty() && device->sharedFormats.empty());
+    cache = scan(hardware.id); // recovering playback: it may only be off
+    assert(cache.findById(hardware.id)->exclusiveFormats == hardware.exclusiveFormats);
 
     cardPresent = false;
     cache = scan();
     assert(!cache.findById(hardware.id));
+    cache = scan(hardware.id);
+    device = cache.findById(hardware.id);
+    assert(device && device->exclusiveFormats == hardware.exclusiveFormats && !device->isDefault);
 
     cardPresent = true;
     exclusiveResult = sharedResult = defaultResult = -EBUSY;

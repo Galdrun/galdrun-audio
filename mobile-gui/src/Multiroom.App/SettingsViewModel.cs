@@ -286,7 +286,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     {
         ["maxChannels"] = (Loc.T("Restart.MaxChannels"), 1, 8, 1, "ch", Loc.T("Restart.MaxChannelsHint")),
         ["packetDurationMs"] = (Loc.T("Restart.PacketDuration"), 1, 200, 1, "ms", Loc.T("Restart.PacketDurationHint")),
-        ["targetBufferMs"] = (Loc.T("Restart.TargetBuffer"), 100, 30000, 100, "ms", Loc.T("Restart.TargetBufferHint")),
+        ["targetBufferMs"] = (Loc.T("Restart.TargetBuffer"), 100, 2400, 100, "ms", Loc.T("Restart.TargetBufferHint")),
         ["driftWindowMs"] = (Loc.T("Restart.DriftWindow"), 1000, 300000, 1000, "ms", Loc.T("Restart.DriftWindowHint")),
         ["correctionLimitPpm"] = (Loc.T("Restart.CorrectionLimit"), 1, 10000, 10, "ppm", Loc.T("Restart.CorrectionLimitHint")),
         ["convergenceLimitPpm"] = (Loc.T("Restart.ConvergenceLimit"), 1, 10000, 10, "ppm", Loc.T("Restart.ConvergenceLimitHint")),

@@ -63,6 +63,12 @@ const uint64_t kClockSyncTimeoutNs = 2ULL * 1000000000ULL;
 // costs nothing next to the audio it describes.
 const uint64_t kBufferStatusIntervalNs = 250ULL * 1000000ULL;
 
+// The server answers every capability report with a new PREPARE_STREAM, so a
+// device that keeps refusing is retried at the pace of these reports. The
+// first refusal reports at once; the rest climb PlaybackSupervisor's ladder.
+const uint32_t kPrepareRetryMs[] = {0, 1000, 2000, 5000, 10000, 30000};
+const uint32_t kPrepareRetryCount = sizeof(kPrepareRetryMs) / sizeof(kPrepareRetryMs[0]);
+
 // Section 25 asks for a PLAYBACK_REPORT every 250 to 1000 ms and leaves the
 // choice inside that range open. Half a second: the server's sync controller
 // works over seconds of drift rather than over single reports, and the owner
@@ -276,6 +282,12 @@ void Session::poll(uint64_t nowNs)
         return;
     }
 
+    if (capabilitiesRetryNs_ != 0 && nowNs >= capabilitiesRetryNs_)
+    {
+        capabilitiesRetryNs_ = 0;
+        sendCapabilities();
+    }
+
     pollClockSync(nowNs);
     pollBufferStatus(nowNs);
     pollPlaybackReport(nowNs);
@@ -418,6 +430,8 @@ void Session::capabilitiesChanged()
     if (!send(MessageType::AudioCapabilities, payload))
         return;
     lastCapabilities_ = serialized;
+    capabilitiesRetryNs_ = 0;
+    prepareRefusals_ = 0; // of what was reported before
 
     // The stream the server chose was chosen from the old list; it stands
     // until the new SESSION_CONFIG arrives, which is why it is only
@@ -676,6 +690,7 @@ void Session::startHandshake(uint64_t nowNs)
 void Session::releaseStream()
 {
     streamPrepared_ = false;
+    capabilitiesRetryNs_ = 0;
     bufferStatusNextNs_ = 0;
     playbackReportNextNs_ = 0;
 
@@ -690,6 +705,7 @@ void Session::resetSession()
 {
     releaseStream();
     hasPrepareRequest_ = false;
+    prepareRefusals_ = 0;
     reader_.reset();
     state_ = SessionState::Idle;
     handshakeStartedNs_ = 0;
@@ -1085,6 +1101,7 @@ bool Session::prepareStream()
     streamPrepared_ = ready.ready;
     if (ready.ready)
     {
+        prepareRefusals_ = 0;
         // The next poll reports, rather than an interval from now.
         bufferStatusNextNs_ = 0;
         playbackReportNextNs_ = 0;
@@ -1111,7 +1128,15 @@ bool Session::prepareStream()
     // chooses again -- unconditionally, because the server has just been told
     // that the choice it made from the last list does not work.
     if (!manualStandby_ && !bluetooth_)
-        sendCapabilities();
+    {
+        const uint32_t delayMs = kPrepareRetryMs[prepareRefusals_];
+        if (prepareRefusals_ + 1 < kPrepareRetryCount)
+            ++prepareRefusals_;
+        if (delayMs == 0)
+            sendCapabilities();
+        else
+            capabilitiesRetryNs_ = monotonicNowNs() + delayMs * 1000000ULL;
+    }
     return false;
 }
 

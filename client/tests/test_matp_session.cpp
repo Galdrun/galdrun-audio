@@ -1300,6 +1300,29 @@ MULTIROOM_TEST(matp_session_reports_a_device_it_cannot_open_and_asks_the_server_
     CHECK(peer.next(again, 3000));
     CHECK(again.type == matp::MessageType::AudioCapabilities);
     CHECK(!fixture.session.streamPrepared());
+
+    // The server answers that with another PREPARE_STREAM. Refused again, the
+    // next report waits, or the two would go round without a pause.
+    prepare(peer, ready);
+    peer.pump(300);
+    CHECK_EQ(stub.prepares, 2u);
+    CHECK(!peer.next(again, 100));
+    peer.skipAhead(1000ULL * 1000000ULL);
+    CHECK(peer.next(again, 500));
+    CHECK(again.type == matp::MessageType::AudioCapabilities);
+
+    // The device is back: prepared, and nothing more is owed.
+    stub.ready = true;
+    stub.hasBuffer = false; // no periodic reports between the answers
+    stub.hasPlayback = false;
+    prepare(peer, ready);
+    CHECK(fixture.session.streamPrepared());
+
+    // A later refusal starts over and reports at once.
+    stub.ready = false;
+    prepare(peer, ready);
+    CHECK(peer.next(again, 500));
+    CHECK(again.type == matp::MessageType::AudioCapabilities);
 }
 
 MULTIROOM_TEST(matp_session_reports_the_buffer_status_while_a_stream_is_prepared)

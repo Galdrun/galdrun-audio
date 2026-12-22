@@ -403,7 +403,7 @@ MULTIROOM_TEST(server_config_carries_the_media_stall_timeout_and_retries)
         CHECK(refused.error().detail.find("media.stallTimeoutMs") != std::string::npos);
         CHECK(refused.error().detail.find("audio.targetBufferMs") != std::string::npos);
     }
-    stall.audio.targetBufferMs = 3000;
+    stall.audio.targetBufferMs = 2000;
     CHECK_OK(server_config::validate(stall));
 
     stall.media.stallTimeoutMs = 99;
@@ -631,4 +631,25 @@ MULTIROOM_TEST(server_config_keeps_the_core_id_and_refuses_an_unusable_one)
     CHECK_ERR(server_config::deserialize(R"({"coreId":" core"})"), ConfigError::OutOfRange);
     CHECK_ERR(server_config::deserialize(R"({"coreId":"a\tb"})"), ConfigError::OutOfRange);
     CHECK_ERR(server_config::deserialize(R"({"coreId":7})"), ConfigError::WrongType);
+}
+
+MULTIROOM_TEST(server_config_holds_the_prebuffer_to_what_a_zone_can_keep)
+{
+    ServerConfig config;
+    config.audio.targetBufferMs = 2479;
+    CHECK_OK(server_config::validate(config));
+    config.audio.targetBufferMs = 2480;
+    CHECK_ERR(server_config::validate(config), ConfigError::OutOfRange);
+    config.audio.packetDurationMs = 200;
+    config.audio.targetBufferMs = 2299;
+    CHECK_OK(server_config::validate(config));
+    config.audio.targetBufferMs = 2300;
+    CHECK_ERR(server_config::validate(config), ConfigError::OutOfRange);
+
+    // Saved by a version that accepted it: lowered, so that the core starts.
+    const auto saved = server_config::deserialize(
+        R"({"audio":{"targetBufferMs":3000,"minimumStartBufferMs":2800}})");
+    CHECK_OK(saved);
+    CHECK_EQ(saved->audio.targetBufferMs, 2479u);
+    CHECK_EQ(saved->audio.minimumStartBufferMs, 2479u);
 }

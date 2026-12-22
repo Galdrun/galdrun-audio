@@ -22,11 +22,13 @@ namespace multiroom {
 
 // Runs the capability scan and writes the cache. ALSA modes whose probe is
 // busy retain their previous formats; removed devices and successful probes
-// use the new scan. Returns false only when no
+// use the new scan. `keepDeviceId` names a device whose cached entry survives
+// its absence, or a scan that found no format on it. Returns false only when no
 // backend exists for this platform; an empty result is a valid outcome on a
 // machine without playback hardware.
 bool rescanAudioDevices(const std::string& cachePath, const I2sSettings& i2s,
-                        AudioDeviceCacheData& cache, std::string& error);
+                        AudioDeviceCacheData& cache, std::string& error,
+                        const std::string& keepDeviceId = std::string());
 
 // One log block per cached device, with its formats at debug level.
 void logDeviceSummary(const AudioDeviceCacheData& cache);

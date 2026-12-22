@@ -330,6 +330,7 @@ Status<ZoneError> Zone::play()
             return fail(ZoneError::NothingStaged,
                         "zone " + id_.str() + " has no source to play");
         state_ = ZoneState::Playing;
+        stopping_ = false;
     }
 
     // Opened here rather than on the pipeline thread: a URI that cannot be
@@ -390,17 +391,34 @@ void Zone::restartParkedMembers(TimelineNs position)
     std::lock_guard<std::mutex> moving(rejoinMutex_);
 
     std::vector<std::pair<ClientId, std::shared_ptr<ClientOutput>>> parked;
+    std::vector<RoomCommand> asked;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         for (const auto& entry : members_)
         {
-            // Not one whose device's format it could not serve: the old
-            // converter would send that device the wrong format.
-            if (entry.second.output->state() == OutputState::Parked &&
-                !entry.second.refusedReopen)
+            if (entry.second.output->state() != OutputState::Parked)
+                continue;
+            if (!entry.second.refusedReopen)
+            {
                 parked.emplace_back(entry.first, entry.second.output);
+                continue;
+            }
+            // Not one whose device's format it could not serve: the old
+            // converter would send that device the wrong format. Its device is
+            // asked for the planned format again instead, and the answer moves
+            // it -- unless a format boundary is about to ask.
+            if (entry.second.transitionAt == TimelineNs{})
+            {
+                RoomCommand command;
+                command.kind = RoomCommandKind::Renegotiate;
+                command.client = entry.first;
+                asked.push_back(std::move(command));
+            }
         }
+        if (!parked.empty())
+            scheduler_.renewReadyWindows(clock_.monotonicNowNs());
     }
+    dispatch(std::move(asked));
 
     // Outside the lock: rejoinAt() moves a store cursor and run() starts a
     // thread, and neither is work to do while holding a lock the two
@@ -605,6 +623,13 @@ void Zone::dispatch(std::vector<RoomCommand> commands)
 
 void Zone::schedule()
 {
+    std::unique_lock<std::mutex> commanding(commandMutex_);
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (stopping_)
+            return;
+    }
+
     // Before the barrier is evaluated, so that a line with nobody left on it
     // stops at the boundary in the same pass that noticed it got there.
     advanceTransitions();
@@ -632,6 +657,7 @@ void Zone::schedule()
         publishEndLocked();
     }
     dispatch(std::move(commands));
+    commanding.unlock();
     emit(events);
 
     // The two triggers this loop is the one to notice (phase 16). Both end in
@@ -689,7 +715,7 @@ Status<ZoneError> Zone::resumePlayback()
 
         // Nothing is sent from here. A resume is a start, so it goes through
         // the barrier, and the barrier is resolved by the next pump().
-        scheduler_.resume();
+        scheduler_.resume(clock_.monotonicNowNs());
         noticeLocked(events);
     }
     emit(events);
@@ -701,6 +727,7 @@ Result<TimelineNs, ZoneError> Zone::stopPlayback()
     std::vector<RoomCommand> commands;
     std::vector<ZoneEvent> events;
     TimelineNs position{};
+    std::unique_lock<std::mutex> commanding(commandMutex_);
     {
         std::lock_guard<std::mutex> lock(mutex_);
         if (scheduler_.transport() != TransportState::Stopped)
@@ -708,6 +735,7 @@ Result<TimelineNs, ZoneError> Zone::stopPlayback()
         else if (state_ != ZoneState::Playing && state_ != ZoneState::Ended)
             return fail(ZoneError::NotStarted,
                         "zone " + id_.str() + "'s timeline is not running");
+        stopping_ = true;
         noticeLocked(events, position);
     }
 
@@ -716,6 +744,7 @@ Result<TimelineNs, ZoneError> Zone::stopPlayback()
     // already torn its own side down would be naming one it could no longer
     // deliver.
     dispatch(std::move(commands));
+    commanding.unlock();
     emit(events);
 
     // The pipeline thread is stopped before the decoder it owns is released,
@@ -2920,14 +2949,46 @@ bool Zone::completeTransition(const ClientId& client, const AudioFormat& granted
         makeClientAudioProcessor(*plan, registry_, settings_.dither);
     if (!processor)
         return unserved(describe(processor.error()));
-    if (const auto switched = output->switchTo(std::move(*processor), position); !switched)
+
+    // A room parked because its reopened device could not be served has no
+    // running stream to switch: it takes the converter where it stands and is
+    // started again below, or by the next play() if the zone was stopped.
+    std::unique_lock<std::mutex> moving(rejoinMutex_);
+    bool parked = false;
+    bool zonePlaying = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        const auto found = members_.find(client);
+        parked = found != members_.end() && found->second.refusedReopen &&
+                 output->state() == OutputState::Parked;
+        zonePlaying = !stopping_ && (state_ == ZoneState::Playing || state_ == ZoneState::Ended);
+    }
+    if (!parked)
+        moving.unlock();
+    const bool restart = parked && zonePlaying;
+    if (parked)
+    {
+        Status<OutputError> placed = output->reformat(std::move(*processor));
+        if (placed && restart)
+            placed = output->rejoinAt(position);
+        if (!placed)
+        {
+            moving.unlock();
+            return unserved(describe(placed.error()));
+        }
+    }
+    else if (const auto switched = output->switchTo(std::move(*processor), position); !switched)
+    {
         return unserved(describe(switched.error()));
+    }
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto found = members_.find(client);
         if (found != members_.end())
         {
+            if (parked)
+                found->second.refusedReopen = false;
             found->second.transitionAt = TimelineNs{};
             found->second.renegotiatedAtNs = 0;
 
@@ -2948,6 +3009,16 @@ bool Zone::completeTransition(const ClientId& client, const AudioFormat& granted
     // passed it by (beginTransition() leaves a held room to its device): it is
     // held there now, behind the converter just named.
     holdAtBoundaryAhead(client, position, plan->sourceFormat);
+
+    if (restart)
+    {
+        discardBeforeMove(client, position);
+        if (const auto running = output->run(); !running)
+        {
+            moving.unlock();
+            return unserved(describe(running.error()));
+        }
+    }
 
     MULTIROOM_INFO("zone {}: {} carries on from timeline {} ns: {}", id_.str(), client.str(),
              std::to_underlying(position), describePlan(*plan));

@@ -105,7 +105,8 @@ void logDeviceSummary(const AudioDeviceCacheData& cache)
 }
 
 bool rescanAudioDevices(const std::string& cachePath, const I2sSettings& i2s,
-                        AudioDeviceCacheData& cache, std::string& error)
+                        AudioDeviceCacheData& cache, std::string& error,
+                        const std::string& keepDeviceId)
 {
     std::unique_ptr<IAudioBackend> backend = createPlatformAudioBackend(i2s);
     if (!backend)
@@ -134,6 +135,30 @@ bool rescanAudioDevices(const std::string& cachePath, const I2sSettings& i2s,
         if (device.exclusiveProbeBusy || device.sharedProbeBusy)
             MULTIROOM_INFO("audio scan: %s is busy; retaining cached formats for the busy mode(s)",
                      device.id.c_str());
+    }
+    const AudioDeviceInfo* kept =
+        keepDeviceId.empty() ? nullptr : cache.findById(keepDeviceId);
+    if (kept != nullptr)
+    {
+        const auto found = std::find_if(
+            devices.begin(), devices.end(),
+            [&](const AudioDeviceInfo& device) { return device.id == keepDeviceId; });
+        if (found == devices.end())
+        {
+            // Last and not the default, so "automatic" prefers a present one.
+            devices.push_back(*kept);
+            devices.back().isDefault = false;
+            MULTIROOM_INFO("audio scan: %s is absent; keeping its cached entry",
+                     keepDeviceId.c_str());
+        }
+        else if (found->exclusiveFormats.empty() && found->sharedFormats.empty())
+        {
+            const bool isDefault = found->isDefault;
+            *found = *kept;
+            found->isDefault = isDefault;
+            MULTIROOM_INFO("audio scan: %s offers no format; keeping its cached entry",
+                     keepDeviceId.c_str());
+        }
     }
     cache.devices = std::move(devices);
 
