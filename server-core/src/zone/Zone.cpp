@@ -331,6 +331,7 @@ Status<ZoneError> Zone::play()
                         "zone " + id_.str() + " has no source to play");
         state_ = ZoneState::Playing;
         stopping_ = false;
+        fetch_ = std::stop_source();
     }
 
     // Opened here rather than on the pipeline thread: a URI that cannot be
@@ -360,6 +361,9 @@ Status<ZoneError> Zone::play()
         // end: the zone is where it was, and the caller hears why.
         std::lock_guard<std::mutex> lock(mutex_);
         state_ = ZoneState::Idle;
+        if (fetch_.stop_requested())
+            return fail(ZoneError::NotStarted,
+                        "zone " + id_.str() + " was stopped while its source was being opened");
 
         // Or the staged sources were cleared between the check above and the
         // open, and nothing was skipped at all.
@@ -528,8 +532,22 @@ Status<ZoneError> Zone::run()
     return {};
 }
 
+void Zone::cancelFetch()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    fetch_.request_stop();
+}
+
+bool Zone::fetchCancelled() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return fetch_.stop_requested();
+}
+
 void Zone::stop()
 {
+    cancelFetch();
+
     // The roadmap's order for a zone, and the reason it is an order: the rooms
     // read what the pipeline writes, and a room stopped first can never be
     // handed a block from a pipeline that has already gone.
@@ -736,6 +754,7 @@ Result<TimelineNs, ZoneError> Zone::stopPlayback()
             return fail(ZoneError::NotStarted,
                         "zone " + id_.str() + "'s timeline is not running");
         stopping_ = true;
+        fetch_.request_stop(); // the join below must not wait out a stalled source
         noticeLocked(events, position);
     }
 
@@ -831,8 +850,10 @@ Result<SeekPlacement, ZoneError> Zone::seek(uint64_t positionNs)
     SourceSegment segment;
     AudioFormat format;
     size_t opened = 0;
+    std::stop_token cancel;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        cancel = fetch_.get_token();
         if (state_ == ZoneState::Failed)
             return fail(ZoneError::NotPlaying, lastError_);
 
@@ -889,7 +910,7 @@ Result<SeekPlacement, ZoneError> Zone::seek(uint64_t positionNs)
     // an HTTP open may wait as long as a stall is allowed to -- and while it
     // does, the old decoder goes on feeding every room.
     Result<std::unique_ptr<IDecoder>, DecodeError> decoder =
-        decoders_.open(segment.mediaUri, positionNs);
+        decoders_.open(segment.mediaUri, positionNs, std::move(cancel));
     if (!decoder)
     {
         const ZoneError code = decoder.error().code == DecodeError::OffsetOutOfRange
@@ -1162,7 +1183,7 @@ void Zone::pump()
     {
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (state_ != ZoneState::Playing)
+            if (state_ != ZoneState::Playing || fetch_.stop_requested())
                 return;
         }
 
@@ -1207,6 +1228,9 @@ void Zone::pump()
         bool sourceEnded = false;
         std::string sourceFailure;
         const bool published = decodeBlock(sourceEnded, sourceFailure);
+        // The stop cut the read short: the source did not fail.
+        if (!sourceFailure.empty() && fetchCancelled())
+            return;
         if (sourceEnded)
         {
             decoder_.reset();
@@ -1237,8 +1261,10 @@ Result<bool, ZoneError> Zone::openNext()
         fail(DecodeError::SourceFailed, "nothing opened");
     for (;;)
     {
+        std::stop_token cancel;
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            cancel = fetch_.get_token();
             if (staged_.empty())
             {
                 // Out of staged sources: the core plays what it has and stops.
@@ -1260,7 +1286,15 @@ Result<bool, ZoneError> Zone::openNext()
 
         // Phase 22: a source that will not open is skipped for the next one,
         // with nothing on the timeline for it.
-        decoder = decoders_.open(segment.mediaUri, segment.startOffsetNs);
+        decoder = decoders_.open(segment.mediaUri, segment.startOffsetNs, cancel);
+        if (!decoder && cancel.stop_requested())
+        {
+            // The zone was stopped, the source did not fail: it is still
+            // staged for the next play().
+            std::lock_guard<std::mutex> lock(mutex_);
+            staged_.push_front(std::move(segment));
+            return false;
+        }
         if (!decoder)
         {
             skipSource(segment.sourceId, describe(decoder.error()));

@@ -678,4 +678,54 @@ MULTIROOM_TEST(a_wav_and_a_flac_opened_at_an_offset_begin_on_the_exact_sample)
               DecodeError::OffsetOutOfRange);
 }
 
+// A stop: whatever this source waits for ends at once, a retry included, and
+// not after the stall timeout four times over.
+MULTIROOM_TEST(a_cancelled_source_gives_up_a_stalled_open_and_a_stalled_read_at_once)
+{
+    std::vector<std::byte> body(256 * 1024);
+    multiroomtest::HttpTestServer server;
+    multiroomtest::HttpTestServer::Faults faults;
+    faults.breakAt = 128 * 1024;
+    faults.stalls = 100;
+    server.serve("/media/read.bin", body, faults);
+    multiroomtest::HttpTestServer::Faults refusing;
+    refusing.failFirst = 100;
+    server.serve("/media/open.bin", body, refusing);
+
+    MediaFetchSettings patient = kFetch;
+    patient.stallTimeoutMs = 5000;
+    patient.retries = 10;
+    SystemClock clock;
+    for (const char* path : {"/media/open.bin", "/media/read.bin"})
+    {
+        std::stop_source stop;
+        std::jthread stopper([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            stop.request_stop();
+        });
+        const auto started = std::chrono::steady_clock::now();
+        auto opened = HttpMediaSource::open(server.url(path), clock, patient, stop.get_token());
+        if (opened)
+        {
+            std::vector<std::byte> chunk(32 * 1024);
+            size_t total = 0;
+            for (;;)
+            {
+                const auto got = (*opened)->read(chunk);
+                if (!got)
+                    break;
+                total += *got;
+                CHECK(*got > 0);
+                if (*got == 0)
+                    break;
+            }
+            CHECK_EQ(total, faults.breakAt);
+        }
+        const auto took = std::chrono::steady_clock::now() - started;
+        CHECK(stop.stop_requested());
+        CHECK(took >= std::chrono::milliseconds(390));
+        CHECK(took < std::chrono::milliseconds(2000));
+    }
+}
+
 #endif

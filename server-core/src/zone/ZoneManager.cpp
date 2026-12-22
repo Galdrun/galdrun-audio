@@ -239,4 +239,11 @@ void ZoneManager::stop()
         zone->stop();
 }
 
+void ZoneManager::cancelFetches()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& entry : zones_)
+        entry.second->cancelFetch();
+}
+
 } // namespace multiroom

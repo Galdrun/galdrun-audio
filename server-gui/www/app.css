@@ -1233,6 +1233,15 @@ body:has(#player:not([hidden])) { padding-bottom: var(--player-space); }
 .client-update-mark svg { width: 18px; height: 18px; }
 .client-table td.client-vol { width: 220px; min-width: 180px; }
 .client-table .client-volume { margin: 0; }
+/* Diagnostics › Clients: wider than the window, its first column stays. */
+.client-stats { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.client-stats table { border-collapse: separate; border-spacing: 0; } /* the sticky cells keep their lines */
+.client-stats th, .client-stats td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* State and zone: two lines at most, the full text on hover. */
+.client-stats .item-text { width: max-content; max-width: 130px; white-space: normal; }
+.client-stats th[title] { cursor: help; }
+.client-stats tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--card); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.client-stats .client-health svg { width: 16px; height: 16px; vertical-align: middle; }
 /* A client's settings page: a header with the room's picture (faded in behind
    it on the right), state, name, zone and volume, and its actions; under it
    one card with a row per part and Advanced folded at the end. */

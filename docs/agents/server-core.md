@@ -193,7 +193,15 @@ Tests can drive `pump()` with `ManualClock`; do not also run the worker thread.
 
 Port `4713` is newline-delimited JSON: `{command, params, id}` requests,
 `{ok, command, id, ...}` replies, and `{event, ...}` events. Unknown request
-fields are rejected. `zone.setClients` replaces the complete membership.
+fields are rejected. Answers are matched by `id` and can come out of order:
+`ControlApi::route` runs `zone.play`, `zone.seek`, `zone.stop`, `zone.delete`
+and the calls to a client (`callClient`) in the background, because they wait
+on a network. Commands of one zone, and those calls to one client, keep their
+order (`ControlListener` lanes); everything else is answered meanwhile. A new
+command that can block belongs in `route`, and its handler may only touch
+thread-safe classes. A stop cancels its zone's media I/O (`Zone::fetch_`, a
+`std::stop_token` down to `HttpMediaSource`): a source cut off that way has
+not failed and a staged one stays staged. `zone.setClients` replaces the complete membership.
 Subscribers with overflowing event queues receive `events.lost` and must read
 `status` again. The control API is unauthenticated and defaults to loopback.
 `room.capabilities` follows every `room.connected` (and every re-sent

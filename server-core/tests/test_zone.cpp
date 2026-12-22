@@ -173,7 +173,7 @@ public:
     }
 
     Result<std::unique_ptr<IDecoder>, DecodeError> open(const std::string& uri,
-                                                        uint64_t startOffsetNs) override
+                                                        uint64_t startOffsetNs, std::stop_token) override
     {
         counters.opens.fetch_add(1);
         if (uri == "missing")

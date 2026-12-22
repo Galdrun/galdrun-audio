@@ -115,6 +115,8 @@ web interface.
   scrolling the page. Not a margin past the thumb: Avalonia hit-tests a child only inside its
   parent's bounds, so that zone was never hit. An override of that thumb style needs the same
   `:horizontal`/`:vertical` pseudo-class (it outranks a plain selector; the zone bar's seek bar).
+  That seek bar is touched across 33 px: 19 over the page above, 14 down to the play button's top
+  (its `Clip` ends it there; below, a tap on the button would seek).
   Reason: sliders were "hard to move", then missed on drag.
 - The AI's defaults and proposals are sections of Settings, shown from the
   Providers view model's AI (`DataContext="{Binding Shell.ProviderSettings}"`

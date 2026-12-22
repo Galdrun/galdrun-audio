@@ -71,8 +71,25 @@ public:
 
     // Binds and listens on the calling thread, so a taken port or a bad
     // address is reported to whoever is starting the server.
+    // How one request is run. Without a key: at once, on the listener's
+    // thread. `background` runs the handler on a thread of its own, because it
+    // may wait on a network, and everything else goes on being answered.
+    // Requests with one key keep their order: while one of them is out, the
+    // others wait behind it. `interrupt` is called when this one has to wait,
+    // to make the one it waits for come back sooner.
+    struct Route
+    {
+        std::string key;
+        bool background = false;
+        std::function<void()> interrupt;
+    };
+    using Router = std::function<Route(const std::string& line)>;
+
+    // With a router the answers of one connection can come in another order
+    // than its requests: they are matched by `id`. A background handler must
+    // not touch `subscribed`.
     [[nodiscard]] static Result<std::unique_ptr<ControlListener>, ControlListenerError>
-    start(ControlListenerSettings settings, Handler handler);
+    start(ControlListenerSettings settings, Handler handler, Router router = {});
 
     // Stops the thread and closes every connection.
     ~ControlListener();

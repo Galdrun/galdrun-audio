@@ -116,14 +116,48 @@ private:
     uint64_t next_ = 0;
 };
 
-// "missing" is the URI that cannot be opened and "live" the one that cannot
+// Opens like any other and then stalls in its first read, until it is given up.
+class StalledDecoder final : public IDecoder
+{
+public:
+    explicit StalledDecoder(std::stop_token cancel) : cancel_(std::move(cancel))
+    {
+        info_.format = formatOf(kRate);
+    }
+
+    Status<DecodeError> open(std::unique_ptr<IMediaSource>) override { return {}; }
+    bool opened() const noexcept override { return true; }
+    const SourceStreamInfo& info() const noexcept override { return info_; }
+    Result<DecodedSpan, DecodeError> decode(std::span<std::byte>) override
+    {
+        waitFor([&] { return cancel_.stop_requested(); });
+        return fail(DecodeError::DecodeFailed, "stalled");
+    }
+
+private:
+    std::stop_token cancel_;
+    SourceStreamInfo info_;
+};
+
+// "slow" opens once `released` is set, or fails when it is given up; "stalls"
+// is a StalledDecoder. "missing" is the URI that cannot be opened and "live" the one that cannot
 // seek; everything else is silence, from wherever it is opened.
 class SilentDecoderFactory final : public IDecoderFactory
 {
 public:
     Result<std::unique_ptr<IDecoder>, DecodeError> open(const std::string& uri,
-                                                        uint64_t startOffsetNs) override
+                                                        uint64_t startOffsetNs, std::stop_token cancel) override
     {
+        if (uri == "http://127.0.0.1:4714/slow")
+        {
+            opening.store(true);
+            waitFor([&] { return released.load() || cancel.stop_requested(); });
+            opening.store(false);
+            if (!released.load())
+                return fail(DecodeError::SourceFailed, "Timeout: " + uri);
+        }
+        if (uri == "http://127.0.0.1:4714/stalls")
+            return std::unique_ptr<IDecoder>(std::make_unique<StalledDecoder>(cancel));
         if (uri == "http://127.0.0.1:4714/missing")
             return fail(DecodeError::SourceFailed, "NotFound: " + uri);
         if (startOffsetNs != 0 && uri == "http://127.0.0.1:4714/live")
@@ -133,6 +167,9 @@ public:
             return fail(DecodeError::OffsetOutOfRange, uri);
         return std::unique_ptr<IDecoder>(std::make_unique<SilentDecoder>(frame));
     }
+
+    std::atomic<bool> opening{false};
+    std::atomic<bool> released{false};
 };
 
 // The fake converter under another id, taking its ratio once as r8brain does:
@@ -397,6 +434,9 @@ struct ApiRig
         auto started = ControlListener::start(listening,
                                               [this](const std::string& line, bool& subscribed) {
                                                   return api->handleLine(line, subscribed);
+                                              },
+                                              [this](const std::string& line) {
+                                                  return api->route(line);
                                               });
         CHECK_OK(started);
         listener = std::move(*started);
@@ -410,6 +450,7 @@ struct ApiRig
             std::lock_guard<std::mutex> lock(eventMutex);
             events = nullptr;
         }
+        zones->cancelFetches();
         listener.reset();
         zones->stop();
     }
@@ -3777,4 +3818,107 @@ MULTIROOM_TEST(control_api_forgets_a_room_that_is_away_and_refuses_one_that_is_h
     clients = caller.request(R"({"command":"clients"})");
     CHECK(entry(clients, "clients", "clientId", "ESP-AUDIO-A1S") == nullptr);
     CHECK_EQ(errorOf(caller.request(forget)), std::string("notFound"));
+}
+
+namespace {
+
+void stageIn(LineClient& caller, const std::string& zone, const std::string& path)
+{
+    CHECK(isOk(caller.request(R"({"command":"zone.create","params":{"zone":")" + zone + R"("}})")));
+    CHECK(isOk(caller.request(R"({"command":"source.stage","params":{"zone":")" + zone +
+                              R"(","sourceId":")" + path +
+                              R"(","mediaUri":"http://127.0.0.1:4714/)" + path + R"("}})")));
+}
+
+int64_t idOf(const json::Value& answer)
+{
+    const json::Value* id = answer.find("id");
+    return id != nullptr && id->isIntegral() ? id->asInt() : -1;
+}
+
+} // namespace
+
+MULTIROOM_TEST(control_api_answers_everything_else_while_a_source_is_slow_to_open)
+{
+    ApiRig rig;
+    LineClient caller(rig.listener->port());
+    stageIn(caller, "slow", "slow");
+    stageIn(caller, "other", "one.flac");
+
+    caller.sendRaw("{\"command\":\"zone.play\",\"params\":{\"zone\":\"slow\"},\"id\":1}\n");
+    CHECK(waitFor([&] { return rig.decoders.opening.load(); }));
+
+    // The same connection, another zone, and a room: none of them waits.
+    CHECK_EQ(idOf(caller.request(R"({"command":"status","id":2})")), int64_t{2});
+    const json::Value other =
+        caller.request(R"({"command":"zone.play","params":{"zone":"other"},"id":3})");
+    CHECK(isOk(other));
+    CHECK_EQ(idOf(other), int64_t{3});
+    CHECK_EQ(idOf(caller.request(
+                 R"({"command":"client.setVolume","params":{"client":"roomA","value":0.5},"id":4})")),
+             int64_t{4});
+    CHECK(rig.decoders.opening.load());
+
+    // The zone's own commands keep their order behind the play.
+    caller.sendRaw(R"({"command":"source.stage","params":{"zone":"slow","sourceId":"s2",)"
+                   R"("mediaUri":"http://127.0.0.1:4714/two.flac"},"id":5})"
+                   "\n");
+    CHECK_EQ(idOf(caller.request(R"({"command":"zones","id":6})")), int64_t{6});
+    rig.decoders.released.store(true);
+    const json::Value played = caller.readLine();
+    CHECK_EQ(idOf(played), int64_t{1});
+    CHECK(isOk(played));
+    CHECK_EQ(text(played, "state"), std::string("playing"));
+    CHECK_EQ(idOf(caller.readLine()), int64_t{5});
+}
+
+MULTIROOM_TEST(control_api_stop_gives_up_on_a_source_that_is_still_opening)
+{
+    ApiRig rig;
+    LineClient caller(rig.listener->port());
+    stageIn(caller, "slow", "slow");
+
+    caller.sendRaw("{\"command\":\"zone.play\",\"params\":{\"zone\":\"slow\"},\"id\":1}\n");
+    CHECK(waitFor([&] { return rig.decoders.opening.load(); }));
+    const auto asked = std::chrono::steady_clock::now();
+    caller.sendRaw("{\"command\":\"zone.stop\",\"params\":{\"zone\":\"slow\"},\"id\":2}\n");
+    const json::Value played = caller.readLine();
+    CHECK_EQ(idOf(played), int64_t{1});
+    CHECK_EQ(errorOf(played), std::string("unavailable"));
+    const json::Value stopped = caller.readLine();
+    CHECK_EQ(idOf(stopped), int64_t{2});
+    CHECK(isOk(stopped));
+    CHECK(std::chrono::steady_clock::now() - asked < std::chrono::seconds(2));
+
+    // It did not fail: it is staged still, and the next play opens it.
+    const std::shared_ptr<Zone> zone = rig.zones->find(ZoneId("slow"));
+    CHECK_EQ(zone->staged().size(), size_t{1});
+    rig.decoders.released.store(true);
+    CHECK(isOk(caller.request(R"({"command":"zone.play","params":{"zone":"slow"}})")));
+}
+
+MULTIROOM_TEST(control_api_stop_does_not_wait_out_a_stalled_source_or_lose_the_next)
+{
+    ApiRig rig;
+    LineClient caller(rig.listener->port());
+    LineClient feed(rig.listener->port());
+    CHECK(isOk(feed.request(R"({"command":"events.subscribe"})")));
+    stageIn(caller, "living", "stalls");
+    CHECK(isOk(caller.request(R"({"command":"zone.play","params":{"zone":"living"}})")));
+    CHECK(isOk(caller.request(
+        R"({"command":"source.stage","params":{"zone":"living","sourceId":"next","mediaUri":"http://127.0.0.1:4714/one.flac"}})")));
+
+    const auto asked = std::chrono::steady_clock::now();
+    const json::Value stopped =
+        caller.request(R"({"command":"zone.stop","params":{"zone":"living"}})");
+    CHECK(isOk(stopped));
+    CHECK(flag(stopped, "stopped"));
+    CHECK(std::chrono::steady_clock::now() - asked < std::chrono::seconds(2));
+
+    const std::shared_ptr<Zone> zone = rig.zones->find(ZoneId("living"));
+    CHECK_EQ(zone->staged().size(), size_t{1});
+    CHECK(zone->state() == ZoneState::Idle);
+    CHECK(isOk(caller.request(R"({"command":"zone.play","params":{"zone":"living"}})")));
+    while (const std::optional<std::string> line = feed.readRawWithin(std::chrono::milliseconds(200)))
+        CHECK(line->find("zone.sourceFailed") == std::string::npos);
 }

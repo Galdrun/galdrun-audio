@@ -27,6 +27,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <stop_token>
 #include <string>
 
 namespace multiroom {
@@ -46,8 +47,11 @@ public:
     // seek is NotSeekable and one at or past a stated length is
     // OffsetOutOfRange. The decoder that comes back numbers its frames from
     // the offset's frame, and info() still describes the whole source.
+    //
+    // `cancel` gives up on a wait, here and in every later read of the decoder
+    // that comes back: the zone it belongs to is being stopped.
     [[nodiscard]] virtual Result<std::unique_ptr<IDecoder>, DecodeError>
-    open(const std::string& uri, uint64_t startOffsetNs) = 0;
+    open(const std::string& uri, uint64_t startOffsetNs, std::stop_token cancel = {}) = 0;
 
 protected:
     IDecoderFactory() = default;

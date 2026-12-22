@@ -592,7 +592,8 @@ int runServer(const CommandLineOptions& options, bool asService)
         apiSettings,
         [&api](const std::string& line, bool& subscribed) {
             return api.handleLine(line, subscribed);
-        });
+        },
+        [&api](const std::string& line) { return api.route(line); });
     if (!apiListener)
     {
         MULTIROOM_ERROR("control API: {}", describe(apiListener.error()));
@@ -679,6 +680,7 @@ int runServer(const CommandLineOptions& options, bool asService)
         std::lock_guard<std::mutex> lock(eventMutex);
         eventListener = nullptr;
     }
+    zones->cancelFetches(); // a command still opening a source comes back at once
     apiListener.value().reset();
     discovery.value().reset();
     roomListener.store(nullptr);

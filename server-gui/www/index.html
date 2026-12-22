@@ -52,6 +52,7 @@
     <button type="button" class="nav-group nav-group-toggle" data-group="diagnostics" data-short="D" data-i18n-title="nav.diagnostics" aria-controls="navDiagnostics" aria-expanded="true"><span data-i18n="nav.diagnostics"></span><i data-icon="forward"></i></button>
     <div id="navDiagnostics" class="nav-links">
       <a href="#/aiStatus"><i data-icon="sparkle"></i><span data-i18n="common.ai"></span></a>
+      <a href="#/clientStats"><i data-icon="pulse"></i><span data-i18n="common.clients"></span></a>
       <a href="#/activity"><i data-icon="log"></i><span data-i18n="nav.activity"></span></a>
     </div>
   </nav>
@@ -645,6 +646,11 @@
           </div>
         </section>
       </div>
+    </section>
+
+    <section class="page page-wide" data-page="clientStats" data-title="clientStats.title" hidden>
+      <div class="page-heading"><h1 data-i18n="clientStats.title"></h1><p class="subtitle" data-i18n="clientStats.subtitle"></p></div>
+      <div id="clientStats"></div>
     </section>
 
     <section class="page page-log" data-page="activity" data-title="nav.activity" data-i18n-aria-label="activity.activity" hidden>

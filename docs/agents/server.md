@@ -214,7 +214,9 @@ Keep ownership straight when changing settings:
   `Web/Gui/GuiEndpoint.cs` serves it and proxies API/device requests. Its own
   text is by key through `tt()`/`data-i18n`, with English in
   `server-gui/www/app.en.js` and German in `app.de.js` (`shared/web/STYLE.md`,
-  Languages); add the key to both when adding text.
+  Languages); add the key to both when adding text. Diagnostics › Clients
+  (`#/clientStats`) is a table of every client's live measures; a column is one
+  `CLIENT_STATS` entry in `app.js` plus its `clientStats.*` label and hint.
 - Provider work starts with `Abstractions/Providers.cs` and the nearest
   existing provider; register in `ServerHost.cs`. Library schema changes add
   the next numbered `Library/Migrations/*.sql`, embedded by the library

@@ -137,6 +137,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <stop_token>
 #include <string>
 #include <thread>
 #include <vector>
@@ -549,6 +550,10 @@ public:
     // because there is no room on a line to tell. Only a zone with neither a
     // line nor a source is NotStarted.
     [[nodiscard]] Result<TimelineNs, ZoneError> stopPlayback();
+
+    // Gives up on whatever this zone is waiting for from its media, from any
+    // thread. Only ahead of a stop: nothing more is decoded until a play().
+    void cancelFetch();
 
     // Section 39, forwarded to one room and never applied here. The server
     // does not touch a sample for volume: the gain belongs to that client's
@@ -1087,6 +1092,8 @@ private:
     // records.
     void schedule();
 
+    [[nodiscard]] bool fetchCancelled() const;
+
     // The same move rejoin() makes, for a caller that is a loop and cannot do
     // anything useful with a failure but say so. Every trigger that is noticed
     // rather than asked for comes through here.
@@ -1311,6 +1318,10 @@ private:
     // Under mutex_: from a stop to the next play(). What rooms still report
     // about the abandoned audio must not start it again.
     bool stopping_ = false;
+
+    // Under mutex_: ends every wait on the media of what is playing, or being
+    // opened. Requested by a stop, and new with each play().
+    std::stop_source fetch_;
 
     // The decoder's, and one pass of pump() at a time against a seek that
     // replaces it (phase 26). Taken before rejoinMutex_ and mutex_, and never

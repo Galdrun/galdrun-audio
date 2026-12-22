@@ -91,7 +91,7 @@ class SilenceFactory final : public IDecoderFactory
 {
 public:
     Result<std::unique_ptr<IDecoder>, DecodeError> open(const std::string& uri,
-                                                        uint64_t startOffsetNs) override
+                                                        uint64_t startOffsetNs, std::stop_token) override
     {
         if (startOffsetNs != 0)
             return fail(DecodeError::NotSeekable, uri);

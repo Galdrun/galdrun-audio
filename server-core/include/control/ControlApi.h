@@ -68,14 +68,17 @@
 // high-end server's own sourceId, never by a position in a list.
 //
 // **Threading.** `handleLine` runs on the control listener's thread, one
-// request at a time. `sessionHooks()` runs on the MATP listener's. The two
-// meet only in thread-safe classes -- the directory, the zone manager, the
+// request at a time -- except what `route` sends to the background because it
+// waits on a network: opening or stopping a zone's media, and calls to a
+// client. Those run one at a time per zone or client, beside everything else.
+// `sessionHooks()` runs on the MATP listener's. They meet only in thread-safe classes -- the directory, the zone manager, the
 // zones and the shared planner, which `resampler.configure` replaces while
 // zones plan from snapshots of it.
 
 #include "client/ClientSession.h"
 #include "config/ServerConfig.h"
 #include "client/OutputPlanner.h"
+#include "control/ControlListener.h"
 #include "control/RoomDirectory.h"
 #include "discovery/DiscoveredClients.h"
 #include "matp/RoomCommand.h"
@@ -138,6 +141,10 @@ public:
     // connection's own flag, which `events.subscribe` and
     // `events.unsubscribe` set and clear.
     [[nodiscard]] std::string handleLine(const std::string& line, bool& subscribed);
+
+    // Where handleLine() runs for this line (see Threading above). On the
+    // control listener's thread.
+    [[nodiscard]] ControlListener::Route route(const std::string& line) const;
 
     // A zone's event as the line a subscriber reads, newline included. Static
     // because the zones are given their sink before this API exists.

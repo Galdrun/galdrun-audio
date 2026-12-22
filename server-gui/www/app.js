@@ -416,7 +416,7 @@ function render(key, container, build) {
   for (const d of container.querySelectorAll('details[data-key]')) if (open.has(d.dataset.key)) d.open = true;
 }
 
-const renderers = { home: () => renderHome(), zones: () => renderZones(), playlistTree: () => renderPlaylistTree(), stationTree: () => stationTree.render(), player: () => renderPlayer(), rooms: () => renderRooms(), clients: () => renderClients(), updates: () => renderUpdates(), updatesPage: () => renderUpdatesPage(), folders: () => renderFolders(), ai: () => renderAi() };
+const renderers = { home: () => renderHome(), zones: () => renderZones(), playlistTree: () => renderPlaylistTree(), stationTree: () => stationTree.render(), player: () => renderPlayer(), rooms: () => renderRooms(), clients: () => renderClients(), clientStats: () => renderClientStats(), updates: () => renderUpdates(), updatesPage: () => renderUpdatesPage(), folders: () => renderFolders(), ai: () => renderAi() };
 function flushDirty() {
   setTimeout(() => { for (const key of [...S.dirty]) renderers[key]?.(); }, 0);
 }
@@ -2309,12 +2309,19 @@ function renderRooms() {
 
 const openRoom = (client) => { location.hash = `#/client/${encodeURIComponent(client)}`; };
 
-function renderClients() {
+// Every client heard or known as a room, by name: its beacon and its room.
+function clientList() {
   const heard = discovered?.clients ?? [];
   const ids = [...new Set([...heard.map((c) => c.client), ...S.rooms.map((r) => r.client)])];
-  const rows = ids.map((id) => ({ c: heard.find((c) => c.client === id), r: S.rooms.find((x) => x.client === id) }));
   const label = ({ c, r }) => r?.name ?? c?.name ?? (c ?? r).client;
-  rows.sort((x, y) => label(x).localeCompare(label(y)));
+  return ids.map((id) => ({ c: heard.find((c) => c.client === id), r: S.rooms.find((x) => x.client === id) }))
+    .sort((x, y) => label(x).localeCompare(label(y)));
+}
+
+function renderClients() {
+  renderClientStats();
+  const heard = discovered?.clients ?? [];
+  const rows = clientList();
   $('#clientsNote').textContent = discovered
     ? [tt('clients.heard', { n: heard.length }), discovered.forgotten && tt('clients.forgotten', { n: discovered.forgotten }), tt('clients.rooms', { n: S.rooms.length })].filter(Boolean).join(' · ')
     : discoveredError && tt('clients.discoveryUnavailable', { error: discoveredError });
@@ -2425,6 +2432,56 @@ function clientButtons({ c, r, a, id, state, attached }, iconOnly = false) {
       'aria-label': tt('clients.settingsOf', { name: r?.name ?? id }), onclick: () => openRoom(id),
     }, icon('setup')),
   ];
+}
+
+// Diagnostics › Clients: what every client measures, a column each, live with
+// rooms.sync and system.metrics. A figure not measured, or of a client that is
+// not connected, is a dash.
+const CLIENT_STATS = [
+  // label (its hint is label + 'Hint'), value of (sync, actual, metrics), whether it is text
+  ['drift', (s) => s?.driftPpm != null && `${fmtNum(s.driftPpm, 1)}${s.standardErrorPpm != null ? ` ± ${fmtNum(s.standardErrorPpm, 1)}` : ''} ppm`],
+  ['applied', (s, a) => a.plan?.driftCorrected && s?.appliedPpm != null && `${fmtNum(s.appliedPpm, 1)} ppm`],
+  ['offset', (s) => s?.offsetUs != null && `${fmtNum(s.offsetUs, 0)} µs`],
+  ['correction', (s, a) => a.plan && tt(!a.plan.driftCorrected ? 'common.none' : a.plan.driftActuator === 'hardwareClock' ? 'room.driftMode.hardwareClock' : 'room.driftMode.resampling'), true],
+  ['buffer', (s, a) => a.bufferedMs != null && `${a.bufferedMs}${a.bufferMs ? ` / ${a.bufferMs}` : ''} ms`],
+  ['underruns', (s, a) => a.playback?.underruns],
+  ['rejoins', (s, a) => a.rejoins],
+  ['reportAge', (s, a) => a.playback?.ageMs != null && `${a.playback.ageMs} ms`],
+  ['output', (s, a) => a.plan && fmtFmt(a.plan.outputFormat), true],
+  ['cpu', (s, a, m) => m?.systemCpuPercent != null && `${fmtNum(m.systemCpuPercent, 0)} %`],
+  ['memory', (s, a, m) => m?.systemMemoryTotalBytes > 0 && m.systemMemoryAvailableBytes != null
+    && `${fmtNum(100 * (1 - m.systemMemoryAvailableBytes / m.systemMemoryTotalBytes), 0)} %`],
+  ['temperature', (s, a, m) => m?.temperatureC != null && `${fmtNum(m.temperatureC, 0)} °C`],
+  ['uptime', (s, a, m) => m?.uptimeMs != null && fmtUptime(m.uptimeMs)],
+];
+
+function renderClientStats() {
+  if (page !== 'clientStats') return;
+  const rows = clientList();
+  render('clientStats', $('#clientStats'), () => [rows.length
+    ? h('div', { class: 'table-wrap plain client-stats' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, tt('clients.client')), h('th', {}, tt('clients.state')), h('th', {}, tt('clientStats.zone')),
+        CLIENT_STATS.map(([key, , text]) => h('th', { class: text ? '' : 'num', title: tt(`clientStats.${key}Hint`) }, tt(`clientStats.${key}`))),
+        h('th', {}, tt('clients.network')), h('th', {}, tt('clients.version')))),
+      h('tbody', {}, rows.map(clientStatsRow))))
+    : h('p', { class: 'muted' }, tt('clients.noClientHeard'))]);
+}
+
+function clientStatsRow(row) {
+  const f = clientFacts(row);
+  const { r, m } = f, a = f.a?.connected ? f.a : null;
+  const name = r?.name ?? row.c?.name ?? f.id;
+  const zone = r?.desired?.zone ? zoneName(r.desired.zone) : '—';
+  return h('tr', {},
+    h('td', { title: f.id }, r ? h('a', { href: `#/client/${enc(f.id)}` }, name) : name, ' ', a && clientHealth(f)),
+    h('td', { class: f.cls }, h('div', { class: 'item-text', title: f.text }, f.text)),
+    h('td', {}, h('div', { class: 'item-text', title: zone }, zone)),
+    CLIENT_STATS.map(([, value, text]) => {
+      const v = a ? value(a.sync, a, m) : null;
+      return h('td', { class: text ? '' : 'num' }, v == null || v === false ? '—' : v);
+    }),
+    h('td', { class: f.stale ? 'muted' : '' }, f.link[0] === 'linkUnknown' ? '—' : f.link[1]),
+    h('td', {}, f.version));
 }
 
 // A client as a table row: its facts in columns, state, power and bit-perfect
@@ -6040,7 +6097,7 @@ function renderStatus() {
 // The client devices' machine models and network links, on the clients page.
 function onSystem(view) {
   S.system = view;
-  if (page === 'rooms') renderClients();
+  if (page === 'rooms' || page === 'clientStats') renderClients();
 }
 
 // Signal strength as people read it. -67 dBm is the usual floor for a link
@@ -6448,7 +6505,7 @@ async function waitForBackupRestart() {
 $('#backupExport').addEventListener('click', exportBackup);
 $('#backupImport').addEventListener('click', importBackup);
 // "seen" stays current while the page is open.
-setInterval(() => { if (page === 'rooms' && !document.hidden) loadDiscovered(); }, 5000);
+setInterval(() => { if ((page === 'rooms' || page === 'clientStats') && !document.hidden) loadDiscovered(); }, 5000);
 // The clients an attach or detach is under way for: their button spins until
 // the core reports the client where it was pointed -- a session here after an
 // attach, a beacon naming no core of ours after a detach -- or POINT_WAIT_MS
@@ -7808,6 +7865,7 @@ const onShow = {
   zones: () => renderZoneTabs(),
   client: () => renderRooms(),
   rooms: () => { act(loadDiscovered); if (!S.system) api('GET', 'system', undefined, { quiet: true }).then(onSystem, () => {}); },
+  clientStats: () => { renderClientStats(); act(loadDiscovered); },
   folders: () => { act(loadFolders); act(loadFound); },
   listeners: () => act(loadUsers),
   ai: () => act(loadAi),

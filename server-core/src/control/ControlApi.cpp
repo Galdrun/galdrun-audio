@@ -382,6 +382,56 @@ ControlApi::ControlApi(ZoneManager& zones, RoomDirectory& rooms,
 
 // ---------------------------------------------------------------------------
 
+ControlListener::Route ControlApi::route(const std::string& line) const
+{
+    json::Value root;
+    std::string error;
+    std::string command;
+    if (!json::parse(line, root, error) || !root.isObject() ||
+        !json::getString(root, "command", command))
+        return {}; // handleLine() says what is wrong with it
+    const json::Value* params = root.find("params");
+    if (params == nullptr || !params->isObject())
+        return {};
+
+    const auto is = [&command](std::initializer_list<const char*> names) {
+        return std::find(names.begin(), names.end(), command) != names.end();
+    };
+
+    ControlListener::Route route;
+    std::string name;
+    const bool stops = is({"zone.stop", "zone.delete"});
+    if (stops || is({"zone.play", "zone.seek", "zone.create", "zone.setClients", "zone.pause",
+                     "source.stage", "source.clearStaged"}))
+    {
+        if (!json::getString(*params, "zone", name))
+            return {};
+        route.key = "zone:" + name;
+        route.background = stops || is({"zone.play", "zone.seek"});
+        // Only for a request that will be carried out: cancelling leaves the
+        // zone waiting for the stop.
+        if (stops && params->members().size() == 1)
+        {
+            route.interrupt = [this, name] {
+                if (const std::shared_ptr<Zone> zone = zones_.find(ZoneId(name)); zone != nullptr)
+                    zone->cancelFetch();
+            };
+        }
+    }
+    else if (is({"client.attach", "client.detach", "client.getNetwork", "client.getLeds",
+                 "client.setEthernetSpeed", "client.setLeds", "client.getBluetooth",
+                 "client.setBluetoothQuality", "client.getPower", "client.setPower",
+                 "client.control", "client.power"}))
+    {
+        // callClient(): a client that does not answer is waited for.
+        if (!json::getString(*params, "client", name))
+            return {};
+        route.key = "client:" + name;
+        route.background = true;
+    }
+    return route;
+}
+
 std::string ControlApi::handleLine(const std::string& line, bool& subscribed)
 {
     json::Value root;
@@ -1141,11 +1191,14 @@ ControlApi::Reply ControlApi::zonePlay(const json::Value& params)
     if (zone->state() == ZoneState::Idle)
     {
         // Synchronous on purpose, as Zone::play is: a URI that cannot be
-        // played is answered here, to the caller that staged it.
+        // played is answered here, to the caller that staged it. In the
+        // background (route()), so only this zone waits for its source.
         if (const auto opened = zone->play(); !opened)
         {
-            return Reply::failure(opened.error().code == ZoneError::NothingStaged ? kUnavailable
-                                                                                   : kFailed,
+            return Reply::failure(opened.error().code == ZoneError::NothingStaged ||
+                                          opened.error().code == ZoneError::NotStarted
+                                      ? kUnavailable
+                                      : kFailed,
                                   opened.error().detail);
         }
         if (const auto running = zone->run(); !running)

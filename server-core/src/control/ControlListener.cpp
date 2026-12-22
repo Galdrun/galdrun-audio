@@ -12,6 +12,7 @@
 #include <mutex>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace multiroom {
 namespace {
@@ -35,6 +36,14 @@ constexpr size_t kReadChunkBytes = 4096;
 // timeout.
 constexpr int kSelectTimeoutMs = 50;
 
+// While a request runs in the background: its answer comes from another
+// thread, and nothing on a socket says so.
+constexpr int kBusySelectTimeoutMs = 2;
+
+// Requests of one connection that are not answered yet. Past it the
+// connection is not read until some are.
+constexpr size_t kMaxOutstanding = 256;
+
 } // namespace
 
 const char* errorName(ControlListenerError error)
@@ -54,13 +63,17 @@ const char* errorName(ControlListenerError error)
 class ControlListener::Impl
 {
 public:
-    explicit Impl(Handler handler) : handler_(std::move(handler)) {}
+    Impl(Handler handler, Router router)
+        : handler_(std::move(handler)), router_(std::move(router))
+    {
+    }
 
     ~Impl()
     {
         thread_.request_stop();
         if (thread_.joinable())
             thread_.join();
+        lanes_.clear(); // joins what still runs in the background
         for (Connection& connection : connections_)
             net::closeSocket(connection.socket);
         net::closeSocket(listener_);
@@ -174,7 +187,110 @@ private:
         std::string outbox;
         bool discarding = false; // inside a line past the ceiling, until its newline
         bool subscribed = false;
+        size_t outstanding = 0; // requests running or waiting in a lane
     };
+
+    struct Request
+    {
+        uint64_t serial = 0; // the connection that asked
+        std::string line;
+        bool background = false;
+    };
+
+    // The requests of one key: the one its thread runs, and those behind it.
+    // A lane exists only while it runs something.
+    struct Lane
+    {
+        std::deque<Request> waiting;
+        std::jthread worker;
+    };
+
+    struct Finished
+    {
+        std::string key;
+        uint64_t serial = 0;
+        std::string answer;
+    };
+
+    void take(Connection& connection, const std::string& line)
+    {
+        const Route route = router_ ? router_(line) : Route{};
+        const auto busy = route.key.empty() ? lanes_.end() : lanes_.find(route.key);
+        if (busy == lanes_.end() && !(route.background && !route.key.empty()))
+        {
+            const bool wasSubscribed = connection.subscribed;
+            connection.outbox += handler_(line, connection.subscribed);
+            if (connection.subscribed != wasSubscribed)
+                resubscribe(connection);
+            return;
+        }
+
+        ++connection.outstanding;
+        Request request{connection.serial, line, route.background};
+        if (busy == lanes_.end())
+        {
+            runInBackground(route.key, lanes_[route.key], std::move(request));
+            return;
+        }
+        if (route.interrupt)
+            route.interrupt();
+        busy->second.waiting.push_back(std::move(request));
+    }
+
+    void runInBackground(const std::string& key, Lane& lane, Request request)
+    {
+        lane.worker = std::jthread([this, key, request = std::move(request)] {
+            bool subscribed = false;
+            Finished finished{key, request.serial, handler_(request.line, subscribed)};
+            std::lock_guard<std::mutex> lock(finishedMutex_);
+            finished_.push_back(std::move(finished));
+        });
+    }
+
+    void answer(uint64_t serial, const std::string& line)
+    {
+        for (Connection& connection : connections_)
+        {
+            if (connection.serial != serial)
+                continue; // or gone since, and nobody is left to tell
+            connection.outbox += line;
+            --connection.outstanding;
+            return;
+        }
+    }
+
+    void collectFinished()
+    {
+        std::vector<Finished> finished;
+        {
+            std::lock_guard<std::mutex> lock(finishedMutex_);
+            finished.swap(finished_);
+        }
+        for (const Finished& done : finished)
+        {
+            answer(done.serial, done.answer);
+            const auto found = lanes_.find(done.key);
+            Lane& lane = found->second;
+            lane.worker.join();
+
+            bool running = false;
+            while (!running && !lane.waiting.empty())
+            {
+                Request next = std::move(lane.waiting.front());
+                lane.waiting.pop_front();
+                if (next.background)
+                {
+                    runInBackground(done.key, lane, std::move(next));
+                    running = true;
+                    continue;
+                }
+                bool subscribed = false;
+                answer(next.serial, handler_(next.line, subscribed));
+            }
+            if (!running)
+                lanes_.erase(found);
+        }
+    }
 
     // One subscribed connection's events, shared with whichever thread
     // publishes. Kept apart from Connection so that a publisher never touches
@@ -237,14 +353,15 @@ private:
                 FD_SET(listener_, &readable);
             for (const Connection& connection : connections_)
             {
-                FD_SET(connection.socket, &readable);
+                if (connection.outstanding < kMaxOutstanding)
+                    FD_SET(connection.socket, &readable);
                 if (!connection.outbox.empty())
                     FD_SET(connection.socket, &writable);
                 highest = std::max(highest, connection.socket);
             }
 
             timeval timeout{};
-            timeout.tv_usec = kSelectTimeoutMs * 1000;
+            timeout.tv_usec = (lanes_.empty() ? kSelectTimeoutMs : kBusySelectTimeoutMs) * 1000;
 
             const int ready = net::waitReady(highest, &readable, &writable, nullptr, timeout);
             if (ready < 0 && !net::wouldBlock(net::lastError()))
@@ -258,7 +375,9 @@ private:
                 break;
 
             // Every pass, a quiet one too: an event arrives from another
-            // thread, and nothing on a socket says so.
+            // thread, and nothing on a socket says so. Answers first: an event
+            // published after a command finished comes after its answer.
+            collectFinished();
             deliverEvents();
             if (ready <= 0)
             {
@@ -365,10 +484,7 @@ private:
             if (line.find_first_not_of(" \t") == std::string::npos)
                 continue;
 
-            const bool wasSubscribed = connection.subscribed;
-            connection.outbox += handler_(line, connection.subscribed);
-            if (connection.subscribed != wasSubscribed)
-                resubscribe(connection);
+            take(connection, line);
         }
         connection.inbox.erase(0, start);
 
@@ -404,6 +520,7 @@ private:
     }
 
     Handler handler_;
+    Router router_;
     net::Library library_;
     net::Socket listener_ = net::kInvalidSocket;
     std::list<Connection> connections_;
@@ -415,6 +532,10 @@ private:
     // kMaxQueuedEvents lines.
     std::mutex eventsMutex_;
     std::map<uint64_t, EventQueue> subscribers_; // guarded by eventsMutex_
+
+    std::map<std::string, Lane> lanes_; // the listener's thread's alone
+    std::mutex finishedMutex_;
+    std::vector<Finished> finished_; // guarded by finishedMutex_
 
     // Last, so that it is stopped before anything it uses is destroyed.
     std::jthread thread_;
@@ -430,9 +551,9 @@ ControlListener::ControlListener(std::unique_ptr<Impl> impl, uint16_t port)
 ControlListener::~ControlListener() = default;
 
 Result<std::unique_ptr<ControlListener>, ControlListenerError>
-ControlListener::start(ControlListenerSettings settings, Handler handler)
+ControlListener::start(ControlListenerSettings settings, Handler handler, Router router)
 {
-    auto impl = std::make_unique<Impl>(std::move(handler));
+    auto impl = std::make_unique<Impl>(std::move(handler), std::move(router));
 
     uint16_t port = 0;
     if (const Status<ControlListenerError> bound = impl->bind(settings, port); !bound)

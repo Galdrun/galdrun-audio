@@ -122,6 +122,10 @@ public:
     // main.cpp: zones stop before the listeners that feed them.
     void stop();
 
+    // Ends every zone's wait on its media, ahead of stop(): a command that is
+    // still opening a source has to come back before the zones can go.
+    void cancelFetches();
+
     // The ceiling every zone's blocks are counted against: what `status`
     // reports and `audio.configure` moves (phase 42).
     [[nodiscard]] AudioMemory& memory() const noexcept { return memory_; }

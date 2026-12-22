@@ -30,7 +30,8 @@ public:
     }
 
     Result<std::unique_ptr<IDecoder>, DecodeError> open(const std::string& uri,
-                                                        uint64_t startOffsetNs) override
+                                                        uint64_t startOffsetNs,
+                                                        std::stop_token cancel) override
     {
         if (uri.empty())
             return fail(DecodeError::SourceFailed, "a source with no URI");
@@ -42,7 +43,7 @@ public:
         if (!hasPrefix(uri, "http://") && !hasPrefix(uri, "https://"))
             return fail(DecodeError::SourceFailed, "not an http(s) URI: " + uri);
 
-        auto opened = HttpMediaSource::open(uri, clock_, fetch_);
+        auto opened = HttpMediaSource::open(uri, clock_, fetch_, std::move(cancel));
         if (!opened)
             return fail(DecodeError::SourceFailed, describe(opened.error()));
 
@@ -79,7 +80,8 @@ class MediaDecoderFactory final : public IDecoderFactory
 {
 public:
     Result<std::unique_ptr<IDecoder>, DecodeError> open(const std::string& uri,
-                                                        uint64_t /*startOffsetNs*/) override
+                                                        uint64_t /*startOffsetNs*/,
+                                                        std::stop_token /*cancel*/) override
     {
         return fail(DecodeError::NoDecoder,
                     "this build has no decoder (MULTIROOM_WITH_FFMPEG is off): " + uri);

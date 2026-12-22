@@ -54,11 +54,12 @@ bool refusesRedirects()
 } // namespace
 
 HttpMediaSource::HttpMediaSource(std::string uri, const IClock& clock,
-                                 const MediaFetchSettings& settings)
+                                 const MediaFetchSettings& settings, std::stop_token cancel)
     : uri_(std::move(uri)),
       headers_(settings.token.empty() ? std::string{}
                                       : "Authorization: Bearer " + settings.token + "\r\n"),
       clock_(&clock),
+      cancel_(std::move(cancel)),
       timeoutNs_(static_cast<uint64_t>(settings.stallTimeoutMs) * 1'000'000ULL),
       retries_(settings.retries)
 {
@@ -74,6 +75,8 @@ int HttpMediaSource::interrupted(void* opaque)
 {
     auto* self = static_cast<HttpMediaSource*>(opaque);
     self->polled_ = true;
+    if (self->cancel_.stop_requested())
+        return 1;
     if (self->timeoutNs_ == 0)
         return 0;
     if (self->clock_->monotonicNowNs() < self->deadlineNs_)
@@ -94,16 +97,21 @@ void HttpMediaSource::startDeadline() noexcept
 
 bool HttpMediaSource::mayRetry()
 {
-    if (failures_ >= retries_)
+    if (failures_ >= retries_ || cancel_.stop_requested())
         return false;
     ++failures_;
-    std::this_thread::sleep_for(std::chrono::milliseconds(kBackoffStepMs * failures_));
+    for (uint64_t waitedMs = 0; waitedMs < kBackoffStepMs * failures_; waitedMs += 10)
+    {
+        if (cancel_.stop_requested())
+            return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
     return true;
 }
 
 Result<std::unique_ptr<HttpMediaSource>, MediaSourceError>
 HttpMediaSource::open(const std::string& uri, const IClock& clock,
-                      const MediaFetchSettings& settings)
+                      const MediaFetchSettings& settings, std::stop_token cancel)
 {
     if (!isHttpUri(uri))
         return fail(MediaSourceError::InvalidArgument, "not an http or https URI: " + uri);
@@ -116,7 +124,8 @@ HttpMediaSource::open(const std::string& uri, const IClock& clock,
                     "media is fetched with it");
     }
 
-    auto source = std::unique_ptr<HttpMediaSource>(new HttpMediaSource(uri, clock, settings));
+    auto source = std::unique_ptr<HttpMediaSource>(
+        new HttpMediaSource(uri, clock, settings, std::move(cancel)));
     if (auto connected = source->connect(); !connected)
         return std::unexpected(connected.error());
 

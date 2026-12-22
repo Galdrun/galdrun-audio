@@ -43,6 +43,7 @@
 #include "source/MediaOrigin.h"
 
 #include <memory>
+#include <stop_token>
 
 struct AVIOContext;
 
@@ -60,9 +61,11 @@ public:
     static constexpr uint64_t kBackoffStepMs = 100;
 
     // `clock` must outlive the source. It is the same monotonic clock every
-    // other timeout in this server reads.
+    // other timeout in this server reads. `cancel` ends any wait of this
+    // source, now or later, as a failure that is not tried again.
     static Result<std::unique_ptr<HttpMediaSource>, MediaSourceError>
-    open(const std::string& uri, const IClock& clock, const MediaFetchSettings& settings = {});
+    open(const std::string& uri, const IClock& clock, const MediaFetchSettings& settings = {},
+         std::stop_token cancel = {});
 
     ~HttpMediaSource() override;
 
@@ -75,7 +78,8 @@ public:
     Status<MediaSourceError> seek(uint64_t offset) override;
 
 private:
-    HttpMediaSource(std::string uri, const IClock& clock, const MediaFetchSettings& settings);
+    HttpMediaSource(std::string uri, const IClock& clock, const MediaFetchSettings& settings,
+                    std::stop_token cancel);
 
     // AVIOInterruptCB: non-zero aborts whatever FFmpeg is waiting on.
     static int interrupted(void* opaque);
@@ -101,6 +105,7 @@ private:
     std::string uri_;
     std::string headers_; // phase 23's Authorization line, or empty; never logged
     const IClock* clock_ = nullptr;
+    std::stop_token cancel_;
     uint64_t timeoutNs_ = 0;
     uint32_t retries_ = 0;
     uint32_t failures_ = 0; // consecutive; reset by a read that returned bytes

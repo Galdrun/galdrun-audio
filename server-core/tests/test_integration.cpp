@@ -181,7 +181,7 @@ public:
     }
 
     Result<std::unique_ptr<IDecoder>, DecodeError> open(const std::string& uri,
-                                                        uint64_t startOffsetNs) override
+                                                        uint64_t startOffsetNs, std::stop_token) override
     {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto found = known_.find(uri);

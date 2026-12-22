@@ -56,17 +56,25 @@ public sealed class ZoneBarTests
             var seek = bar.FindControl<Slider>("ZonePositionSlider")!;
             Assert.True(seek.IsEffectivelyVisible); Assert.Equal(model.Playback.CanScrub, seek.IsEnabled);
             Assert.Equal(model.Playback.ProgressMaximum, seek.Maximum); Assert.Equal(model.Playback.ProgressSeconds, seek.Value);
-            Assert.Equal(new Size(bar.Bounds.Width, 14), seek.Bounds.Size);
+            Assert.Equal(new Size(bar.Bounds.Width, 41), seek.Bounds.Size);
             var track = seek.GetVisualDescendants().OfType<Border>().First(border => border.Name == "TrackBackground");
             Assert.Equal(0, track.TranslatePoint(new Point(), bar)!.Value.Y, 1); Assert.Equal(3, track.Bounds.Height);
             var thumb = Assert.Single(seek.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Thumb>());
-            Assert.Equal(new Size(14, 14), thumb.Bounds.Size);
+            Assert.Equal(new Size(14, 41), thumb.Bounds.Size);
+            Assert.Equal(new Size(14, 14), thumb.GetVisualDescendants().OfType<Border>().Single().Bounds.Size);
             Assert.True(thumb.TranslatePoint(new Point(0, thumb.Bounds.Height), bar)!.Value.Y > art.TranslatePoint(new Point(), bar)!.Value.Y);
             var cardGrid = (Grid)card.Child!; Assert.Same(seek, cardGrid.Children[^1]); // Drawn over the artwork.
             var bubbles = bar.FindControl<Grid>("ScrubBubbles")!; Assert.False(bubbles.IsVisible);
             var snapshot = PlaybackTests.Snapshot();
             model.Playback.Apply(snapshot with { Zones = [snapshot.Zones[0] with { Queue = snapshot.Zones[0].Queue! with
                 { Items = [new(1, new Track("local", "track:1", "First", Duration: TimeSpan.FromSeconds(200)))], PositionMs = 65000, Transport = QueueTransport.Paused } }] });
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(); // Hit tests see the last rendered frame.
+            // A finger above or below the line still gets the seek bar; the play button stays free.
+            Visual? Hit(double x, double y) => window.InputHitTest(bar.TranslatePoint(new Point(x, y), window)!.Value) as Visual;
+            foreach (var y in new[] { -17.0, 1, 12 })
+                Assert.True(seek == Hit(bar.Bounds.Width / 2, y)?.FindAncestorOfType<Slider>(includeSelf: true), $"at {y}: {Hit(bar.Bounds.Width / 2, y)}, enabled {seek.IsEffectivelyEnabled}");
+            Assert.Same(play, Hit(playCenter.X, playCenter.Y - 16)?.FindAncestorOfType<Button>(includeSelf: true));
             model.Playback.BeginScrub(); Assert.True(bubbles.IsVisible);
             Assert.Equal("1:05", bar.FindControl<TextBlock>("ScrubPosition")!.Text);
             Assert.Equal("3:20", bar.FindControl<TextBlock>("ScrubLength")!.Text);
