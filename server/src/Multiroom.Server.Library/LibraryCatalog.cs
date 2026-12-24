@@ -42,14 +42,14 @@ public sealed partial class LibraryCatalog(LibraryDatabase database, string prov
 
     public const string TrackPrefix = "track:";
     public const string AlbumPrefix = "album:";
-    private const string ArtistPrefix = "artist:";
-    private const string ArtistAlbumsPrefix = "artist-albums:";
-    private const string ArtistTracksPrefix = "artist-tracks:";
+    public const string ArtistPrefix = "artist:";
+    public const string ArtistAlbumsPrefix = "artist-albums:";
+    public const string ArtistTracksPrefix = "artist-tracks:";
     private const string GenrePrefix = "genre:";
     private const string ComposerPrefix = "composer:";
     private const string YearPrefix = "year:";
     private const string FolderPrefix = "folder:";
-    private const string BookPrefix = "book:";
+    public const string BookPrefix = "book:";
 
     private const string NotQueued = "a list is opened, not queued";
 

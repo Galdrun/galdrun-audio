@@ -115,6 +115,8 @@ public sealed record NowPlaying(
 // caller runs it on by its own clock while Transport is Playing. Null when
 // not known. DurationMs is Current's length (a group's whole length); in a
 // group, PositionMs is in the whole item and Part says which part plays.
+// PlayedOut: the queue played to its end and stopped, and Current is the item
+// it ended with, at its start; no caller is told.
 public sealed record QueueState(
     string Zone,
     IReadOnlyList<QueueItem> Items,
@@ -125,7 +127,8 @@ public sealed record QueueState(
     NowPlaying? NowPlaying,
     long? PositionMs = null,
     long? DurationMs = null,
-    QueuePartState? Part = null);
+    QueuePartState? Part = null,
+    [property: JsonIgnore] bool PlayedOut = false);
 
 // The part of the current group: "chapter 7 of 20", where in it and how long.
 public sealed record QueuePartState(int Index, int Count, string Title, long? PositionMs, long? DurationMs);

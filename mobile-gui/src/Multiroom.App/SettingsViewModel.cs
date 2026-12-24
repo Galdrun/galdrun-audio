@@ -36,7 +36,8 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     // This app's settings live in the shell (kept with the preferences).
     public ShellViewModel Shell { get; }
 
-    public SettingsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, ShellViewModel shell) : base(execute)
+    public SettingsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, ShellViewModel shell,
+        Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : base(execute, read)
     {
         Shell = shell;
         Sections =
@@ -71,7 +72,7 @@ public sealed partial class SettingsViewModel : SectionedViewModel
         Execute(async (api, ct) => await api.SendJsonAsync(method ?? HttpMethod.Patch, path, body, ct));
 
     // Every part read on its own: an older server or a core away answers some and refuses others.
-    protected override Task ReadAsync() => Execute(async (api, ct) =>
+    protected override Task ReadAsync() => Query(async (api, ct) =>
     {
         async Task<JsonElement?> Read(string path)
         {

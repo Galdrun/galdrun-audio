@@ -25,6 +25,9 @@ public sealed class Loc
     public static string T(string key) => _texts.TryGetValue(key, out var text) || Files[English].TryGetValue(key, out text) ? text : key;
     public static string T(string key, params object?[] args) => string.Format(CultureInfo.CurrentCulture, T(key), args);
 
+    // The key's text in every language (what was once saved by its text is found again).
+    internal static IEnumerable<string> InAll(string key) => Files.Values.Select(texts => texts.GetValueOrDefault(key)).OfType<string>();
+
     // The phone's language where there is a file for it, otherwise English.
     public static string SystemLanguage(CultureInfo? culture = null)
     {

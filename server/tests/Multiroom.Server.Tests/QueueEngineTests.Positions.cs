@@ -163,6 +163,31 @@ public sealed partial class QueueEngineTests
         await recorder.StopAsync(Ct);
     }
 
+    // The book is the queue's last item: it stays current when the queue has
+    // played out, and is finished all the same.
+    [Fact]
+    public async Task A_book_that_ends_the_queue_is_finished_and_play_starts_it_from_its_beginning()
+    {
+        var (positions, settings, player, recorder, store) = await PositionsAsync();
+        settings.Set(groupBooks: null, resumeBooks: true);
+        var (queue, _) = await BookQueueAsync();
+        var favourite = store.AddFavorite(queue.Items[1].Group!).Value.Id;
+        var book = await QueueBookAsync(player, favourite);
+
+        Ok(await _engine.PlayAsync(Zone, book.Id, Ct));
+        for (var i = 0; i < 4; i++)
+            Ok(await _engine.NextAsync(Zone, Ct));
+        await HeardAsync();
+        _time.Advance(TimeSpan.FromSeconds(60));
+        await EmitAsync($$"""{"event":"zone.ended","zone":"living","afterSourceId":"{{Staged()[^1].SourceId}}"}""");
+        await Until(() => Saved(positions) is { Finished: true });
+        Assert.Equal((book.Id, QueueTransport.Stopped), (Queue().Current!.Value, Queue().Transport));
+
+        Ok(await _engine.PlayAsync(Zone, null, Ct));
+        Assert.Equal("The Book — Chapter 1", Staged()[^1].Title);
+        await recorder.StopAsync(Ct);
+    }
+
     [Fact]
     public void The_newest_thousand_books_are_kept()
     {

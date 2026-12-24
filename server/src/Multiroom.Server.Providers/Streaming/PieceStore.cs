@@ -12,17 +12,28 @@ internal interface IPieceStore : IDisposable
 
     // `length` bytes of `body` in as piece `index`. Null when they are all
     // there and the body ends with them; else why not, and nothing is kept.
-    Task<string?> WriteAsync(int index, long length, Stream body, CancellationToken cancellationToken);
+    // A body silent for `idle` is an OperationCanceledException.
+    Task<string?> WriteAsync(int index, long length, Stream body, TimeSpan idle, CancellationToken cancellationToken);
 
     ValueTask<int> ReadAsync(int index, long offset, Memory<byte> buffer, CancellationToken cancellationToken);
 
     void Drop(int index);
 
-    static async Task<string?> EndedAsync(Stream body, Memory<byte> spare, long length,
+    static async Task<string?> EndedAsync(Stream body, Memory<byte> spare, long length, TimeSpan idle,
         CancellationToken cancellationToken) =>
-        await body.ReadAsync(spare[..1], cancellationToken).ConfigureAwait(false) == 0
+        await ReadBodyAsync(body, spare[..1], idle, cancellationToken).ConfigureAwait(false) == 0
             ? null
             : $"longer than {length} bytes";
+
+    // HttpClient's timeout ends with the headers, so each read of a body has
+    // its own: a connection that goes silent without closing never answers.
+    static async ValueTask<int> ReadBodyAsync(Stream body, Memory<byte> buffer, TimeSpan idle,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(idle);
+        return await body.ReadAsync(buffer, timeout.Token).ConfigureAwait(false);
+    }
 }
 
 // One buffer per held piece, rented from the shared pool and returned on
@@ -31,7 +42,8 @@ internal sealed class MemoryPieceStore(int count) : IPieceStore
 {
     private readonly byte[]?[] _pieces = new byte[]?[count];
 
-    public async Task<string?> WriteAsync(int index, long length, Stream body, CancellationToken cancellationToken)
+    public async Task<string?> WriteAsync(int index, long length, Stream body, TimeSpan idle,
+        CancellationToken cancellationToken)
     {
         var buffer = ArrayPool<byte>.Shared.Rent((int)length);
         try
@@ -39,13 +51,14 @@ internal sealed class MemoryPieceStore(int count) : IPieceStore
             var read = 0;
             while (read < length)
             {
-                var n = await body.ReadAsync(buffer.AsMemory(read, (int)Math.Min(IPieceStore.ChunkBytes, length - read)),
-                    cancellationToken).ConfigureAwait(false);
+                var n = await IPieceStore.ReadBodyAsync(body,
+                    buffer.AsMemory(read, (int)Math.Min(IPieceStore.ChunkBytes, length - read)), idle, cancellationToken)
+                    .ConfigureAwait(false);
                 if (n == 0)
                     return $"{read} of {length} bytes";
                 read += n;
             }
-            if (await IPieceStore.EndedAsync(body, new byte[1], length, cancellationToken).ConfigureAwait(false) is { } longer)
+            if (await IPieceStore.EndedAsync(body, new byte[1], length, idle, cancellationToken).ConfigureAwait(false) is { } longer)
                 return longer;
             _pieces[index] = buffer;
             buffer = null;
@@ -91,7 +104,8 @@ internal sealed class DiskPieceStore : IPieceStore
         Directory.CreateDirectory(directory);
     }
 
-    public async Task<string?> WriteAsync(int index, long length, Stream body, CancellationToken cancellationToken)
+    public async Task<string?> WriteAsync(int index, long length, Stream body, TimeSpan idle,
+        CancellationToken cancellationToken)
     {
         var path = PathOf(index);
         var chunk = ArrayPool<byte>.Shared.Rent(IPieceStore.ChunkBytes);
@@ -104,8 +118,9 @@ internal sealed class DiskPieceStore : IPieceStore
                 long written = 0;
                 while (reason is null && written < length)
                 {
-                    var n = await body.ReadAsync(chunk.AsMemory(0, (int)Math.Min(IPieceStore.ChunkBytes, length - written)),
-                        cancellationToken).ConfigureAwait(false);
+                    var n = await IPieceStore.ReadBodyAsync(body,
+                        chunk.AsMemory(0, (int)Math.Min(IPieceStore.ChunkBytes, length - written)), idle, cancellationToken)
+                        .ConfigureAwait(false);
                     if (n == 0)
                     {
                         reason = $"{written} of {length} bytes";
@@ -114,7 +129,7 @@ internal sealed class DiskPieceStore : IPieceStore
                     await RandomAccess.WriteAsync(handle, chunk.AsMemory(0, n), written, cancellationToken).ConfigureAwait(false);
                     written += n;
                 }
-                reason ??= await IPieceStore.EndedAsync(body, chunk, length, cancellationToken).ConfigureAwait(false);
+                reason ??= await IPieceStore.EndedAsync(body, chunk, length, idle, cancellationToken).ConfigureAwait(false);
             }
         }
         catch

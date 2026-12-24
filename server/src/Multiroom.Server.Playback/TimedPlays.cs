@@ -242,8 +242,7 @@ public sealed partial class TimedPlays(
     }
 
     // Playing or starting, or a phone plays on the room over Bluetooth, or its
-    // zone's sleep timer runs. A queue played to its end stays "playing" with
-    // no current item: idle.
+    // zone's sleep timer runs. A queue played to its end is stopped: idle.
     private bool Busy(string room)
     {
         if (link.Model.Current.Rooms.GetValueOrDefault(room)?.LocalSource is not null)
@@ -333,7 +332,8 @@ public sealed partial class TimedPlays(
             {
                 if (ended is var (play, run))
                 {
-                    var index = queue.Value.Current is { } current ? run.Items.ToList().IndexOf(current.Value) : -1;
+                    // Played to its end, the next run starts from the beginning.
+                    var index = queue.Value is { PlayedOut: false, Current: { } current } ? run.Items.ToList().IndexOf(current.Value) : -1;
                     store.SetResume(play.Id, index < 0 ? null : new TimedPlayResume(index, queue.Value.PositionMs ?? 0));
                 }
                 if (queue.Value.Transport != QueueTransport.Stopped)

@@ -90,7 +90,7 @@ public sealed partial class ApiTests : IAsyncDisposable
         // The self-check: the media endpoint answered its probe, and the
         // database is at the latest schema.
         Assert.Equal($"reachable at {baseUri}", status["media"]!["reachability"]!.GetValue<string>());
-        Assert.Equal(33, status["library"]!["schemaVersion"]!.GetValue<int>());
+        Assert.Equal(34, status["library"]!["schemaVersion"]!.GetValue<int>());
         Assert.NotNull(status["library"]!["indexer"]!["queueDepth"]);
         Assert.Equal(["local", "webradio", "tidal", "fake", "slow"],
             status["providers"]!.AsArray().Select(p => p!["id"]!.GetValue<string>()));
@@ -493,7 +493,7 @@ public sealed partial class ApiTests : IAsyncDisposable
             "notFound", "no zone nowhere");
 
         // The core's own zone holds roomA, so it keeps it; roomB gets one of its own.
-        await _core.EmitAsync("""{"event":"room.connected","client":"roomB","deviceName":"Speaker","reconnect":false}""");
+        await _core.EmitAsync("""{"event":"room.connected","client":"roomB","deviceName":"Speaker","reconnect":true}""");
         string? ownZone = null;
         await Until(async () =>
         {
@@ -1618,7 +1618,8 @@ public sealed partial class ApiTests : IAsyncDisposable
 
             await Ok(HttpMethod.Delete, "zones/living/queue/items/" +
                 JsonNode.Parse(changed.Data)!["items"]![0]!["id"]!.GetValue<long>());
-            Assert.Equal("queue.changed", (await stream.NextAsync(_ => true)).Type);
+            // A new room is resynced, for its starting volume.
+            Assert.Equal("queue.changed", (await stream.NextAsync(e => e.Type != "core.synchronised")).Type);
         }
 
         // From before the queue was touched: everything since is replayed, the

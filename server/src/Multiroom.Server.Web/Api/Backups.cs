@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
@@ -36,7 +37,9 @@ public sealed record BackupManifest(int Format, DateTimeOffset Created, string S
 // (server/files/<path>), and the core's and the rooms' settings as the API
 // answers them (core/audio.json, clients/rooms.json). Only the user's data
 // goes in, not library.db: the library index is rebuilt by a scan, and rows
-// survive a schema change where the file would not.
+// survive a schema change where the file would not. With a part that refers to
+// the library goes what each id was (server/library.json), and an
+// import translates its references to this library's ids (BackupReferences).
 //
 // An import replaces each part it is asked for. The core's and the rooms'
 // parts are sent at once (ApiEndpoint.Backup); the server's are staged in
@@ -56,12 +59,17 @@ public sealed partial class Backups(BackupOptions options, LibraryDatabase datab
     public const long MaxBytes = 256L * 1024 * 1024;
 
     private const string ManifestEntry = "manifest.json";
+    private const string LibraryEntry = "server/library.json";
     private const string RestoreDirectory = "restore";
     private const string PendingZip = "pending.zip";
     private const string PendingParts = "pending.json";
     private static readonly TimeSpan StopDelay = TimeSpan.FromSeconds(1);
 
     private sealed record Definition(string Id, string Group, bool Secret, string[] Tables, string[] Files);
+
+    // The parts whose rows or files refer to the library.
+    private static readonly HashSet<string> LibraryParts =
+        ["playlists", "favorites", "likes", "bookPositions", "history", "timedPlays", "playback"];
 
     // Tables parents first: they are emptied in reverse and filled in order.
     private static readonly Definition[] Definitions =
@@ -250,6 +258,8 @@ public sealed partial class Backups(BackupOptions options, LibraryDatabase datab
         var schema = SchemaVersion(connection, transaction);
         foreach (var table in chosen.SelectMany(d => d.Tables))
             WriteTable(zip, connection, transaction, table);
+        if (chosen.Any(d => LibraryParts.Contains(d.Id)))
+            Add(zip, LibraryEntry, JsonSerializer.SerializeToUtf8Bytes(BackupReferences.Read(connection, transaction), ApiJson.Options));
         foreach (var file in chosen.SelectMany(d => d.Files))
         {
             var path = Path.Combine(options.DataDirectory, file);
@@ -331,19 +341,31 @@ public sealed partial class Backups(BackupOptions options, LibraryDatabase datab
         }
 
         var tables = chosen.SelectMany(d => d.Tables).ToList();
-        if (tables.Count > 0)
+        // A backup from before it named them is restored as it is.
+        var named = chosen.Any(d => LibraryParts.Contains(d.Id)) && zip.GetEntry(LibraryEntry) is { } libraryEntry
+            ? Read<BackupLibrary>(libraryEntry)
+            : null;
+        // The files that refer to the library, translated.
+        var translated = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        if (tables.Count > 0 || named is not null)
         {
             using var connection = database.Open();
             // As Migrate does: a folder's parent may come after it, so the
             // keys are checked once everything is in, before the commit.
             Execute(connection, null, "PRAGMA foreign_keys = OFF");
             using var transaction = connection.BeginTransaction();
+            var references = named is null ? null : new BackupReferences(connection, transaction, named);
             foreach (var table in Enumerable.Reverse(tables))
                 Execute(connection, transaction, $"DELETE FROM \"{table}\"");
             foreach (var table in tables)
             {
                 if (zip.GetEntry($"server/db/{table}.json") is { } entry)
-                    InsertRows(connection, transaction, table, entry);
+                    InsertRows(connection, transaction, table, entry, references);
+            }
+            foreach (var file in chosen.Where(d => LibraryParts.Contains(d.Id)).SelectMany(d => d.Files))
+            {
+                if (references is not null && zip.GetEntry("server/files/" + file) is { } entry)
+                    translated[file] = Encoding.UTF8.GetBytes(references.Translate(Encoding.UTF8.GetString(ReadBytes(entry))));
             }
             using (var check = connection.CreateCommand())
             {
@@ -369,7 +391,7 @@ public sealed partial class Backups(BackupOptions options, LibraryDatabase datab
                         File.Delete(path);
                     continue;
                 }
-                var bytes = ReadBytes(entry);
+                var bytes = translated.GetValueOrDefault(file) ?? ReadBytes(entry);
                 if (definition.Secret)
                 {
                     OwnerOnlyFile.Write(path, bytes);
@@ -386,9 +408,10 @@ public sealed partial class Backups(BackupOptions options, LibraryDatabase datab
     }
 
     // The backup's columns this table still has; one it no longer has is
-    // dropped, and one it gained takes its default.
+    // dropped, and one it gained takes its default. Library references are
+    // translated by `references`.
     private static void InsertRows(SqliteConnection connection, SqliteTransaction transaction, string table,
-        ZipArchiveEntry entry)
+        ZipArchiveEntry entry, BackupReferences? references)
     {
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using (var info = connection.CreateCommand())
@@ -416,11 +439,16 @@ public sealed partial class Backups(BackupOptions options, LibraryDatabase datab
                              $"VALUES ({string.Join(", ", used.Select(i => "$p" + i.ToString(CultureInfo.InvariantCulture)))})";
 #pragma warning restore CA2100
         var parameters = used.ToDictionary(i => i, i => insert.Parameters.Add(new SqliteParameter { ParameterName = "$p" + i.ToString(CultureInfo.InvariantCulture) }));
+        var provider = columns.IndexOf("provider_id");
         foreach (var row in document.RootElement.GetProperty("rows").EnumerateArray())
         {
             var values = row.EnumerateArray().ToList();
+            var local = provider >= 0 && provider < values.Count && ValueOf(values[provider]) is LibraryCatalog.LocalProvider;
             foreach (var i in used)
-                parameters[i].Value = i < values.Count ? ValueOf(values[i]) : DBNull.Value;
+            {
+                var value = i < values.Count ? ValueOf(values[i]) : DBNull.Value;
+                parameters[i].Value = value is string text && references is not null ? references.Translate(text, local) : value;
+            }
             insert.ExecuteNonQuery();
         }
     }

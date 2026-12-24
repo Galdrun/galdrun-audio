@@ -60,6 +60,9 @@ public sealed partial class StreamWindow : IDisposable
         DeleteLeftovers();
     }
 
+    // How long a piece's body may be silent before its fetch counts as failed.
+    public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     // Tracks resolved and not released, their open readers, and the bytes
     // of the pieces they hold.
     public (int Tracks, int Readers, long Bytes) Held
@@ -700,7 +703,7 @@ public sealed partial class StreamWindow : IDisposable
                     return ("the answer is not the range asked for", false);
 
                 await using var body = await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
-                return (await _store!.WriteAsync(index, piece.Length, body, stop).ConfigureAwait(false), false);
+                return (await _store!.WriteAsync(index, piece.Length, body, window.IdleTimeout, stop).ConfigureAwait(false), false);
             }
             catch (OperationCanceledException) when (!stop.IsCancellationRequested)
             {

@@ -102,8 +102,7 @@ public sealed partial class SettingsViewModel
         return true;
     }
 
-    private Task LoadBackupPartsAsync() => Execute(ReadBackupPartsAsync);
-    // Inside an Execute already: a second one would wait for the first's turn.
+    private Task LoadBackupPartsAsync() => Query(ReadBackupPartsAsync);
     private async Task ReadBackupPartsAsync(MultiroomClient api, CancellationToken ct)
     {
         var answer = await api.BackupPartsAsync(ct);
@@ -140,7 +139,7 @@ public sealed partial class SettingsViewModel
         IsBackupBusy = true;
         try
         {
-            await Execute(async (api, ct) =>
+            await Query(async (api, ct) =>
             {
                 try { zip = await api.ExportBackupAsync(parts, ct); }
                 catch (ApiException e) { BackupNote = e.Message; }
@@ -160,7 +159,7 @@ public sealed partial class SettingsViewModel
         IsBackupBusy = true;
         try
         {
-            await Execute(async (api, ct) =>
+            await Query(async (api, ct) =>
             {
                 if (_backupCatalog.Count == 0) await ReadBackupPartsAsync(api, ct);
                 JsonElement answer;

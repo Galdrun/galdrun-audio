@@ -723,6 +723,27 @@ MULTIROOM_TEST(a_resume_starts_at_exactly_the_position_the_pause_named)
              held + 500 * kMs);
 }
 
+MULTIROOM_TEST(a_stop_is_never_scheduled_past_the_end_of_the_audio)
+{
+    for (const uint64_t end : {2500 * kMs, 1500 * kMs})
+    {
+        StartScheduler scheduler(defaults());
+        const uint64_t startedAt =
+            startTwoRooms(scheduler, ClientId("kitchen"), ClientId("living"));
+        scheduler.setEnd(TimelineNs{end});
+
+        // Ahead of the playhead the end itself; behind it, now.
+        const uint64_t playhead = 2 * kSecond;
+        const uint64_t expected = std::max(end, playhead);
+        TimelineNs position{};
+        const std::vector<RoomCommand> stopped = scheduler.stop(startedAt + playhead, position);
+        CHECK_EQ(stopped.size(), size_t{2});
+        CHECK_EQ(std::to_underlying(position), expected);
+        CHECK_EQ(stopped.front().at.timelineNs, expected);
+        CHECK_EQ(stopped.front().at.serverTimeNs, startedAt + expected);
+    }
+}
+
 MULTIROOM_TEST(a_stop_abandons_the_line_and_the_next_start_picks_its_own_position)
 {
     StartScheduler scheduler(defaults());

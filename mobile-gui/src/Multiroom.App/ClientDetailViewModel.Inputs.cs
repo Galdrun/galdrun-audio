@@ -104,9 +104,9 @@ public sealed partial class ClientDetailViewModel
             Inputs.Add(new ClientInput(id, ClientRow.Text(input, "kind") ?? "button", gestures));
         }
     }
-    private void SendInputSoon(InputGesture gesture) => SendSoon($"input:{gesture.Input}:{gesture.Gesture}", () => execute(async (api, ct) =>
+    private void SendInputSoon(InputGesture gesture) => SendSoon($"input:{gesture.Input}:{gesture.Gesture}", () =>
     {
-        if (Client is not { } client) return;
-        await api.PatchRoomInputAsync(client, gesture.Input, new Dictionary<string, object> { [gesture.Gesture] = gesture.Binding() }, ct);
-    }));
+        var binding = new Dictionary<string, object> { [gesture.Gesture] = gesture.Binding() };
+        return Change((api, client, ct) => api.PatchRoomInputAsync(client, gesture.Input, binding, ct));
+    });
 }

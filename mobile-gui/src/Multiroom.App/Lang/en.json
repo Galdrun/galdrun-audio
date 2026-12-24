@@ -575,6 +575,7 @@
  "Playback.AutoFillOn": "AutoFill is on",
  "Playback.AutoFillRepeat": "AutoFill is on, paused while repeat all is on",
  "Playback.AutoFillShuffle": "AutoFill is on, paused while shuffle is on",
+ "Playback.ChapterOf": "chapter {0} of {1}: {2}",
  "Playback.ChooseMusic": "Choose music to fill the room",
  "Playback.ClearKeeps": " The playing track stays.",
  "Playback.ClearMany": "{0} tracks will be removed from the queue.",

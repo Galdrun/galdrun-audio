@@ -754,6 +754,7 @@ Result<TimelineNs, ZoneError> Zone::stopPlayback()
             return fail(ZoneError::NotStarted,
                         "zone " + id_.str() + "'s timeline is not running");
         stopping_ = true;
+        afterStop_ = true;
         fetch_.request_stop(); // the join below must not wait out a stalled source
         noticeLocked(events, position);
     }
@@ -1316,9 +1317,11 @@ Result<bool, ZoneError> Zone::openNext()
     const SourceStreamInfo& info = (*decoder)->info();
 
     AudioFormat previous;
+    bool afterStop = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         previous = sourceFormat_;
+        afterStop = afterStop_;
     }
     const bool transition = previous.isValid() && info.format != previous;
 
@@ -1333,8 +1336,12 @@ Result<bool, ZoneError> Zone::openNext()
         staged_.push_front(std::move(segment));
         return std::unexpected(budgeted.error());
     }
+    const uint64_t gapNs = static_cast<uint64_t>(settings_.output.packetDurationMs) * 1000000ULL;
     const Result<TimelineNs, TimelineError> base =
-        timeline_.stage(firstFrame, info.format.sampleRate);
+        afterStop && timeline_.segmentCount() != 0
+            ? timeline_.stageAt(firstFrame, info.format.sampleRate,
+                                TimelineNs{std::to_underlying(frontierNs()) + gapNs})
+            : timeline_.stage(firstFrame, info.format.sampleRate);
     if (!base)
     {
         failZone(ZoneError::TimelineFailed, segment.sourceId + ": " + describe(base.error()));
@@ -1360,6 +1367,7 @@ Result<bool, ZoneError> Zone::openNext()
         ++sourcesOpened_;
         pruneSourcesLocked();
         state_ = ZoneState::Playing;
+        afterStop_ = false;
         publishEndLocked();
         nothingAfter = staged_.empty();
     }

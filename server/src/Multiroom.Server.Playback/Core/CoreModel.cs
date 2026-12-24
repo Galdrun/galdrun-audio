@@ -129,7 +129,7 @@ public sealed class CoreModel(TimeProvider? time = null)
     // Before is the room as the model held it, for what status cannot say:
     // when an episode it already knew of began, its trigger and detail, and
     // the underruns its earlier reports counted.
-    private static CoreRoom FromStatus(CoreClientInfo c, CoreRoom? before, DateTimeOffset now) => new(
+    private static CoreRoom FromStatus(CoreClientInfo c, CoreRoom? before, DateTimeOffset now, bool sounding) => new(
         c.ClientId,
         c.Connected,
         c.Member,
@@ -154,7 +154,7 @@ public sealed class CoreModel(TimeProvider? time = null)
         c.BufferMs,
         c.VolumeControl,
         c.Address,
-        HealthOf(c, before, now),
+        HealthOf(c, before, now, sounding),
         c.Name,
         c.Stream?.PowerState ?? c.PowerState,
         c.DriftCorrection,
@@ -163,15 +163,23 @@ public sealed class CoreModel(TimeProvider? time = null)
         c.Active,
         c.Stream?.LocalSource);
 
+    // Its rooms are owed audio. One whose audio has ended has nothing to send:
+    // a room running dry there is how every queue ends.
+    private static bool Sounding(CoreZone? zone) =>
+        zone is { State: ZoneState.Playing, Transport: TransportState.Playing };
+
     // A core before its phase 41, or a room in no zone, says nothing.
-    private static CoreRoomHealth? HealthOf(CoreClientInfo c, CoreRoom? room, DateTimeOffset now)
+    // Underruns count where the zone was sounding at the status before too: a
+    // room reports a moment late, and its last ones would count for the next play.
+    private static CoreRoomHealth? HealthOf(CoreClientInfo c, CoreRoom? room, DateTimeOffset now, bool sounding)
     {
         if (c.Unstable is not { } unstable)
             return null;
         var before = room?.Health;
         var backoff = c.BackoffMs is 0 ? null : c.BackoffMs;
         var rssi = c.System?.WifiRssiDbm;
-        var counted = UnderrunsIn(before?.UnderrunTimes, room?.Playback?.Underruns, c.Playback?.Underruns, now);
+        var counted = UnderrunsIn(before?.UnderrunTimes, room?.Playback?.Underruns,
+            sounding ? c.Playback?.Underruns : null, now);
         List<DateTimeOffset>? times = counted.Count == 0 ? null : counted;
         var recent = counted.Count;
         if (unstable)
@@ -322,11 +330,13 @@ public sealed class CoreModel(TimeProvider? time = null)
     {
         (GetStatus, StatusReply r) => new CoreSnapshot(
             r.Zones.ToImmutableDictionary(z => z.Zone, StringComparer.Ordinal),
-            r.Clients.ToImmutableDictionary(c => c.ClientId, c => FromStatus(c, m.Rooms.GetValueOrDefault(c.ClientId), now),
+            r.Clients.ToImmutableDictionary(c => c.ClientId, c => FromStatus(c, m.Rooms.GetValueOrDefault(c.ClientId), now,
+                    Sounding(m.Zones.GetValueOrDefault(c.Zone ?? "")) && Sounding(r.Zones.FirstOrDefault(z => z.Zone == c.Zone))),
                 StringComparer.Ordinal)),
         (GetClients, ClientsReply r) => m with
         {
-            Rooms = r.Clients.ToImmutableDictionary(c => c.ClientId, c => FromStatus(c, m.Rooms.GetValueOrDefault(c.ClientId), now),
+            Rooms = r.Clients.ToImmutableDictionary(c => c.ClientId, c => FromStatus(c, m.Rooms.GetValueOrDefault(c.ClientId), now,
+                    Sounding(m.Zones.GetValueOrDefault(c.Zone ?? ""))),
                 StringComparer.Ordinal),
         },
         (GetZones, ZonesReply r) => m with

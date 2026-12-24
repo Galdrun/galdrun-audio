@@ -1319,6 +1319,12 @@ private:
     // about the abandoned audio must not start it again.
     bool stopping_ = false;
 
+    // Set by a stop until the next source is on the timeline, one packet after
+    // the audio before it. Without the gap, a room that was sent all of that
+    // audio sees the new stream continue it without a jump, and misses where
+    // it begins when its packets overtake the DISCARD_STREAM that names it.
+    bool afterStop_ = false;
+
     // Under mutex_: ends every wait on the media of what is playing, or being
     // opened. Requested by a stop, and new with each play().
     std::stop_source fetch_;

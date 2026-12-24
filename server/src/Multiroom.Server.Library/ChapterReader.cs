@@ -41,8 +41,8 @@ internal static class ChapterReader
             else
                 return ([], false);
         }
-#pragma warning disable CA1031 // A file's bytes are untrusted: whatever its chapter boxes throw is "no chapters", never the probe's failure.
-        catch (Exception)
+#pragma warning disable CA1031 // A file's bytes are untrusted: whatever its chapter boxes throw is "no chapters", never the probe's failure. A file that cannot be read is.
+        catch (Exception e) when (!LibraryIndexer.IsReadFailure(e))
 #pragma warning restore CA1031
         {
             return ([], false);

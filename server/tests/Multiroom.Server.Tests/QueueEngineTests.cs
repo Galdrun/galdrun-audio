@@ -623,11 +623,64 @@ public sealed partial class QueueEngineTests : IAsyncDisposable
             $$"""{"event":"zone.sourceNeeded","zone":"living","afterSourceId":"{{a}}"}""",
             $$"""{"event":"zone.sourceStarted","zone":"living","sourceId":"{{a}}","timelineNs":0,"serverTimeNs":1,"startOffsetNs":0}""",
             $$"""{"event":"zone.ended","zone":"living","afterSourceId":"{{a}}"}""");
-        await Until(() => Queue().Current is null);
+        await Until(() => Queue().PlayedOut);
 
+        // Stopped on the last item, at its start: a play plays it again.
+        var ended = Queue();
+        Assert.Equal((QueueTransport.Stopped, ended.Items[0].Id, 0L), (ended.Transport, ended.Current, ended.PositionMs));
+        Assert.Equal("zone.stop", Sent()[^1].Command);
         Assert.Single(Staged());
-        Assert.Null(Queue().NowPlaying);
+        Assert.Null(ended.NowPlaying);
         Assert.Empty(_media.Live);
+
+        Ok(await _engine.PlayAsync(Zone, null, Ct));
+        Assert.Equal(["A", "A"], Staged().Select(s => s.Title));
+        Assert.False(Queue().PlayedOut);
+    }
+
+    [Fact]
+    public async Task What_is_added_behind_a_queue_that_played_out_is_what_play_starts()
+    {
+        var tracks = await StartAsync("A", "B");
+        Ok(await _engine.AddAsync(Zone, [tracks[0]], null, Ct));
+        Ok(await _engine.PlayAsync(Zone, null, Ct));
+        await PlayOutAsync(Staged()[0].SourceId);
+
+        Ok(await _engine.AddAsync(Zone, [tracks[1]], null, Ct));
+        Assert.Equal((Queue().Items[1].Id, QueueTransport.Stopped), (Queue().Current!.Value, Queue().Transport));
+        Ok(await _engine.PlayAsync(Zone, null, Ct));
+        Assert.Equal(["A", "B"], Staged().Select(s => s.Title));
+    }
+
+    [Fact]
+    public async Task A_shuffled_queue_that_played_out_plays_every_item_again()
+    {
+        var tracks = await StartAsync("A", "B", "C");
+        Ok(await _engine.AddAsync(Zone, tracks, null, Ct));
+        Ok(await _engine.SetShuffleAsync(Zone, true, Ct));
+        for (var run = 1; run <= 2; run++)
+        {
+            Ok(await _engine.PlayAsync(Zone, null, Ct));
+            for (var i = 1; i < 3; i++)
+            {
+                await EmitAsync(Heard(Staged()[^1].SourceId));
+                await Until(() => Staged().Count == (run - 1) * 3 + i + 1);
+            }
+            await PlayOutAsync(Staged()[^1].SourceId);
+            Assert.Equal(["A", "B", "C"], Staged().Skip((run - 1) * 3).Select(s => s.Title).Order());
+        }
+    }
+
+    private static string[] Heard(string source) =>
+    [
+        $$"""{"event":"zone.sourceNeeded","zone":"living","afterSourceId":"{{source}}"}""",
+        $$"""{"event":"zone.sourceStarted","zone":"living","sourceId":"{{source}}","timelineNs":0,"serverTimeNs":1,"startOffsetNs":0}""",
+    ];
+
+    private async Task PlayOutAsync(string source)
+    {
+        await EmitAsync([.. Heard(source), $$"""{"event":"zone.ended","zone":"living","afterSourceId":"{{source}}"}"""]);
+        await Until(() => Queue().PlayedOut);
     }
 
     [Fact]
@@ -827,7 +880,7 @@ public sealed partial class QueueEngineTests : IAsyncDisposable
         var inputs = new InputActions(_link, _engine, NullLogger<InputActions>.Instance);
         await EmitAsync(
             """{"event":"room.connected","client":"roomA","deviceName":"RCA","reconnect":false,"address":"10.0.0.74"}""",
-            """{"event":"room.connected","client":"roomB","deviceName":"default","reconnect":false,"address":"10.0.0.74"}""",
+            """{"event":"room.connected","client":"roomB","deviceName":"default","reconnect":true,"address":"10.0.0.74"}""",
             """{"event":"room.capabilities","client":"roomB","device":"default","capabilities":{"formats":[{"sampleRate":48000,"channels":2,"sampleType":"int16"}],"bluetoothOutput":true}}""");
         await Until(() => _link.Model.Current.Rooms.GetValueOrDefault("roomB")?.Capabilities?.BluetoothOutput == true &&
             _link.Model.Current.Rooms["roomA"].Address == "10.0.0.74");

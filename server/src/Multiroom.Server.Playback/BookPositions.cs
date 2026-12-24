@@ -65,7 +65,7 @@ public sealed partial class BookPositions : BackgroundService
         {
             var heard = _books.GetValueOrDefault(state.Zone);
             var item = state.Current is { } current ? state.Items.FirstOrDefault(i => i.Id == current) : null;
-            if (heard is not null && item?.Id != heard.Item)
+            if (heard is not null && (item?.Id != heard.Item || state.PlayedOut))
             {
                 _writes.Writer.TryWrite(Place(heard, leaving: true));
                 _books.Remove(state.Zone);

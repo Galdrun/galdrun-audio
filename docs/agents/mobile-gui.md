@@ -449,6 +449,15 @@ of frames and timer ticks decides the cost. Hence:
   hung the Settings and Providers pages. Pass the request's `api` on instead
   (`ProvidersViewModel.LoadAiAsync(api, ct)`).
 
+- What only waits or reads (a scan, a sign-in's poll) is a read
+  (`ShellViewModel.ReadAsync`: no lock, ends when its page is left), never a
+  `WriteAsync`. A change runs through `WriteAsync` or `KeepAsync`, which go on
+  when the page is left and end with the session. Reason: a Wi-Fi scan held
+  play and volume for 30 s, and "Play now" was cut off between replacing the
+  queue and playing it.
+- A change takes its zone, client and values when it is pressed, not when its
+  turn comes. Reason: it went to the zone or client chosen since.
+
 - Only a start, a server picked or a manual address opens Home. The same
   server found again after the connection dropped (`ShellViewModel`
   `ConnectCoreAsync(resume)`) keeps the page shown and what the pages hold,

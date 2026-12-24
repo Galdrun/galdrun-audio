@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -8,6 +9,9 @@ public sealed record ServerEvent(string? Id, string Type, string Data);
 public sealed class EventStream(MultiroomClient client)
 {
     public string? LastEventId { get; private set; }
+    // The server writes a line (a ping) at least every 15 s: this long without one, the connection is dead (the server
+    // lost power, the phone changed its network) though nothing closed it, and it is made anew.
+    public TimeSpan Silence { get; init; } = TimeSpan.FromSeconds(45);
 
     public async Task RunAsync(Func<ServerEvent, Task> received, Func<bool, Task> connection,
         CancellationToken ct, TimeSpan? retryDelay = null)
@@ -27,7 +31,9 @@ public sealed class EventStream(MultiroomClient client)
                     throw new IOException("Unexpected event stream content type.");
                 await connection(true).ConfigureAwait(false); // Every reconnect re-reads REST, even with successful replay.
                 using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                await foreach (var entry in ParseAsync(stream, ct).ConfigureAwait(false))
+                using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                quiet.CancelAfter(Silence);
+                await foreach (var entry in ParseAsync(stream, quiet.Token, () => quiet.CancelAfter(Silence)).ConfigureAwait(false))
                 {
                     await received(entry).ConfigureAwait(false);
                     if (entry.Id is not null) LastEventId = entry.Id;
@@ -35,21 +41,23 @@ public sealed class EventStream(MultiroomClient client)
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception e) when (e is HttpRequestException or IOException or ApiException or OperationCanceledException) { }
+            catch (Exception e) when (e is HttpRequestException or IOException or WebException or ApiException or OperationCanceledException) { }
             await connection(false).ConfigureAwait(false);
             await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, Math.Min(attempt++, 5)))), ct).ConfigureAwait(false);
         }
     }
 
     public static async IAsyncEnumerable<ServerEvent> ParseAsync(Stream stream,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        [EnumeratorCancellation] CancellationToken ct = default, Action? lineRead = null)
     {
         using var reader = new StreamReader(stream, Encoding.UTF8, true, 4096, leaveOpen: true);
         string? id = null;
         var type = "message";
         var data = new StringBuilder();
-        while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
+        // Not every platform's stream ends a read when it is cancelled; the wait for it does.
+        while (await reader.ReadLineAsync(ct).AsTask().WaitAsync(ct).ConfigureAwait(false) is { } line)
         {
+            lineRead?.Invoke();
             if (line.Length > 1024 * 1024 || data.Length + line.Length > 4 * 1024 * 1024)
                 throw new IOException("Event exceeds the controller's bounded event size.");
             if (line.Length == 0)

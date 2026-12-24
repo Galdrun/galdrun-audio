@@ -20,7 +20,7 @@ public sealed partial class MultiroomClient
         timeout.CancelAfter(BackupWait);
         using var request = Request(HttpMethod.Get, "backup?parts=" + Escape(string.Join(",", parts)));
         using var response = await BackupAsync(request, timeout.Token).ConfigureAwait(false);
-        return await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
+        return await BodyAsync(() => response.Content.ReadAsByteArrayAsync(timeout.Token), timeout.Token).ConfigureAwait(false);
     }
 
     // What a backup holds: its parts, its rooms and the rooms here to give their settings to.
@@ -49,7 +49,7 @@ public sealed partial class MultiroomClient
         foreach (var (name, value) in fields) form.Add(new StringContent(value), name);
         request.Content = form;
         using var response = await BackupAsync(request, timeout.Token).ConfigureAwait(false);
-        try { return (await response.Content.ReadFromJsonAsync<JsonElement>(Json, timeout.Token).ConfigureAwait(false)).Clone(); }
+        try { return (await BodyAsync(() => response.Content.ReadFromJsonAsync<JsonElement>(Json, timeout.Token), timeout.Token).ConfigureAwait(false)).Clone(); }
         catch (JsonException) { throw new ApiException(response.StatusCode, "invalidResponse", "The server returned an unexpected response."); }
     }
 

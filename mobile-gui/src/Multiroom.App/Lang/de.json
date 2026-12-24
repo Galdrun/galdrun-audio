@@ -575,6 +575,7 @@
  "Playback.AutoFillOn": "AutoFill ist an",
  "Playback.AutoFillRepeat": "AutoFill ist an, pausiert, solange alles wiederholt wird",
  "Playback.AutoFillShuffle": "AutoFill ist an, pausiert, solange Zufall an ist",
+ "Playback.ChapterOf": "Kapitel {0} von {1}: {2}",
  "Playback.ChooseMusic": "Wähle Musik für den Raum",
  "Playback.ClearKeeps": " Der laufende Titel bleibt.",
  "Playback.ClearMany": "{0} Titel werden aus der Warteschlange entfernt.",

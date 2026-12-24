@@ -59,7 +59,8 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
     private readonly Func<IReadOnlyList<RoomView>> _rooms;
     public override string Title => Loc.T("Page.Timed plays");
 
-    public TimedPlaysViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<IReadOnlyList<RoomView>> rooms) : base(execute)
+    public TimedPlaysViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<IReadOnlyList<RoomView>> rooms,
+        Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : base(execute, read)
     {
         _rooms = rooms;
         FadeIn = new(Loc.T("TimedPlays.FadeIn"), 0, 120, 1, "s", _ => Save());
@@ -77,7 +78,7 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
     public ObservableCollection<TimedPlayRow> Rows { get; } = [];
     [ObservableProperty] private bool _isEmpty;
     private IReadOnlyList<Playlist> _playlists = [];
-    protected override Task ReadAsync() => Execute(ReadAllAsync);
+    protected override Task ReadAsync() => Query(ReadAllAsync);
     private async Task ReadAllAsync(MultiroomClient api, CancellationToken ct)
     {
         var plays = await api.TimedPlaysAsync(ct);
@@ -89,7 +90,7 @@ public sealed partial class TimedPlaysViewModel : SectionedViewModel
         else if (Open is not null) Open = null;
     }
     // A change from the server (or another controller): read again, unless an edit here still waits to go.
-    public void OnChanged() { if (!Pending("save") && !IsLoading && !BlockDialog && !CopyDialog) _ = Execute(ReadAllAsync); }
+    public void OnChanged() { if (!Pending("save") && !IsLoading && !BlockDialog && !CopyDialog) _ = Query(ReadAllAsync); }
 
     private TimedPlayRow RowOf(TimedPlay play)
     {

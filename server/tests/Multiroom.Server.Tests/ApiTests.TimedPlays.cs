@@ -110,21 +110,38 @@ public sealed partial class ApiTests
         await Ok(HttpMethod.Post, $"playlists/{playlist}/entries", Json(new { tracks = new[] { track } }));
         await Ok(HttpMethod.Put, "zones/living/clients", """{"clients":["roomA"]}""");
 
-        // The queue plays its one track to the end: "playing", nothing current.
+        // The queue plays its one track to the end: stopped on it.
         await Ok(HttpMethod.Post, "zones/living/queue/items", Json(new { tracks = new[] { track } }));
         await Ok(HttpMethod.Post, "zones/living/play");
         await HeardAsync("A");
         var source = JsonNode.Parse(_core.All.Last(r => r.Command == "source.stage").Params)!["sourceId"]!.GetValue<string>();
         await _core.EmitAsync($$"""{"event":"zone.ended","zone":"living","afterSourceId":"{{source}}"}""");
-        await Until(async () => (await Ok(HttpMethod.Get, "zones/living"))["queue"]!["current"] is null);
+        await Until(async () => (await Ok(HttpMethod.Get, "zones/living"))["queue"]!["transport"]!.GetValue<string>() == "stopped");
 
         var day = DateTime.Today.AddDays(3);
         var id = (await Ok(HttpMethod.Post, "timed-plays", $$"""
-            {"name":"Wake","rooms":["roomA"],"playlist":{{playlist}},"fadeInSeconds":0,
+            {"name":"Wake","rooms":["roomA"],"playlist":{{playlist}},"fadeInSeconds":0,"fadeOutSeconds":0,
              "blocks":[{"day":"{{day.DayOfWeek.ToString().ToLowerInvariant()}}","start":600,"end":660}]}
             """))["id"]!.GetValue<long>();
         await scheduler.TickAsync(day.AddHours(10.5), Ct);
         Assert.NotNull((await Ok(HttpMethod.Get, $"timed-plays/{id}"))["run"]);
+
+        // Stopped by its block, the run's place is kept; a week later it
+        // plays to its end itself, and the next one starts from the beginning.
+        var stops = _core.All.Count(r => r.Command == "zone.stop");
+        await scheduler.TickAsync(day.AddHours(11), Ct);
+        await Until(async () => (await Ok(HttpMethod.Get, $"timed-plays/{id}"))["resume"] is not null);
+        await Until(() => Task.FromResult(_core.All.Count(r => r.Command == "zone.stop") > stops));
+        await _core.EmitAsync("""{"event":"zone.transport","zone":"living","state":"stopped","timelineNs":9}""");
+        await Until(async () => (await Ok(HttpMethod.Get, "zones/living"))["queue"]!["transport"]!.GetValue<string>() == "stopped");
+        await scheduler.TickAsync(day.AddDays(7).AddHours(10.5), Ct);
+        Assert.NotNull((await Ok(HttpMethod.Get, $"timed-plays/{id}"))["run"]);
+        await HeardAsync("A");
+        source = JsonNode.Parse(_core.All.Last(r => r.Command == "source.stage").Params)!["sourceId"]!.GetValue<string>();
+        await _core.EmitAsync($$"""{"event":"zone.ended","zone":"living","afterSourceId":"{{source}}"}""");
+        await Until(async () => (await Ok(HttpMethod.Get, "zones/living"))["queue"]!["transport"]!.GetValue<string>() == "stopped");
+        await scheduler.TickAsync(day.AddDays(7).AddHours(11), Ct);
+        await Until(async () => (await Ok(HttpMethod.Get, $"timed-plays/{id}"))["resume"] is null);
     }
 
     [Fact]

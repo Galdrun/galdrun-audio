@@ -7,8 +7,10 @@ namespace Multiroom.App;
 public sealed partial class CollectionsViewModel(
     Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute,
     Func<string?> zone,
-    Func<string, string>? zoneName = null) : ObservableObject
+    Func<string, string>? zoneName = null,
+    Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : ObservableObject
 {
+    private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _read = read ?? execute;
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     private bool _refreshing;
@@ -72,7 +74,7 @@ public sealed partial class CollectionsViewModel(
         Name = value?.Name ?? "";
         if (!_refreshing) { Entries = []; SelectedEntry = null; _ = LoadEntriesAsync(); }
     }
-    private Task LoadEntriesAsync() => execute(LoadEntriesAsync);
+    private Task LoadEntriesAsync() => _read(LoadEntriesAsync);
     private async Task LoadEntriesAsync(MultiroomClient api, CancellationToken ct)
     {
         var version = ++_entriesVersion;
@@ -83,7 +85,7 @@ public sealed partial class CollectionsViewModel(
         var selected = SelectedEntry?.Id;
         Entries = entries; SelectedEntry = entries.FirstOrDefault(e => e.Id == selected);
     }
-    public Task RefreshAsync() => execute(async (api, ct) =>
+    public Task RefreshAsync() => _read(async (api, ct) =>
     {
         if (IsRecommendations) { if (_seedTrack is not null || _seedPlaylist is not null) await RecommendAsync(api, ct); return; }
         await ReloadAsync(api, ct);
@@ -167,7 +169,7 @@ public sealed partial class CollectionsViewModel(
         _seedTrack = track; _seedPlaylist = playlist;
         Recommendations = []; SelectedRecommendation = null;
         RecommendationsRequested?.Invoke();
-        await execute(RecommendAsync);
+        await _read(RecommendAsync);
     }
     private async Task RecommendAsync(MultiroomClient api, CancellationToken ct)
     {
@@ -180,19 +182,22 @@ public sealed partial class CollectionsViewModel(
         foreach (var failure in result.Failures)
             RecommendationStatus += $"\n{failure.AddIn}: " + Loc.T(failure.Error == "timeout" ? "Collections.TimedOut" : "Collections.Unavailable");
     }
-    [RelayCommand] private Task QueueAsync(string placement) => execute(async (api, ct) =>
+    [RelayCommand] private Task QueueAsync(string placement)
     {
         AddItems? items = IsPlaylists && SelectedPlaylist is { } p ? new(Playlist: p.Id) :
             IsFavorites && SelectedFavorite is { } f ? new(Favorite: f.Id) :
             IsRecommendations && SelectedRecommendation is { } r ? new(Tracks: [r.Track]) : null;
-        if (items is null) return;
-        if (zone() is not { } target) throw new ArgumentException("Choose or create a zone before adding music.");
+        var selected = zone();
+        return items is null ? Task.CompletedTask : execute(async (api, ct) =>
+        {
+        if (selected is not { } target) throw new ArgumentException("Choose or create a zone before adding music.");
         var answer = placement == "now" ? await PlayNow.PlayAsync(api, target, items, KeepQueueOnPlayNow(), null, ct)
             : await api.QueueAsync(target, items with { Next = placement == "next" }, ct);
         if (answer is { } json && json.TryGetProperty("refused", out var refused) && refused.GetArrayLength() is var count and > 0)
             Warned?.Invoke(Loc.T("Common.ItemsRefusedBy", count, zoneName?.Invoke(target) ?? target));
         QueueChanged?.Invoke();
-    });
+        });
+    }
     // "Play now" keeps the queue (PlayNow), as the app's settings say.
     public Func<bool> KeepQueueOnPlayNow { get; set; } = () => false;
 }

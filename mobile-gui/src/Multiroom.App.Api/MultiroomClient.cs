@@ -77,7 +77,7 @@ public sealed partial class MultiroomClient : IDisposable
         {
             ApiError? error = null;
             try { error = await response.Content.ReadFromJsonAsync<ApiError>(Json, ct).ConfigureAwait(false); }
-            catch (JsonException) { }
+            catch (Exception e) when (e is JsonException or IOException or WebException) { }
             // Do not display server messages that may echo user-entered secrets (validation can echo input).
             var message = response.StatusCode switch
             {
@@ -118,13 +118,23 @@ public sealed partial class MultiroomClient : IDisposable
         return false;
     }
 
+    // An answer's body, read after its headers: a connection cut in the middle of it fails as one that was never made
+    // (HttpRequestException, which every caller handles), and a cancelled read as cancelled, as OpenAsync has them.
+    private static async Task<T> BodyAsync<T>(Func<Task<T>> read, CancellationToken ct)
+    {
+        try { return await read().ConfigureAwait(false); }
+        catch (Exception e) when (ct.IsCancellationRequested && e is not OperationCanceledException)
+        { throw new OperationCanceledException(e.Message, e, ct); }
+        catch (Exception e) when (e is IOException or WebException) { throw new HttpRequestException(e.Message, e); }
+    }
+
     public async Task<T> GetAsync<T>(string path, CancellationToken ct = default)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         using var request = Request(HttpMethod.Get, path);
         using var response = await OpenAsync(request, timeout.Token).ConfigureAwait(false);
-        try { return await response.Content.ReadFromJsonAsync<T>(Json, timeout.Token).ConfigureAwait(false)
+        try { return await BodyAsync(() => response.Content.ReadFromJsonAsync<T>(Json, timeout.Token), timeout.Token).ConfigureAwait(false)
             ?? throw new JsonException("Empty response."); }
         catch (JsonException) { throw new ApiException(response.StatusCode, "invalidResponse", "The server returned an unexpected response."); }
     }
@@ -137,7 +147,7 @@ public sealed partial class MultiroomClient : IDisposable
         using var request = Request(method, path, body);
         using var response = await OpenAsync(request, timeout.Token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NoContent) return null;
-        try { return await response.Content.ReadFromJsonAsync<JsonElement>(Json, timeout.Token).ConfigureAwait(false); }
+        try { return await BodyAsync(() => response.Content.ReadFromJsonAsync<JsonElement>(Json, timeout.Token), timeout.Token).ConfigureAwait(false); }
         catch (JsonException) { throw new ApiException(response.StatusCode, "invalidResponse", "The server returned an unexpected response."); }
     }
 

@@ -183,14 +183,46 @@ public sealed class StreamWindowTests : IAsyncDisposable
         Assert.Equal(ProviderError.Gone, gone.Failure.Code);
     }
 
+    [Theory]
+    [InlineData(TrackBuffer.Memory)]
+    [InlineData(TrackBuffer.Disk)]
+    public async Task A_body_that_goes_silent_is_fetched_again(TrackBuffer buffer)
+    {
+        var cdn = await CdnAsync();
+        var data = Bytes(3 * Chunk, 5);
+        cdn.Files["t"] = data;
+        cdn.Stalls = 2;
+        var window = Window(buffer, WindowBytes, TimeSpan.FromMilliseconds(200));
+
+        var resolved = await ResolveAsync(window, Manifest(cdn, "t")).WaitAsync(Patience, Ct);
+        await using var reader = resolved.Open().Value;
+        Assert.Equal(data, await ReadAsync(reader, data.Length));
+    }
+
+    [Fact]
+    public async Task A_stream_that_stays_silent_is_unavailable_and_does_not_hang()
+    {
+        var cdn = await CdnAsync();
+        cdn.Files["t"] = Bytes(3 * Chunk, 6);
+        cdn.Stalls = int.MaxValue;
+        var window = Window(TrackBuffer.Memory, WindowBytes, TimeSpan.FromMilliseconds(200));
+
+        var resolved = await window.GetAsync("track-1", "Fixture", Manifest(cdn, "t"), CancellationToken.None)
+            .WaitAsync(Patience, Ct);
+        Assert.Equal(ProviderError.Unavailable, resolved.Failure.Code);
+    }
+
     // --- helpers ------------------------------------------------------------
 
     private async Task<FakeCdn> CdnAsync() => _cdn = await FakeCdn.StartAsync();
 
-    private StreamWindow Window(TrackBuffer buffer, long windowBytes)
+    private StreamWindow Window(TrackBuffer buffer, long windowBytes, TimeSpan? idle = null)
     {
         var window = new StreamWindow(_http, new StreamingSettings(buffer, windowBytes, Path.Combine(_dir.Path, "streams")),
-            Pieces, NullLogger.Instance);
+            Pieces, NullLogger.Instance)
+        {
+            IdleTimeout = idle ?? Patience,
+        };
         _windows.Add(window);
         return window;
     }
@@ -251,6 +283,7 @@ public sealed class StreamWindowTests : IAsyncDisposable
         private readonly WebApplication _app;
         private readonly Uri _base;
         private int _pieceFetches;
+        private int _stalls;
 
         private FakeCdn(WebApplication app, Uri baseUri)
         {
@@ -261,6 +294,9 @@ public sealed class StreamWindowTests : IAsyncDisposable
         public ConcurrentDictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
 
         public string Token { get; set; } = "first";
+
+        // So many piece fetches send 1000 bytes and then nothing, unclosed.
+        public int Stalls { set => Volatile.Write(ref _stalls, value); }
 
         // Fetches of a piece, not of a probe's first byte.
         public int PieceFetches => Volatile.Read(ref _pieceFetches);
@@ -296,6 +332,13 @@ public sealed class StreamWindowTests : IAsyncDisposable
                 context.Response.StatusCode = 206;
                 context.Response.Headers.ContentRange = $"bytes {from}-{to}/{data.Length}";
                 context.Response.ContentLength = to - from + 1;
+                if (range != "bytes=0-0" && Interlocked.Decrement(ref _stalls) >= 0)
+                {
+                    await context.Response.Body.WriteAsync(data.AsMemory((int)from, 1000));
+                    await context.Response.Body.FlushAsync();
+                    await Task.Delay(Timeout.Infinite, context.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);
+                    return;
+                }
                 await context.Response.Body.WriteAsync(data.AsMemory((int)from, (int)(to - from + 1)));
                 return;
             }

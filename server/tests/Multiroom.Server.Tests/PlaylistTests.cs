@@ -203,7 +203,7 @@ public sealed class PlaylistTests : IAsyncDisposable
             $$"""{"event":"zone.sourceNeeded","zone":"living","afterSourceId":"{{second.SourceId}}"}""",
             $$"""{"event":"zone.sourceStarted","zone":"living","sourceId":"{{second.SourceId}}","timelineNs":1,"serverTimeNs":2,"startOffsetNs":0}""",
             $$"""{"event":"zone.ended","zone":"living","afterSourceId":"{{second.SourceId}}"}""");
-        await Until(() => _engine.GetQueue(Zone).Value.Current is null);
+        await Until(() => _engine.GetQueue(Zone).Value.PlayedOut);
         Assert.Equal(2, Staged().Count);
         Assert.Empty(_media.Live);
     }

@@ -372,14 +372,14 @@ public sealed class CoreLinkTests : IAsyncDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private static string UnderrunStatus(ulong underruns, bool unstable = false) => $$"""
+    private static string UnderrunStatus(ulong underruns, bool unstable = false, string state = "playing") => $$"""
         {"server":{"version":"fake","uptimeMs":1,"zones":1,"clients":1,"connected":1,"members":1},
          "clients":[{"clientId":"roomA","connected":true,"zone":"living",
            "settings":{"audioControl":"bitPerfectFallback","driftCorrection":false,"audioControlIsDefault":true,"driftCorrectionIsDefault":true},
            "member":true,"driftCorrection":{"requested":false},"rejoins":0,
            "playback":{"bufferedMs":100,"underruns":{{underruns}},"ageMs":10},
            "unstable":{{(unstable ? "true" : "false")}},"backoffMs":0{{(unstable ? ",\"episodeRejoins\":3" : "")}}}],
-         "zones":[{"zone":"living","state":"playing","transport":"playing","staged":[],"failedSources":[],
+         "zones":[{"zone":"living","state":"{{state}}","transport":"playing","staged":[],"failedSources":[],
            "members":["roomA"],"clients":["roomA"],"startsSent":1,"rejoins":0}]}
         """;
 
@@ -394,10 +394,10 @@ public sealed class CoreLinkTests : IAsyncDisposable
         core.StatusBody = UnderrunStatus(5);
         await link.StartAsync(Ct);
         await events.WaitForAsync<CoreSynchronised>();
-        async Task<CoreRoomHealth> At(ulong underruns, double seconds, bool unstable = false)
+        async Task<CoreRoomHealth> At(ulong underruns, double seconds, bool unstable = false, string state = "playing")
         {
             clock.Now += TimeSpan.FromSeconds(seconds);
-            core.StatusBody = UnderrunStatus(underruns, unstable);
+            core.StatusBody = UnderrunStatus(underruns, unstable, state);
             Assert.True((await link.SendAsync(new GetStatus(), Ct)).IsSuccess);
             return link.Model.Current.Rooms["roomA"].Health!;
         }
@@ -418,6 +418,12 @@ public sealed class CoreLinkTests : IAsyncDisposable
         // Thirty quiet seconds: ok again.
         var quiet = await At(9, 31);
         Assert.Equal((RoomHealthState.Ok, 0, (DateTimeOffset?)null), (quiet.State, quiet.RecentUnderruns, quiet.Since));
+        // Dry after the audio ended, or with the zone stopped: not counted, nor once it plays again.
+        Assert.Equal((RoomHealthState.Ok, 0), ((await At(100, 1, state: "ended")).State, (await At(200, 1, state: "idle")).RecentUnderruns));
+        // One reported late, when the next play has begun, is still the end's.
+        Assert.Equal(0, (await At(210, 1)).RecentUnderruns);
+        Assert.Equal(1, (await At(211, 1)).RecentUnderruns);
+        Assert.Equal(0, (await At(211, 31)).RecentUnderruns);
         // A client that started again counts from its new number.
         Assert.Equal(0, (await At(1, 1)).RecentUnderruns);
         await link.StopAsync(CancellationToken.None);
@@ -519,6 +525,24 @@ public sealed class CoreLinkTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_new_room_put_in_a_zone_before_it_says_its_name_starts_at_half_volume()
+    {
+        await StartAsync();
+        var before = _core.On(1).Count;
+
+        await _core.EmitAsync("""{"event":"room.connected","client":"roomNew","deviceName":"d","reconnect":false}""");
+        await _events.WaitForAsync<RoomConnected>();
+        Assert.True((await _link.SendAsync(new ZoneSetClients("zone-1", ["roomNew"]), Ct)).IsSuccess);
+        await _core.EmitAsync("""{"event":"room.name","client":"roomNew","name":"Office"}""");
+        await _events.WaitForAsync<RoomName>();
+
+        Assert.Equal((DesiredState.NewRoomVolume, "Office"),
+            (_link.Desired.Rooms["roomNew"].Volume, _link.Desired.Rooms["roomNew"].Name));
+        await Until(() => _core.On(1).Skip(before).Any(r => r.Command == "client.setVolume" &&
+            r.Params == """{"client":"roomNew","value":0.5}"""));
+    }
+
+    [Fact]
     public async Task A_command_sent_while_disconnected_is_asserted_on_connect()
     {
         var result = await _link.SendAsync(new ClientSetVolume("roomA", 0.3), Ct);
@@ -543,7 +567,7 @@ public sealed class CoreLinkTests : IAsyncDisposable
 
         const int count = CoreLink.EventQueueCapacity + 144;
         await core.EmitAsync(Enumerable.Range(0, count).Select(i =>
-            $$"""{"event":"room.connected","client":"c{{i}}","deviceName":"d","reconnect":false}"""));
+            $$"""{"event":"room.connected","client":"c{{i}}","deviceName":"d","reconnect":true}"""));
 
         // The reader took every line in, and still answers.
         await Until(() => link.Model.Current.Rooms.ContainsKey($"c{count - 1}"));

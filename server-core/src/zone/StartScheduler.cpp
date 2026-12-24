@@ -651,8 +651,14 @@ std::vector<RoomCommand> StartScheduler::stop(uint64_t nowNs, TimelineNs& positi
     // the reason a pause is; a line that is already standing still is stopped
     // where it stands, because there is nothing left to play out first.
     const bool playing = transport_ == TransportState::Playing;
-    const uint64_t at =
-        std::to_underlying(playheadAt(nowNs)) + (playing ? settings_.startDelayNs : 0);
+    const uint64_t playhead = std::to_underlying(playheadAt(nowNs));
+    uint64_t lead = playing ? settings_.startDelayNs : 0;
+
+    // Never past the end of the audio, where a room would underrun up to the
+    // stop. An end already played out is stopped at now.
+    if (endNs_ != 0)
+        lead = std::min(lead, endNs_ > playhead ? endNs_ - playhead : 0);
+    const uint64_t at = playhead + lead;
     position = TimelineNs{at};
 
     for (auto& entry : rooms_)
@@ -664,7 +670,7 @@ std::vector<RoomCommand> StartScheduler::stop(uint64_t nowNs, TimelineNs& positi
             command.kind = RoomCommandKind::Stop;
             command.client = entry.first;
             command.at.timelineNs = at;
-            command.at.serverTimeNs = nowNs + (playing ? settings_.startDelayNs : 0);
+            command.at.serverTimeNs = nowNs + lead;
             commands.push_back(command);
             ++stopsSent_;
         }

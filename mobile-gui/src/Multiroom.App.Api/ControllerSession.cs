@@ -97,8 +97,9 @@ public sealed class ControllerSession : IAsyncDisposable
                     if (Interlocked.Exchange(ref _fullRefresh, 0) != 0)
                         ProvidersChanged?.Invoke(await Client.ProvidersAsync(_stop.Token).ConfigureAwait(false));
                 }
-                catch (OperationCanceledException) when (_stop.IsCancellationRequested) { break; }
-                catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException)
+                catch (Exception) when (_stop.IsCancellationRequested) { break; }
+                // Whatever failed, the loop goes on: ended, the app said "Connected" and never showed a change again.
+                catch (Exception e)
                 { RefreshFailed?.Invoke(e is ApiException api ? api.Message : "Unable to refresh server state."); }
             }
         }

@@ -70,6 +70,10 @@ ClientOutput -> processor -> OutputClock/OutputPacketizer -> bounded queue -> IP
   scheduler the end of the audio (`StartScheduler::setEnd`); a room holding
   everything up to it starts below `minimumStartBufferNs`, else a final clip
   shorter than the minimum never starts or ends.
+- A stop is never scheduled past that end, and the first source after a stop
+  starts one packet later on the timeline (`Zone::afterStop_`). A room sent the
+  whole of the old audio would otherwise see the new stream continue it, miss
+  where it begins, and drop it all as the stream `DISCARD_STREAM` ended.
 - A room moved while not playing or paused on the line (play after stop,
   seek, rejoin, hard resync) is sent MATP section 62's `DISCARD_STREAM`
   after the move and before the moved output produces (`Zone::discardBeforeMove`).

@@ -9,11 +9,15 @@ namespace Multiroom.App;
 // A settings page made of sections, as a client's page (Settings, Providers): an overview of rows, a section opened as
 // a page of its own (back closes it), the page's heading following it. A value moved on a slider goes a moment after
 // the last move (SendSoon).
-public abstract partial class SectionedViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
+public abstract partial class SectionedViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute,
+    Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : ObservableObject
 {
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     protected Func<Func<MultiroomClient, CancellationToken, Task>, Task> Execute { get; } = execute;
+    // What only reads or waits (a page's values, a sign-in, a scan): it ends with the page, and unlike Execute it keeps
+    // no other request waiting. A wait inside Execute stopped play and the volume for as long as it took.
+    protected Func<Func<MultiroomClient, CancellationToken, Task>, Task> Query { get; } = read ?? execute;
     public abstract string Title { get; }
     public IReadOnlyList<ClientSection> Sections { get; protected init; } = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOverview), nameof(Heading), nameof(SectionIcon))] private string? _section;

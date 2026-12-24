@@ -35,7 +35,8 @@ public sealed partial class EqBand(Action changed) : ObservableObject
 // Advanced (up to 20 parametric bands), the preamp (set for headroom by itself while AutoPreamp), the response, reset
 // and saving as a profile. Every change sends the whole equalizer, a moment after the last (SendDelay), and the
 // room's next snapshots do not move what is still being sent.
-public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<string?> client) : ObservableObject
+public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<string?> client,
+    Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : ObservableObject
 {
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
@@ -147,12 +148,20 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
         _sendTimer?.Dispose();
         _sendTimer = DispatcherTimer.RunOnce(() => { _sendTimer = null; _ = SendAsync(); }, SendDelay);
     }
-    private Task SendAsync() => execute(async (api, ct) =>
+    // The room is about to be another: a change still waiting goes to the one it was made for, and the next room's own
+    // equalizer shows at once.
+    internal void Leave()
     {
-        if (client() is not { } room) return;
+        if (_sendTimer is { } waiting) { waiting.Dispose(); _sendTimer = null; _ = SendAsync(); }
+        _quietUntil = default; _seen = null;
+    }
+    // The room and its values as they are now, not when the request's turn comes.
+    private Task SendAsync()
+    {
+        if (client() is not { } room) return Task.CompletedTask;
         var eq = JsonSerializer.SerializeToElement(new { enabled = Enabled, preampDb = Math.Round(PreampDb, 1), bands = Bands.Select(b => b.ToJson()).ToArray() });
-        await api.PatchRoomAsync(room, new(Equalizer: eq), ct);
-    });
+        return execute((api, ct) => api.PatchRoomAsync(room, new(Equalizer: eq), ct));
+    }
 
     [RelayCommand] private void UseBasic() => IsAdvanced = false;
     [RelayCommand] private void UseAdvanced() => IsAdvanced = true;
@@ -172,7 +181,7 @@ public sealed partial class EqualizerViewModel(Func<Func<MultiroomClient, Cancel
         Changed(bandsChanged: preamp is null);
     }
 
-    public Task LoadProfilesAsync() => execute(async (api, ct) => SetProfiles(await api.EqualizerProfilesAsync(ct)));
+    public Task LoadProfilesAsync() => (read ?? execute)(async (api, ct) => SetProfiles(await api.EqualizerProfilesAsync(ct)));
     // The profiles with their bands, kept to apply one here.
     private Dictionary<string, JsonElement> _profileBands = [];
     private void SetProfiles(JsonElement list)

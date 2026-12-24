@@ -130,7 +130,8 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     public event Action<Uri>? OpenUrl;
     private readonly UiTimer _tidalPoll;
 
-    public ProvidersViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : base(execute)
+    public ProvidersViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute,
+        Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : base(execute, read)
     {
         Sections =
         [
@@ -167,7 +168,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     private Task Send(HttpMethod method, string path, object? body, Func<MultiroomClient, CancellationToken, Task>? then = null) =>
         Execute(async (api, ct) => { await api.SendJsonAsync(method, path, body, ct); if (then is not null) await then(api, ct); });
 
-    protected override Task ReadAsync() => Execute(async (api, ct) =>
+    protected override Task ReadAsync() => Query(async (api, ct) =>
     {
         async Task<JsonElement?> Read(string path)
         {
@@ -215,8 +216,9 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         _scanning.Add(folder.Id); folder.Scanning = true;
         try
         {
-            await Send(HttpMethod.Post, $"library/folders/{Uri.EscapeDataString(folder.Id)}/scan", null,
-                async (api, ct) => { await ReloadFoldersAsync(api, ct); await WatchIndexerAsync(api, ct); });
+            var started = false;
+            await Send(HttpMethod.Post, $"library/folders/{Uri.EscapeDataString(folder.Id)}/scan", null, (_, _) => { started = true; return Task.CompletedTask; });
+            if (started) await ReloadLibraryAsync();
         }
         finally
         {
@@ -228,7 +230,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     // Read again: the folders and the indexer, then, while it indexes, both every 3 s while the page shows (the
     // button waits meanwhile, its state beside it).
     [ObservableProperty] private string _indexerState = "";
-    [RelayCommand] private Task ReloadLibraryAsync() => Execute(async (api, ct) =>
+    [RelayCommand] private Task ReloadLibraryAsync() => Query(async (api, ct) =>
     {
         await ReloadFoldersAsync(api, ct);
         await WatchIndexerAsync(api, ct);
@@ -263,7 +265,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         if (SmbDomain.Length > 0) body["domain"] = SmbDomain;
         return body;
     }
-    [RelayCommand] private Task ListSharesAsync() => Execute(async (api, ct) =>
+    [RelayCommand] private Task ListSharesAsync() => Query(async (api, ct) =>
     {
         var shares = await api.SendJsonAsync(HttpMethod.Post, "library/smb/shares", SmbLogin(), ct);
         Shares = shares is { ValueKind: JsonValueKind.Array } s ? [.. s.EnumerateArray().Select(x => x.GetString()).OfType<string>()] : [];
@@ -271,7 +273,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     });
     partial void OnShareChanged(string? value) { NewPath = ""; if (value is not null) _ = ListDirectoriesAsync(""); }
     // The directories below path in the share picked; one tapped goes down into it.
-    private Task ListDirectoriesAsync(string path) => Execute(async (api, ct) =>
+    private Task ListDirectoriesAsync(string path) => Query(async (api, ct) =>
     {
         if (Share is null) return;
         var body = SmbLogin(); body["share"] = Share;
@@ -325,7 +327,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         _tidalPoll.Start(TimeSpan.FromSeconds(1.5));
     });
     [RelayCommand] private void OpenTidalPage() { if (_tidalUrl is not null) OpenUrl?.Invoke(_tidalUrl); }
-    private Task PollTidalAsync() => Execute(async (api, ct) =>
+    private Task PollTidalAsync() => Query(async (api, ct) =>
     {
         var result = await api.JsonAsync("providers/tidal/login", ct);
         TidalState = ServiceState(ClientRow.Property(result, "status")?.Clone());
@@ -337,25 +339,31 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     [ObservableProperty] private string _qobuzNote = "";
     // Qobuz signs in on its own page, which returns to the server's callback at the address this app reaches it;
     // meanwhile the server is asked every 2 s until Qobuz is ready or the sign-in expired, while Qobuz shows.
-    [RelayCommand] private Task QobuzSignInAsync() => Execute(async (api, ct) =>
+    [RelayCommand] private async Task QobuzSignInAsync()
     {
-        var redirect = new Uri(api.BaseUri, "/api/v1/providers/qobuz/login/callback").AbsoluteUri;
-        JsonElement? start;
-        try { start = await api.SendJsonAsync(HttpMethod.Post, "providers/qobuz/login", new { redirectUri = redirect }, ct); }
-        catch (ApiException refused) { QobuzNote = refused.ServerMessage ?? refused.Message; return; }
-        if (ClientRow.Text(start, "authorizeUrl") is not { } text || !Uri.TryCreate(text, UriKind.Absolute, out var url)) return;
+        JsonElement? login = null;
+        await Execute(async (api, ct) =>
+        {
+            var redirect = new Uri(api.BaseUri, "/api/v1/providers/qobuz/login/callback").AbsoluteUri;
+            try { login = await api.SendJsonAsync(HttpMethod.Post, "providers/qobuz/login", new { redirectUri = redirect }, ct); }
+            catch (ApiException refused) { QobuzNote = refused.ServerMessage ?? refused.Message; }
+        });
+        if (login is not { } start || ClientRow.Text(start, "authorizeUrl") is not { } text || !Uri.TryCreate(text, UriKind.Absolute, out var url)) return;
         QobuzNote = Loc.T("Prov.QobuzNote");
         OpenUrl?.Invoke(url);
         var until = DateTimeOffset.TryParse(ClientRow.Text(start, "expiresAt"), out var e) ? e : DateTimeOffset.Now.AddMinutes(10);
-        while (DateTimeOffset.Now < until && Section == Qobuz)
+        await Query(async (api, ct) =>
         {
-            await Task.Delay(2000, ct);
-            var status = await api.JsonAsync("providers/qobuz/login", ct);
-            if (ClientRow.Text(status, "state") != "ready") continue;
-            QobuzState = ServiceState(status); QobuzNote = ""; UpdateSummaries();
-            break;
-        }
-    });
+            while (DateTimeOffset.Now < until && Section == Qobuz)
+            {
+                await Task.Delay(2000, ct);
+                var status = await api.JsonAsync("providers/qobuz/login", ct);
+                if (ClientRow.Text(status, "state") != "ready") continue;
+                QobuzState = ServiceState(status); QobuzNote = ""; UpdateSummaries();
+                break;
+            }
+        });
+    }
     [RelayCommand] private Task QobuzCompleteAsync() => Execute(async (api, ct) =>
     {
         var body = new { code = QobuzCode.Trim() };
@@ -467,8 +475,8 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     // opens, and whether a proposals run is going when Proposals opens.
     public string AiDefaultsSummary => DefaultProvider is { } p ? $"{p.Name}" + (DefaultModel.Length > 0 ? $" · {DefaultModel}" : "") : "";
     public string ProposalsSummary => ProposalsOn ? Loc.T("Prov.EveryInterval", Interval.Text) : Loc.T("Prov.BackgroundOff");
-    public Task LoadAiAsync() => Execute(LoadAiAsync);
-    // Inside a request already running (Settings' read): requests run one at a time, so it must not start another.
+    public Task LoadAiAsync() => Query(LoadAiAsync);
+    // Within a read already running (Settings').
     public async Task LoadAiAsync(MultiroomClient api, CancellationToken ct) { try { await ReloadAiAsync(api, ct); } catch (ApiException) { } }
     public async Task OpenProposalsAsync()
     {
@@ -533,7 +541,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         ModelFilter = ""; _models = []; ModelNote = Loc.T(DefaultProvider is null ? "Prov.PickProvider" : "Prov.ReadingModels");
         FilterModels(); ModelDialog = true;
         if (DefaultProvider is not { } provider) return Task.CompletedTask;
-        return Execute(async (api, ct) =>
+        return Query(async (api, ct) =>
         {
             try
             {
@@ -593,7 +601,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         if (!asked) ProposalsRunning = false;
     }
     // Whether the household's newest run is still going; read when Proposals opens and on the proposals events.
-    public Task CheckProposalsAsync() => Execute(async (api, ct) => ProposalsRunning = IsRunning(ClientRow.Property(await api.JsonAsync("ai/proposals", ct), "run")));
+    public Task CheckProposalsAsync() => Query(async (api, ct) => ProposalsRunning = IsRunning(ClientRow.Property(await api.JsonAsync("ai/proposals", ct), "run")));
     private static bool IsRunning(JsonElement? run) => run is { ValueKind: JsonValueKind.Object } r && ClientRow.Property(r, "finished") is not { ValueKind: not JsonValueKind.Null };
     internal void SwitchProvider(AiProviderItem provider, bool on)
     {
@@ -605,7 +613,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     internal Task TestProviderAsync(AiProviderItem provider)
     {
         provider.TestResult = ""; provider.TestFailed = false;
-        return Execute(async (api, ct) =>
+        return Query(async (api, ct) =>
         {
             try
             {
@@ -620,20 +628,27 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     // The vendor's page returns to the server's own callback at the address this app reaches it (it takes no token
     // and completes the login); meanwhile the list is read every 2 s until the provider's login changed or the login
     // expired, while AI providers shows. The vendor must accept that return address, as for the web interface's.
-    internal Task LogInAsync(AiProviderItem provider) => Execute(async (api, ct) =>
+    internal async Task LogInAsync(AiProviderItem provider)
     {
-        var redirect = new Uri(api.BaseUri, "/api/v1/ai/login/callback").AbsoluteUri;
-        var start = await api.SendJsonAsync(HttpMethod.Post, $"ai/providers/{Uri.EscapeDataString(provider.Id)}/login", new { redirectUri = redirect }, ct);
+        JsonElement? start = null;
+        await Execute(async (api, ct) =>
+        {
+            var redirect = new Uri(api.BaseUri, "/api/v1/ai/login/callback").AbsoluteUri;
+            start = await api.SendJsonAsync(HttpMethod.Post, $"ai/providers/{Uri.EscapeDataString(provider.Id)}/login", new { redirectUri = redirect }, ct);
+        });
         if (ClientRow.Text(start, "authorizeUrl") is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var authorize)) return;
         OpenUrl?.Invoke(authorize);
         var until = DateTimeOffset.TryParse(ClientRow.Text(start, "expiresAt"), out var e) ? e : DateTimeOffset.Now.AddMinutes(10);
-        while (DateTimeOffset.Now < until && Section == AiProviders)
+        await Query(async (api, ct) =>
         {
-            await Task.Delay(2000, ct);
-            await ReloadAiAsync(api, ct);
-            if (AiProviderItems.FirstOrDefault(p => p.Id == provider.Id) is { } now && (now.HasToken != provider.HasToken || now.HasKey != provider.HasKey)) break;
-        }
-    });
+            while (DateTimeOffset.Now < until && Section == AiProviders)
+            {
+                await Task.Delay(2000, ct);
+                await ReloadAiAsync(api, ct);
+                if (AiProviderItems.FirstOrDefault(p => p.Id == provider.Id) is { } now && (now.HasToken != provider.HasToken || now.HasKey != provider.HasKey)) break;
+            }
+        });
+    }
     internal void SetProviderKey(AiProviderItem provider, string? key) => _ = key is null
         ? Send(HttpMethod.Delete, $"ai/providers/{Uri.EscapeDataString(provider.Id)}/key", null, ReloadAi)
         : Send(HttpMethod.Put, $"ai/providers/{Uri.EscapeDataString(provider.Id)}/key", new { key }, ReloadAi);

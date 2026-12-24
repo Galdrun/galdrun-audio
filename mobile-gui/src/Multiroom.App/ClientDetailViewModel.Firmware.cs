@@ -67,24 +67,28 @@ public sealed partial class ClientDetailViewModel
     [ObservableProperty] private string _firmwareNote = "";
 
     // Each read on its own: one the client does not know or refuses leaves its part out.
-    private async Task ReadFirmwareAsync(MultiroomClient api, CancellationToken ct, params string[] commands)
+    private async Task ReadFirmwareAsync(MultiroomClient api, string client, CancellationToken ct, params string[] commands)
     {
-        if (Client is not { } client) return;
         var refused = new List<string>();
         foreach (var command in commands)
-            try { _firmware[command] = await api.ClientControlAsync(client, command, null, ct); }
-            catch (ApiException e) { _firmware.Remove(command); if (e.Status != System.Net.HttpStatusCode.ServiceUnavailable) refused.Add(e.Message); }
+            try
+            {
+                var answer = await api.ClientControlAsync(client, command, null, ct);
+                if (client != Client) return; // Another client's page is open by now.
+                _firmware[command] = answer;
+            }
+            catch (ApiException e) { if (client != Client) return; _firmware.Remove(command); if (e.Status != System.Net.HttpStatusCode.ServiceUnavailable) refused.Add(e.Message); }
         FirmwareNote = string.Join("\n", refused);
         FirmwareChanged();
     }
-    private Task FirmwareAsync(string command, object? parameters, params string[] reread) => execute(async (api, ct) =>
+    private Task FirmwareAsync(string command, object? parameters, params string[] reread) => Change(async (api, client, ct) =>
     {
-        if (Client is not { } client) return;
         var answer = await api.ClientControlAsync(client, command, parameters, ct);
+        if (client != Client) return;
         if (command.StartsWith("get", StringComparison.Ordinal)) _firmware[command] = answer;
         foreach (var key in new[] { "cpu", "ssh", "dac", "bluetooth", "network" })
             if (ClientRow.Property(answer, key) is not null) _firmware["get" + char.ToUpperInvariant(key[0]) + key[1..]] = answer;
-        if (reread.Length > 0) await ReadFirmwareAsync(api, ct, reread);
+        if (reread.Length > 0) await ReadFirmwareAsync(api, client, ct, reread);
         else FirmwareChanged();
     });
 
@@ -144,16 +148,18 @@ public sealed partial class ClientDetailViewModel
         WifiNote = string.Join(" · ", new[] { ClientRow.Text(eth, "currentIp") is { Length: > 0 } e ? Loc.T("Fw.Ethernet", e) : null,
             ClientRow.Text(wifi, "currentIp") is { Length: > 0 } w ? Loc.T("Fw.Wifi", w) : null, ClientRow.Text(wifi, "activeInterface") is { Length: > 0 } i ? Loc.T("Fw.Active", i) : null }.Where(x => x is not null));
     }
-    // Asks the client to look for networks, then reads until it has them (at most 30 s, as its own page waits).
-    [RelayCommand] private Task ScanWifiAsync() => execute(async (api, ct) =>
+    // Asks the client to look for networks, then reads until it has them (at most 30 s, as its own page waits) or its
+    // Network section closes.
+    [RelayCommand] private Task ScanWifiAsync() => Client is not { } client ? Task.CompletedTask : _read(async (api, ct) =>
     {
-        if (Client is not { } client) return;
         var scan = ClientRow.Property(await api.ClientControlAsync(client, "scanNetworks", null, ct), "scan");
         for (var i = 0; ClientRow.Flag(scan, "pending") == true && i < 30; i++)
         {
             await Task.Delay(1000, ct);
+            if (Section != Network || client != Client) return;
             scan = ClientRow.Property(await api.ClientControlAsync(client, "getNetworks", null, ct), "scan");
         }
+        if (client != Client) return;
         if (ClientRow.Text(scan, "error") is { Length: > 0 } error) throw new ArgumentException(error);
         _aps = ClientRow.Property(scan, "networks") is { ValueKind: JsonValueKind.Array } all
             ? [.. all.EnumerateArray().Where(x => ClientRow.Text(x, "ssid") is { Length: > 0 } && ClientRow.Text(x, "bssid") is { Length: > 0 })
@@ -262,7 +268,7 @@ public sealed partial class ClientDetailViewModel
         if (IsBluetooth && (ClientRow.Flag(b, "busy") == true || ClientRow.Flag(b, "scanning") == true)) BluetoothPoll.Start(TimeSpan.FromSeconds(1));
         else BluetoothPoll.Stop();
     }
-    private UiTimer BluetoothPoll => _bluetoothPollTimer ??= new UiTimer(() => _ = execute((api, ct) => ReadFirmwareAsync(api, ct, "getBluetooth")));
+    private UiTimer BluetoothPoll => _bluetoothPollTimer ??= new UiTimer(() => _ = ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getBluetooth")));
     private UiTimer? _bluetoothPollTimer;
     [RelayCommand] private Task PairBluetooth() => FirmwareAsync("pairBluetooth", null);
     [RelayCommand] private Task ScanBluetooth() { BluetoothDevices = []; return FirmwareAsync("scanBluetooth", null); }

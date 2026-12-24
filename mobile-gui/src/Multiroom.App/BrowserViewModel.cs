@@ -10,6 +10,8 @@ public sealed partial class BrowserViewModel : ObservableObject
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
+    // A change (a queue, a mark): goes on when the page is left, which only ends reads.
+    private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _keep;
     private readonly Func<string?> _zone;
     private readonly Func<string, string> _zoneName;
     // The pages above this one, each with where its list was scrolled when it was left.
@@ -36,8 +38,8 @@ public sealed partial class BrowserViewModel : ObservableObject
             CollectionRequested?.Invoke(page, media);
     }
     public BrowserViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<string?> zone,
-        Func<string, string>? zoneName = null)
-    { _execute = execute; _zone = zone; _zoneName = zoneName ?? (z => z); }
+        Func<string, string>? zoneName = null, Func<Func<MultiroomClient, CancellationToken, Task>, Task>? keep = null)
+    { _execute = execute; _keep = keep ?? execute; _zone = zone; _zoneName = zoneName ?? (z => z); }
     public ObservableCollection<MediaRow> Items { get; } = [];
     [ObservableProperty] private MediaRow? _selectedItem;
     [ObservableProperty] private string _title = Loc.T("Browser.YourMusic");
@@ -74,6 +76,8 @@ public sealed partial class BrowserViewModel : ObservableObject
     private int _generation;
     private readonly HashSet<int> _parts = [];
     private readonly Stack<int> _wanted = [];
+    // Parts whose read ended because the page was left; read again when it shows (Resume).
+    private readonly HashSet<int> _cut = [];
     private bool _reading;
     [ObservableProperty] private int? _total;
     public bool CanFastScroll => IsBrowsing && Letters.Count > 1 && Total > 60;
@@ -104,7 +108,12 @@ public sealed partial class BrowserViewModel : ObservableObject
                         var page = await api.BrowseAsync(_provider, _node, part * Part, Sort, Filter, null, ct);
                         if (generation == _generation) Fill(part * Part, RowsOf(page));
                     }
-                    catch when (generation == _generation) { _parts.Remove(part); throw; }
+                    catch when (generation == _generation)
+                    {
+                        _parts.Remove(part);
+                        if (ct.IsCancellationRequested) _cut.Add(part);
+                        throw;
+                    }
                 });
         }
         finally
@@ -275,6 +284,15 @@ public sealed partial class BrowserViewModel : ObservableObject
         return LoadAsync(false);
     }
     private void CancelRequest() => _request?.Cancel();
+    // Browse shows again: what leaving it cut off is read again. Left before its list had loaded, it came back empty.
+    private bool _unread;
+    public void Resume()
+    {
+        if (_provider is null) return;
+        if (_unread) { IsOpening = Items.Count == 0; _ = LoadAsync(false); return; }
+        var cut = _cut.ToArray(); _cut.Clear();
+        foreach (var part in cut) Want(part);
+    }
     public void Cancel() { CancelRequest(); IsLoading = false; IsOpening = false; }
     public void Reset()
     {
@@ -288,7 +306,7 @@ public sealed partial class BrowserViewModel : ObservableObject
         Summary = ""; Total = null; NewList(); OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(ShowEmpty));
     }
     // Parts of the last list still to read, or being read, are dropped.
-    private void NewList() { _generation++; _whole = false; _parts.Clear(); _wanted.Clear(); }
+    private void NewList() { _generation++; _whole = false; _parts.Clear(); _wanted.Clear(); _cut.Clear(); }
     private void UpdateBreadcrumb()
     {
         Breadcrumb = string.Join(" / ", _history.Reverse().Select(p => p.Title).Append(Title));
@@ -318,6 +336,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     private Task LoadAsync(bool append)
     {
         CancelRequest(); _request?.Dispose(); _request = new(); var requestToken = _request.Token;
+        if (!append) _unread = true;
         return _execute(async (api, pageToken) =>
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(requestToken, pageToken);
@@ -329,7 +348,9 @@ public sealed partial class BrowserViewModel : ObservableObject
             {
                 if (_provider is null) return;
                 var page = await api.BrowseAsync(_provider, _node, append ? _offset : 0, Sort, Filter, append ? null : _letter, ct);
+                if (!append && _letter is null) page = await WholeAlbumAsync(api, page, ct);
                 ct.ThrowIfCancellationRequested();
+                _unread = false;
                 var list = RowsOf(page);
                 foreach (var section in page.Sections ?? [])
                 {
@@ -383,8 +404,24 @@ public sealed partial class BrowserViewModel : ObservableObject
             }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch { _unread = false; throw; } // Refused, not cut off: said once, not asked again on return.
             finally { if (!requestToken.IsCancellationRequested) { IsLoading = false; IsOpening = false; } }
         });
+    }
+
+    // An album's or a book's page holds all its tracks: its summary counts them, and a track played plays the rest.
+    private async Task<BrowsePage> WholeAlbumAsync(MultiroomClient api, BrowsePage page, CancellationToken ct)
+    {
+        if (page.Node is not { Kind: BrowseKind.Album } || page.Nodes.Count > 0 || page.Sections is { Count: > 0 }) return page;
+        var (provider, node, sort, filter) = (_provider!, _node, Sort, Filter);
+        var tracks = page.Items.Tracks.ToList();
+        for (var read = tracks.Count; read > 0 && (page.Total is { } total ? tracks.Count < total : read >= Part);)
+        {
+            var next = await api.BrowseAsync(provider, node, tracks.Count, sort, filter, null, ct);
+            read = next.Items.Tracks.Count;
+            tracks.AddRange(next.Items.Tracks);
+        }
+        return tracks.Count == page.Items.Tracks.Count ? page : page with { Items = page.Items with { Tracks = tracks }, Total = tracks.Count };
     }
 
     private static async Task<ItemStatus?> ReadMarkAsync(MultiroomClient api, ItemRef mark, CancellationToken ct)
@@ -399,7 +436,7 @@ public sealed partial class BrowserViewModel : ObservableObject
     private Task ChangeAlbumMarkAsync(bool favorite)
     {
         if (Album is not { } album || AlbumMarks is not { } marks || AlbumRef is not { } mark) return Task.CompletedTask;
-        return _execute(async (api, ct) =>
+        return _keep(async (api, ct) =>
         {
             if (favorite && marks.Favorite) await api.RemoveFavoriteAsync(marks.FavoriteId!.Value, ct);
             else if (favorite) await api.AddFavoriteAsync(album, ct);
@@ -441,10 +478,10 @@ public sealed partial class BrowserViewModel : ObservableObject
     }
     [RelayCommand] private void PlayTrack(AlbumTrack? track) { if (track?.Row.Track is { } t) SheetRequested?.Invoke(HomeItem.InList(t, [.. track.List])); }
 
-    [RelayCommand] private Task QueueAsync(string placement) => _execute(async (api, ct) =>
+    [RelayCommand] private Task QueueAsync(string placement) { var (target, selected) = (_zone(), SelectedItem); return _keep(async (api, ct) =>
     {
-        if (_zone() is not { } zone) throw new ArgumentException("Choose or create a zone before adding music.");
-        if (SelectedItem is not { Playable: true } row) return;
+        if (target is not { } zone) throw new ArgumentException("Choose or create a zone before adding music.");
+        if (selected is not { Playable: true } row) return;
         var request = new AddItems(Tracks: row.Track is { } track ? [track] : null, Station: row.Station,
             Node: row.Node is { } node ? new(node.ProviderId, node.NodeId) : null,
             Next: placement == "next");
@@ -456,7 +493,7 @@ public sealed partial class BrowserViewModel : ObservableObject
         if (answer is { } response && response.TryGetProperty("truncated", out var truncated) && truncated.GetBoolean())
             Notice += Loc.T("Browser.ContainerTooLarge");
         QueueChanged?.Invoke();
-    });
+    }); }
     // "Play now" keeps the queue (PlayNow), as the app's settings say.
     public Func<bool> KeepQueueOnPlayNow { get; set; } = () => false;
 }

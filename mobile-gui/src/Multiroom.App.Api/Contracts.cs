@@ -67,7 +67,10 @@ public sealed record QueueItem(long Id, MediaItem Item, string? Failure = null)
 public sealed record NowPlaying(long Item, string SourceId, ulong? TimelineNs = null, ulong? ServerTimeNs = null,
     ulong StartOffsetNs = 0);
 public sealed record QueueState(string Zone, IReadOnlyList<QueueItem> Items, RepeatMode Repeat, bool Shuffle,
-    QueueTransport Transport, long? Current = null, NowPlaying? NowPlaying = null, long? PositionMs = null);
+    QueueTransport Transport, long? Current = null, NowPlaying? NowPlaying = null, long? PositionMs = null,
+    long? DurationMs = null, QueuePart? Part = null);
+// The part of a book that plays (QueueState.PositionMs and DurationMs are the whole book's): its place from 0, of how many.
+public sealed record QueuePart(int Index, int Count, string Title);
 public sealed record ZoneDesired(IReadOnlyList<string>? Clients = null, double? Volume = null, bool? Muted = null);
 // Zone is the id of every request; Name is what people call it (its rooms' names).
 public sealed record ZoneView(string Zone, ZoneDesired? Desired = null, JsonElement? Actual = null,

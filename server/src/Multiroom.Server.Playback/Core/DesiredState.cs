@@ -208,19 +208,20 @@ public sealed class DesiredState
     // up must not start at its loudest. Half the slider is -30 dB.
     public const double NewRoomVolume = 0.5;
 
-    // The name the room said last; unchanged is not a change. A room this
-    // table has never held, as a room or as a member, is new and is given
-    // NewRoomVolume: true, for the caller to send it.
-    public bool RememberName(string client, string name)
+    // The name the room said last; unchanged is not a change. Null when it
+    // connects for the first time: it says its name only later, and is put in
+    // a zone in between. A room this table has never held, as a room or as a
+    // member, is new and is given NewRoomVolume: true, for the caller to send it.
+    public bool RememberRoom(string client, string? name)
     {
         bool isNew;
         lock (_lock)
         {
             var room = _rooms.GetValueOrDefault(client);
-            if (room?.Name == name)
-                return false;
             isNew = room is null && ZoneOfLocked(client) is null;
-            SetRoom(client, r => r with { Name = name, Volume = isNew ? NewRoomVolume : r.Volume });
+            if (!isNew && (name is null || room?.Name == name))
+                return false;
+            SetRoom(client, r => r with { Name = name ?? r.Name, Volume = isNew ? NewRoomVolume : r.Volume });
         }
         Changed?.Invoke(this, EventArgs.Empty);
         if (isNew)

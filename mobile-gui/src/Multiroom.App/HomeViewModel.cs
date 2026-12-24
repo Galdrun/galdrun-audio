@@ -165,11 +165,13 @@ public sealed partial class HomeViewModel : ObservableObject
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute;
+    // A change (a queue, a mark): goes on when the page is left, which only ends reads.
+    private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> keep;
     private readonly Func<string?> zone;
     private readonly Func<string, string> zoneName;
     public HomeViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<string?> zone,
-        Func<string, string>? zoneName = null)
-    { this.execute = execute; this.zone = zone; this.zoneName = zoneName ?? (z => z); Shelves = [ForYou, Favourites, Liked, Recent]; }
+        Func<string, string>? zoneName = null, Func<Func<MultiroomClient, CancellationToken, Task>, Task>? keep = null)
+    { this.execute = execute; this.keep = keep ?? execute; this.zone = zone; this.zoneName = zoneName ?? (z => z); Shelves = [ForYou, Favourites, Liked, Recent]; }
     public HomeShelf ForYou { get; } = new("Home.ForYou", "M 12,2 L 14.5,9.5 L 22,12 L 14.5,14.5 L 12,22 L 9.5,14.5 L 2,12 L 9.5,9.5 Z",
         "Home.NoProposalsYet", tabs: true);
     public HomeShelf Favourites { get; } = new("Home.Favourites", "M 12,2 L 15,8.6 L 22,9.3 L 16.8,14 L 18.2,21 L 12,17.4 L 5.8,21 L 7.2,14 L 2,9.3 L 9,8.6 Z",
@@ -198,7 +200,7 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         IsProposing = true;
         var asked = false;
-        await execute(async (api, ct) => { await api.RefreshProposalsAsync(ct); asked = true; });
+        await keep(async (api, ct) => { await api.RefreshProposalsAsync(ct); asked = true; });
         // Reading the proposals again shows the run (or stops the icon when it was refused).
         if (asked) await RefreshAsync(); else IsProposing = false;
     }
@@ -335,7 +337,7 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         if (!IsSheetOpen || SheetItem is not { } item || Marks is not { } marks || MarkItem(item) is not { } mark) return;
         var version = _sheetVersion;
-        await execute(async (api, ct) =>
+        await keep(async (api, ct) =>
         {
             if (favorite && marks.Favorite) await api.RemoveFavoriteAsync(marks.FavoriteId!.Value, ct);
             else if (favorite) await api.AddFavoriteAsync(item.Media as Track, item.Media as RadioStation, ct);
@@ -350,19 +352,19 @@ public sealed partial class HomeViewModel : ObservableObject
     // "Play in room": what plays there stops, its queue is replaced by the sheet's item, which plays; whatever
     // the Play now setting says.
     [RelayCommand]
-    private Task PlayInAsync(string? target) => PlayInAsync(target, keep: false);
+    private Task PlayInAsync(string? target) => PlayInAsync(target, keepQueue: false);
     // "Play now", in the zone selected now: as the setting says (KeepQueueOnPlayNow).
     [RelayCommand]
     private Task PlayNowAsync() => zone() is { } target ? PlayInAsync(target, KeepQueueOnPlayNow())
         : execute((_, _) => throw new ArgumentException(Loc.T("Common.ChooseZoneToPlay")));
-    private Task PlayInAsync(string? target, bool keep)
+    private Task PlayInAsync(string? target, bool keepQueue)
     {
         var item = SheetItem;
         CloseSheet();
-        return execute(async (api, ct) =>
+        return keep(async (api, ct) =>
         {
             if (item is null || target is null) return;
-            await StartAsync(api, target, item, keep, ct);
+            await StartAsync(api, target, item, keepQueue, ct);
             PlayedIn?.Invoke(target);
             QueueChanged?.Invoke();
         });
@@ -385,7 +387,7 @@ public sealed partial class HomeViewModel : ObservableObject
     {
         var item = SheetItem;
         CloseSheet();
-        return execute(async (api, ct) =>
+        return keep(async (api, ct) =>
         {
             if (playlist is null) return;
             if (item?.Parts is { } parts)
@@ -401,13 +403,13 @@ public sealed partial class HomeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task PlayAsync(HomeItem? item) => execute(async (api, ct) =>
+    private Task PlayAsync(HomeItem? item) { var selected = zone(); return keep(async (api, ct) =>
     {
         if (item is null) return;
-        if (zone() is not { } target) throw new ArgumentException(Loc.T("Common.ChooseZoneToPlay"));
+        if (selected is not { } target) throw new ArgumentException(Loc.T("Common.ChooseZoneToPlay"));
         await StartAsync(api, target, item, KeepQueueOnPlayNow(), ct);
         QueueChanged?.Invoke();
-    });
+    }); }
 
     [RelayCommand] private void Open(HomeItem? item) { if (item?.Items.Node is { } node) OpenRequested?.Invoke(node, item.Title); }
 
@@ -417,10 +419,11 @@ public sealed partial class HomeViewModel : ObservableObject
     private Task AddAsync(HomeItem? item, bool next)
     {
         CloseSheet();
-        return execute(async (api, ct) =>
+        var selected = zone();
+        return keep(async (api, ct) =>
         {
             if (item is null) return;
-            if (zone() is not { } target) throw new ArgumentException(Loc.T("Common.ChooseZoneToAdd"));
+            if (selected is not { } target) throw new ArgumentException(Loc.T("Common.ChooseZoneToAdd"));
             // A track picked from a list is added alone; a whole list part after part (last first when each goes next).
             IEnumerable<AddItems> batches = item.Start is { } start ? [new AddItems(Tracks: [start])] : item.Batches;
             foreach (var items in next ? batches.Reverse() : batches) await api.QueueAsync(target, items with { Next = next }, ct);

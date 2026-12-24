@@ -23,8 +23,10 @@ public sealed partial class PlaylistEntryRow(PlaylistEntry entry, int number) : 
 // play from the header (the item sheet: now, next, queue, a room), rename, move to a folder and delete by its title.
 // New playlists and folders by name. Something to add (PendingMedia: Browse's "Add to playlist") goes to the playlist
 // tapped.
-public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
+public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute,
+    Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : ObservableObject
 {
+    private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _read = read ?? execute;
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     private IReadOnlyList<PlaylistFolder> _folders = [];
@@ -74,7 +76,7 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
     // A note for the shell (added).
     public event Action<string>? Notified;
 
-    public Task LoadAsync() => execute(ReloadAsync);
+    public Task LoadAsync() => _read(ReloadAsync);
     private async Task ReloadAsync(MultiroomClient api, CancellationToken ct)
     {
         _playlists = await api.PlaylistsAsync(ct);
@@ -82,7 +84,7 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         if (Folder is { } f) Folder = _folders.FirstOrDefault(x => x.Id == f.Id);
         if (Open is { } p) Open = _playlists.FirstOrDefault(x => x.Id == p.Id);
         BuildRows();
-        if (Open is { } open) Entries = await api.EntriesAsync(open.Id, ct);
+        if (Open is { } open && await api.EntriesAsync(open.Id, ct) is var entries && Open?.Id == open.Id) Entries = entries;
     }
     private void BuildRows()
     {
@@ -114,7 +116,7 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         if (_playlists.FirstOrDefault(p => p.Id == row.Id) is not { } playlist) return Task.CompletedTask;
         if (PendingMedia is { } media) return AddAsync(playlist, media);
         Open = playlist; Entries = []; ConfirmDelete = false;
-        return execute(async (api, ct) => Entries = await api.EntriesAsync(playlist.Id, ct));
+        return _read(async (api, ct) => { var entries = await api.EntriesAsync(playlist.Id, ct); if (Open?.Id == playlist.Id) Entries = entries; });
     }
     [RelayCommand] private void CancelAdding() => PendingMedia = null;
     private Task AddAsync(Playlist playlist, MediaRow media) => execute(async (api, ct) =>
@@ -152,29 +154,31 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         OnPropertyChanged(nameof(HasMarked));
     }
     public void MarkChanged() => OnPropertyChanged(nameof(HasMarked));
-    [RelayCommand] private Task DeleteMarked() => execute(async (api, ct) =>
+    [RelayCommand] private Task DeleteMarked()
     {
-        if (Open is not { } p) return;
-        foreach (var row in EntryRows.Where(r => r.Marked).ToList())
-            await api.RemoveEntryAsync(p.Id, row.Entry.Id, ct);
-        IsEditing = false;
-        await ReloadAsync(api, ct);
-    });
+        if (Open is not { } p) return Task.CompletedTask;
+        var marked = EntryRows.Where(r => r.Marked).ToList();
+        return execute(async (api, ct) =>
+        {
+            foreach (var row in marked) await api.RemoveEntryAsync(p.Id, row.Entry.Id, ct);
+            if (Open?.Id == p.Id) IsEditing = false;
+            await ReloadAsync(api, ct);
+        });
+    }
     // A row dragged by its grip to another place: moved here at once (renumbered), as the queue's row is, so it
     // stays where it was dropped; back where it was when the server refuses.
-    public Task MoveEntryAsync(PlaylistEntryRow row, int index) => execute(async (api, ct) =>
+    public Task MoveEntryAsync(PlaylistEntryRow row, int index) => Open is not { } p ? Task.CompletedTask : execute(async (api, ct) =>
     {
         var from = EntryRows.IndexOf(row);
-        if (Open is not { } p || from < 0 || index == from) return;
+        if (from < 0 || index == from) return;
         EntryRows.Move(from, index);
         Renumber();
         try { await api.MoveEntryAsync(p.Id, row.Entry.Id, index, ct); }
         catch { if (EntryRows.IndexOf(row) is var at && at >= 0) { EntryRows.Move(at, from); Renumber(); } throw; }
     });
     private void Renumber() { for (var i = 0; i < EntryRows.Count; i++) EntryRows[i].Number = i + 1; }
-    [RelayCommand] private Task RemoveEntry(PlaylistEntry entry) => execute(async (api, ct) =>
+    [RelayCommand] private Task RemoveEntry(PlaylistEntry entry) => Open is not { } p ? Task.CompletedTask : execute(async (api, ct) =>
     {
-        if (Open is not { } p) return;
         await api.RemoveEntryAsync(p.Id, entry.Id, ct);
         await ReloadAsync(api, ct);
     });
@@ -182,10 +186,12 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
     {
         if (!ConfirmDelete) { ConfirmDelete = true; return Task.CompletedTask; }
         ConfirmDelete = false;
+        // What was open when it was pressed: another may be by the time the request's turn comes.
+        var (open, folder) = (Open, Folder);
         return execute(async (api, ct) =>
         {
-            if (Open is { } p) { await api.DeletePlaylistAsync(p.Id, ct); Open = null; Entries = []; }
-            else if (Folder is { } f) { await api.DeletePlaylistFolderAsync(f.Id, ct); Folder = _folders.FirstOrDefault(x => x.Id == f.Parent); }
+            if (open is { } p) { await api.DeletePlaylistAsync(p.Id, ct); if (Open?.Id == p.Id) { Open = null; Entries = []; } }
+            else if (folder is { } f) { await api.DeletePlaylistFolderAsync(f.Id, ct); if (Folder?.Id == f.Id) Folder = _folders.FirstOrDefault(x => x.Id == f.Parent); }
             await ReloadAsync(api, ct);
         });
     }
@@ -212,17 +218,18 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
         var name = NameText.Trim();
         if (name.Length == 0) return execute((_, _) => throw new ArgumentException(Loc.T("Common.EnterName")));
         NameDialog = false;
+        var (naming, here) = (_naming, Folder);
         return execute(async (api, ct) =>
         {
-            switch (_naming)
+            switch (naming)
             {
                 case "playlist":
                     var created = await api.CreatePlaylistAsync(name, ct);
-                    if (Folder is { } f) await api.MovePlaylistToFolderAsync(created.Id, f.Id, ct);
+                    if (here is { } f) await api.MovePlaylistToFolderAsync(created.Id, f.Id, ct);
                     break;
-                case "folder": await api.CreatePlaylistFolderAsync(name, Folder?.Id, ct); break;
+                case "folder": await api.CreatePlaylistFolderAsync(name, here?.Id, ct); break;
                 default:
-                    if (Folder is { } folder) await api.RenamePlaylistFolderAsync(folder.Id, name, ct);
+                    if (here is { } folder) await api.RenamePlaylistFolderAsync(folder.Id, name, ct);
                     break;
             }
             await ReloadAsync(api, ct);
@@ -241,9 +248,8 @@ public sealed partial class PlaylistsViewModel(Func<Func<MultiroomClient, Cancel
     [RelayCommand] private Task MoveTo(PlaylistRow folder)
     {
         MoveDialog = false;
-        return execute(async (api, ct) =>
+        return Open is not { } p ? Task.CompletedTask : execute(async (api, ct) =>
         {
-            if (Open is not { } p) return;
             await api.MovePlaylistToFolderAsync(p.Id, folder.Id, ct);
             await ReloadAsync(api, ct);
         });

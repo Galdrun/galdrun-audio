@@ -20,11 +20,12 @@ public sealed partial class ClientsViewModel : ObservableObject
     private CancellationTokenSource? _reading;
     private IReadOnlyList<RoomView> _rooms = [];
     private DiscoveredClients? _discovered;
-    public ClientsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<MultiroomClient?> client)
+    public ClientsViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, Func<MultiroomClient?> client,
+        Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null)
     {
         _execute = execute; _client = client;
         _poll = new(() => _ = ReadDiscoveredAsync());
-        Detail = new(execute);
+        Detail = new(execute, read);
     }
     // The client page (a row's tap), kept up to date with the list.
     public ClientDetailViewModel Detail { get; }

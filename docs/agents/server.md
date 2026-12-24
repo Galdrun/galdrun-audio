@@ -42,8 +42,7 @@ external endpoints start after their dependencies. Preserve these dependencies.
 
 `TimedPlays` ticks every 5 s on server local time. It starts a stretch of
 blocks once, only in the timed play's rooms that play nothing (no
-playing/starting zone with a current item (a queue played to its end is
-idle), no Bluetooth local source), grouped into one zone, and
+playing/starting zone with a current item, no Bluetooth local source), grouped into one zone, and
 stops only a zone it started whose queue still holds an item it queued.
 Touching blocks (24:00 / 00:00) are one stretch. Only the zone level is set
 (fades ramp it; a level set by someone else ends the ramp), never a room's.
@@ -95,6 +94,12 @@ When the source that played fails and nothing playable is left (every item
 failed, e.g. a repeated single track), `ZoneSession.FailedAsync` stops the zone
 and keeps the item current: the core would otherwise wait in `starting` for a
 source that never comes, and a play would find the zone already starting.
+
+A queue that played to its end (`ZoneSession.EndedAsync`) is stopped, in the
+core too, which would report `playing` for good. Its last item stays current at
+its start, so a play repeats it; tracks added then become current instead.
+`QueueState.PlayedOut` (not in the API) tells this from a caller's stop: a book
+is finished, and a timed play's next run starts from the beginning.
 
 The core sends one Wake-on-LAN packet per `zone.play` to the zone's rooms in
 `powerState: "sleep"`. A room still going to sleep at that moment (connected, or
@@ -311,7 +316,11 @@ Keep ownership straight when changing settings:
   written by `Backups.ApplyPending` at the next start, before any store reads
   them (running stores would write their state back), then the server
   restarts as after an update (not as a Windows service: `restart: manual`).
-  A new store table or data file belongs in `Backups.Definitions`.
+  Library references are translated on import to the target's ids
+  (`BackupReferences`, `server/library.json`): tracks by fingerprint, then
+  path; albums, artists and books by name.
+  A new store table or data file belongs in `Backups.Definitions`, and in
+  `Backups.LibraryParts` if it refers to the library.
 - Configuration is JSON -> `GALDRUN_` environment -> CLI. Unknown keys fail;
   add keys to `ServerOptions` and resolve/validate in `ConfigLoader`. Explicit
   `--config` must exist; absent it, loader looks for executable-adjacent

@@ -613,6 +613,10 @@ public sealed partial class CoreLink : BackgroundService
         }
 
         LogEvent(_log, name);
+        // Before the model shows it, or ZoneKeeper could give it a zone first
+        // and it would no longer be new.
+        if (coreEvent is RoomConnected { Reconnect: false, Zone: null } arrived && Desired.RememberRoom(arrived.Client, null))
+            _resyncRequests.Writer.TryWrite(true);
         Model.Apply(coreEvent);
         RememberRooms();
         if (coreEvent is EventsLost)
@@ -628,7 +632,7 @@ public sealed partial class CoreLink : BackgroundService
     {
         foreach (var room in Model.Current.Rooms.Values)
         {
-            if (room.Name is { } name && Desired.RememberName(room.Client, name))
+            if (room.Name is { } name && Desired.RememberRoom(room.Client, name))
                 _resyncRequests.Writer.TryWrite(true);
             if (room is { PowerState: "sleep", WakeOnLan: { } mac })
                 Desired.RememberWake(room.Client, mac);

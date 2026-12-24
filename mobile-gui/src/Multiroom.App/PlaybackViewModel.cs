@@ -12,8 +12,9 @@ public sealed partial class PlaybackViewModel : ObservableObject
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
     private PlaybackSnapshot _snapshot = new([], []);
-    private readonly LatestValue _zoneVolumeSend;
-    private string? _zoneVolumeTarget;
+    // Each zone's volume as moved here, and its sending: a zone left while its volume is on the way keeps its own value.
+    private sealed class ZoneVolumeSend(LatestValue send) { public LatestValue Send { get; } = send; public double Wanted { get; set; } }
+    private readonly Dictionary<string, ZoneVolumeSend> _zoneVolumeSends = [];
     private bool _applyingZoneVolume;
     private readonly TimeProvider _time;
     private long _positionAt;
@@ -28,7 +29,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
     private readonly Dictionary<string, (DateTimeOffset End, long Sampled, int Seconds)> _sleepDeadlines = [];
     public string? PreferredZone { get; set; }
     public PlaybackViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute, TimeProvider? time = null)
-    { _execute = execute; _time = time ?? TimeProvider.System; _zoneVolumeSend = new(execute, () => { if (_zoneVolumeTarget == SelectedZone) Update(); }); WatchTransport(); }
+    { _execute = execute; _time = time ?? TimeProvider.System; WatchTransport(); }
     public ObservableCollection<QueueRow> Items { get; } = [];
     [ObservableProperty] private IReadOnlyList<string> _zones = [];
     [ObservableProperty] private string? _selectedZone;
@@ -50,7 +51,10 @@ public sealed partial class PlaybackViewModel : ObservableObject
     [ObservableProperty] private double _zoneVolume;
     public ObservableCollection<RoomVolume> RoomVolumes { get; } = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PositionText))] private double _progressSeconds;
-    public double TrackLengthSeconds => Math.Max(0, Current?.Track?.Duration?.TotalSeconds ?? 0);
+    // A book's (a group) is the whole book's, as its position is.
+    private static TimeSpan? LengthOf(QueueState? queue, QueueItem? item) => item?.Item is MediaGroup book
+        ? queue?.DurationMs is { } ms ? TimeSpan.FromMilliseconds(ms) : book.Duration : item?.Track?.Duration;
+    public double TrackLengthSeconds => Math.Max(0, LengthOf(Queue, Current)?.TotalSeconds ?? 0);
     public double ProgressMaximum => Math.Max(1, TrackLengthSeconds);
     public bool CanScrub => CanSeekCurrent && TrackLengthSeconds > 0;
     public bool HasPosition => Queue?.PositionMs is >= 0;
@@ -122,7 +126,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
     public bool IsEmpty => Items.Count == 0;
     public QueueState? Queue => _snapshot.Zones.FirstOrDefault(z => z.Zone == SelectedZone)?.Queue;
     public QueueItem? Current => Queue?.Items.FirstOrDefault(i => i.Id == Queue.Current);
-    public static bool IsSeekCandidate(QueueItem? item) => item?.Track is not null && item.Station is null;
+    public static bool IsSeekCandidate(QueueItem? item) => item?.Item is Track or MediaGroup;
 
     public void Apply(PlaybackSnapshot snapshot)
     {
@@ -155,7 +159,6 @@ public sealed partial class PlaybackViewModel : ObservableObject
     partial void OnZoneVolumeChanged(double value)
     {
         if (_applyingZoneVolume || SelectedZone is null) return;
-        _zoneVolumeTarget = SelectedZone;
         _ = SetZoneVolumeAsync();
     }
     partial void OnSelectedItemChanged(QueueRow? value) => CanSeek = IsSeekCandidate(value?.Item ?? Current);
@@ -178,13 +181,10 @@ public sealed partial class PlaybackViewModel : ObservableObject
         Shuffle = queue?.Shuffle ?? false;
         // Not while a moved volume is still being sent: the dial would jump back to the value before.
         // Held only for the zone just set: another zone picked shows its own at once.
-        if (!(_zoneVolumeSend.Holding && _zoneVolumeTarget == SelectedZone))
-        {
-            _applyingZoneVolume = true;
-            ZoneVolume = Math.Round((zone?.Desired?.Volume ?? 0) * 100);
-            _applyingZoneVolume = false;
-        }
-        Duration = item?.Track?.Duration is { } length ? length.ToString(@"h\:mm\:ss") : item?.Station is not null ? "LIVE" : "";
+        _applyingZoneVolume = true;
+        ZoneVolume = _zoneVolumeSends.GetValueOrDefault(SelectedZone ?? "") is { Send.Holding: true } moved ? moved.Wanted : VolumeOf(SelectedZone);
+        _applyingZoneVolume = false;
+        Duration = LengthOf(queue, item) is { } length ? length.ToString(@"h\:mm\:ss") : item?.Station is not null ? "LIVE" : "";
         var selectedId = SelectedItem?.Item.Id;
         var desired = (queue?.Items ?? []).Select((q, i) => new QueueRow(q, q.Id == queue?.Current, i + 1)).ToArray();
         // Only replace rows which actually changed, preserving scrolling and selection on unrelated events.
@@ -220,6 +220,13 @@ public sealed partial class PlaybackViewModel : ObservableObject
             nameof(TrackLengthSeconds), nameof(ProgressMaximum), nameof(CanScrub), nameof(HasPosition),
             nameof(PositionText), nameof(LengthText), nameof(QueuePosition), nameof(IsRepeatEnabled), nameof(IsRepeatOne) }) OnPropertyChanged(property);
         RefreshProgress();
+    }
+
+    private double VolumeOf(string? zone) => Math.Round((_snapshot.Zones.FirstOrDefault(z => z.Zone == zone)?.Desired?.Volume ?? 0) * 100);
+    // Zone Setup opens on the rooms as the server has them, without the ticks left unsaved the last time.
+    public void ResetMembership()
+    {
+        foreach (var choice in Membership) choice.Reset(_snapshot.Rooms.Any(r => r.Client == choice.Client && r.Desired.Zone == SelectedZone));
     }
 
     private RoomChoice NewRoomChoice(RoomView room)
@@ -399,8 +406,13 @@ public sealed partial class PlaybackViewModel : ObservableObject
     }
 
     private static (string Title, string Subtitle) Describe(ZoneView? zone, QueueItem? item) =>
-        (item?.Track?.Title ?? item?.Station?.Name ?? Loc.T("Playback.NothingPlaying"),
-         zone?.StreamTitle ?? (item?.Track is { } track ? string.Join(" · ", new[] { track.Artist, track.Album }.Where(s => !string.IsNullOrEmpty(s))) : Loc.T("Playback.ChooseMusic")));
+        (item?.Track?.Title ?? item?.Station?.Name ?? (item?.Item as MediaGroup)?.Title ?? Loc.T("Playback.NothingPlaying"),
+         zone?.StreamTitle ?? item?.Item switch
+         {
+             Track track => string.Join(" · ", new[] { track.Artist, track.Album }.Where(s => !string.IsNullOrEmpty(s))),
+             MediaGroup book => string.Join(" · ", new[] { book.Artist, zone?.Queue?.Part is { } part ? Loc.T("Playback.ChapterOf", part.Index + 1, part.Count, part.Title) : null }.Where(s => !string.IsNullOrEmpty(s))),
+             _ => Loc.T("Playback.ChooseMusic"),
+         });
     private string? NeighbourZone(string direction)
     {
         var index = Zones.ToList().IndexOf(SelectedZone ?? "");
@@ -442,13 +454,24 @@ public sealed partial class PlaybackViewModel : ObservableObject
         if (queue is not null && queue.Zone == zone && SelectedZone == zone)
             Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
     }
-    public Task SetZoneVolumeAsync() => _zoneVolumeSend.SendAsync(() => ZoneVolume, async (volume, api, ct) =>
+    public Task SetZoneVolumeAsync()
     {
-        if (_zoneVolumeTarget is not { } zone) return;
-        var result = await api.SetZoneVolumeAsync(zone, Math.Clamp(volume, 0, 100) / 100, null, ct);
-        ct.ThrowIfCancellationRequested();
-        Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
-    });
+        if (SelectedZone is not { } zone) return Task.CompletedTask;
+        if (!_zoneVolumeSends.TryGetValue(zone, out var moved)) _zoneVolumeSends[zone] = moved = new(new(_execute, () => Settled(zone)));
+        moved.Wanted = ZoneVolume;
+        return moved.Send.SendAsync(() => moved.Wanted, async (volume, api, ct) =>
+        {
+            var result = await api.SetZoneVolumeAsync(zone, Math.Clamp(volume, 0, 100) / 100, null, ct);
+            ct.ThrowIfCancellationRequested();
+            Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
+        });
+    }
+    // Sent: the zone's volume is what the server answered, or, refused, what it was.
+    private void Settled(string zone)
+    {
+        _zoneVolumeSends[zone].Wanted = VolumeOf(zone);
+        if (zone == SelectedZone) Update();
+    }
     [RelayCommand] private Task MuteZoneAsync()
     {
         var zone = SelectedZone; var muted = ZoneSettings?.Muted;
@@ -477,12 +500,14 @@ public sealed partial class PlaybackViewModel : ObservableObject
     [RelayCommand] private async Task TransportAsync(string action)
     {
         PendingTransport = action;
-        var restart = action == "previous" && CanSeekCurrent && ProgressSeconds > RestartAfter.TotalSeconds ? Current?.Id : null;
+        // Not in a book: its start is the whole book's; there the server goes back a chapter.
+        var zone = SelectedZone;
+        var restart = action == "previous" && Current?.Track is not null && ProgressSeconds > RestartAfter.TotalSeconds ? Current?.Id : null;
         try
         {
             await _execute(async (api, ct) =>
             {
-                if (SelectedZone is not { } zone) return;
+                if (zone is null) return;
                 if (restart is not { } item) { await api.TransportAsync(zone, action, null, ct); return; }
                 var response = await api.SeekAsync(zone, item, 0, ct);
                 ct.ThrowIfCancellationRequested();
@@ -492,31 +517,38 @@ public sealed partial class PlaybackViewModel : ObservableObject
         }
         finally { PendingTransport = null; }
     }
-    [RelayCommand] private Task StartItemAsync() => _execute(async (api, ct) =>
-    { if (SelectedZone is { } zone && SelectedItem is { } row) await api.TransportAsync(zone, "play", row.Item.Id, ct); });
-    [RelayCommand] private Task SeekAsync() => _execute(async (api, ct) =>
+    // Every command takes its zone, item and value as they are when it is given: by the time its request's turn comes,
+    // another zone may be selected.
+    [RelayCommand] private Task StartItemAsync() => SelectedZone is { } zone && SelectedItem is { } row
+        ? _execute((api, ct) => api.TransportAsync(zone, "play", row.Item.Id, ct)) : Task.CompletedTask;
+    [RelayCommand] private Task SeekAsync() => SeekToAsync(SelectedItem?.Item ?? Current);
+    [RelayCommand] private Task SeekCurrentAsync() => SeekToAsync(Current);
+    private Task SeekToAsync(QueueItem? item)
     {
-        var item = SelectedItem?.Item ?? Current;
-        if (SelectedZone is { } zone && IsSeekCandidate(item) && SeekSeconds >= 0)
-            await api.SeekAsync(zone, item!.Id, checked((long)(SeekSeconds * 1000)), ct);
-    });
-    [RelayCommand] private Task SeekCurrentAsync() => _execute(async (api, ct) =>
+        if (SelectedZone is not { } zone || !IsSeekCandidate(item) || SeekSeconds < 0) return Task.CompletedTask;
+        var positionMs = checked((long)(SeekSeconds * 1000));
+        return _execute((api, ct) => api.SeekAsync(zone, item!.Id, positionMs, ct));
+    }
+    [RelayCommand] private Task RepeatAsync()
     {
-        if (SelectedZone is { } zone && IsSeekCandidate(Current) && SeekSeconds >= 0)
-            await api.SeekAsync(zone, Current!.Id, checked((long)(SeekSeconds * 1000)), ct);
-    });
-    [RelayCommand] private Task RepeatAsync() => _execute(async (api, ct) =>
-    { if (SelectedZone is { } zone) await api.QueueModeAsync(zone, Queue?.Repeat switch { RepeatMode.Off => RepeatMode.All, RepeatMode.All => RepeatMode.One, _ => RepeatMode.Off }, null, ct); });
-    [RelayCommand] private Task ShuffleAsync() => _execute(async (api, ct) =>
-    { if (SelectedZone is { } zone) await api.QueueModeAsync(zone, null, !Shuffle, ct); });
-    [RelayCommand] private Task RemoveAsync() => _execute(async (api, ct) =>
-    { if (SelectedZone is { } zone && SelectedItem is { } row) await api.RemoveQueueAsync(zone, row.Item.Id, ct); });
-    [RelayCommand] private Task MoveAsync(string direction) => _execute(async (api, ct) =>
+        if (SelectedZone is not { } zone) return Task.CompletedTask;
+        var next = Queue?.Repeat switch { RepeatMode.Off => RepeatMode.All, RepeatMode.All => RepeatMode.One, _ => RepeatMode.Off };
+        return _execute((api, ct) => api.QueueModeAsync(zone, next, null, ct));
+    }
+    [RelayCommand] private Task ShuffleAsync()
     {
-        if (SelectedZone is not { } zone || SelectedItem is not { } row) return;
+        if (SelectedZone is not { } zone) return Task.CompletedTask;
+        var shuffle = !Shuffle;
+        return _execute((api, ct) => api.QueueModeAsync(zone, null, shuffle, ct));
+    }
+    [RelayCommand] private Task RemoveAsync() => SelectedZone is { } zone && SelectedItem is { } row
+        ? _execute((api, ct) => api.RemoveQueueAsync(zone, row.Item.Id, ct)) : Task.CompletedTask;
+    [RelayCommand] private Task MoveAsync(string direction)
+    {
+        if (SelectedZone is not { } zone || SelectedItem is not { } row) return Task.CompletedTask;
         var index = Items.IndexOf(row) + (direction == "up" ? -1 : 1);
-        if (index >= 0 && index < Items.Count) await api.MoveQueueAsync(zone, row.Item.Id, index, ct);
-    });
+        return index >= 0 && index < Items.Count ? _execute((api, ct) => api.MoveQueueAsync(zone, row.Item.Id, index, ct)) : Task.CompletedTask;
+    }
     // The queue page's Edit: rows marked for deletion by their item id, shown with a check box instead of their
     // number and a grip to move them (QueueView).
     [ObservableProperty, NotifyPropertyChangedFor(nameof(EditLabel))] private bool _isEditing;
@@ -548,12 +580,16 @@ public sealed partial class PlaybackViewModel : ObservableObject
         MarksUpdated();
     }
     // All marked rows in one request.
-    [RelayCommand] private Task DeleteMarkedAsync() => _execute(async (api, ct) =>
+    [RelayCommand] private Task DeleteMarkedAsync()
     {
-        if (SelectedZone is not { } zone || _marked.Count == 0) return;
-        await api.RemoveQueueItemsAsync(zone, _marked.ToArray(), ct);
-        _marked.Clear(); MarksUpdated();
-    });
+        if (SelectedZone is not { } zone || _marked.Count == 0) return Task.CompletedTask;
+        var marked = _marked.ToArray();
+        return _execute(async (api, ct) =>
+        {
+            await api.RemoveQueueItemsAsync(zone, marked, ct);
+            if (zone == SelectedZone) { _marked.Clear(); MarksUpdated(); }
+        });
+    }
 
     // Clear: every row but the playing one, or with the setting (ClearStopsPlaying) every row and the zone stops,
     // after a question (MainView's ClearDialog). One request: the server clears the queue at once.
@@ -569,12 +605,13 @@ public sealed partial class PlaybackViewModel : ObservableObject
         IsConfirmingClear = CanClear;
     }
     [RelayCommand] private void CancelClear() => IsConfirmingClear = false;
-    [RelayCommand] private Task ClearAsync() => _execute(async (api, ct) =>
+    [RelayCommand] private Task ClearAsync()
     {
         IsConfirmingClear = false;
-        if (SelectedZone is not { } zone) return;
-        await api.ClearQueueAsync(zone, keepCurrent: !ClearStopsPlaying, ct);
-    });
+        if (SelectedZone is not { } zone) return Task.CompletedTask;
+        var keepCurrent = !ClearStopsPlaying;
+        return _execute((api, ct) => api.ClearQueueAsync(zone, keepCurrent, ct));
+    }
 
     // Save: the queue as a playlist at the top level, named in MainView's SaveDialog. A name in use is said there
     // and offers to replace that playlist.
@@ -588,40 +625,52 @@ public sealed partial class PlaybackViewModel : ObservableObject
     [RelayCommand] private void CancelSave() => IsSavingQueue = false;
     [RelayCommand] private Task SaveQueueAsync() => SaveQueueAsync(false);
     [RelayCommand] private Task ReplacePlaylistAsync() => SaveQueueAsync(true);
-    private Task SaveQueueAsync(bool overwrite) => _execute(async (api, ct) =>
+    private Task SaveQueueAsync(bool overwrite)
     {
         var name = SaveName.Trim();
-        if (SelectedZone is not { } zone) return;
-        if (name.Length == 0) { SaveError = Loc.T("Playback.EnterPlaylistName"); return; }
-        try
+        if (SelectedZone is not { } zone) return Task.CompletedTask;
+        if (name.Length == 0) { SaveError = Loc.T("Playback.EnterPlaylistName"); return Task.CompletedTask; }
+        return _execute(async (api, ct) =>
         {
-            var saved = await api.SaveQueueAsync(zone, name, overwrite, ct);
-            IsSavingQueue = false;
-            QueueSaved?.Invoke(saved.Playlist);
-        }
-        catch (ApiException e) when (e.Code == "alreadyExists")
-        { SaveError = Loc.T("Playback.PlaylistExists", name); CanReplacePlaylist = true; }
-        catch (ApiException e) { SaveError = e.Message; }
-    });
+            try
+            {
+                var saved = await api.SaveQueueAsync(zone, name, overwrite, ct);
+                IsSavingQueue = false;
+                QueueSaved?.Invoke(saved.Playlist);
+            }
+            catch (ApiException e) when (e.Code == "alreadyExists")
+            { SaveError = Loc.T("Playback.PlaylistExists", name); CanReplacePlaylist = true; }
+            catch (ApiException e) { SaveError = e.Message; }
+        });
+    }
 
-    [RelayCommand] private Task MoveToAsync(QueueRowMove? move) => _execute(async (api, ct) =>
+    [RelayCommand] private Task MoveToAsync(QueueRowMove? move)
     {
-        if (SelectedZone is not { } zone || move is not { Row: { } row }) return;
+        if (SelectedZone is not { } zone || move is not { Row: { } row } || !Items.Contains(row)) return Task.CompletedTask;
         var to = Math.Clamp(move.Index, 0, Math.Max(0, Items.Count - 1));
-        var from = Items.IndexOf(row);
-        if (from < 0 || from == to) return;
-        // Shown where it was dropped at once; the queue event that follows renumbers the rows.
-        Items.Move(from, to);
-        try { await api.MoveQueueAsync(zone, row.Item.Id, to, ct); }
-        catch { if (Items.IndexOf(row) is var at && at >= 0) Items.Move(at, from); throw; }
-    });
-    [RelayCommand] private Task SaveMembershipAsync() => _execute(async (api, ct) =>
+        if (Items.IndexOf(row) == to) return Task.CompletedTask;
+        return _execute(async (api, ct) =>
+        {
+            // Shown where it was dropped at once; the queue event that follows renumbers the rows. Another zone's rows
+            // may show by now: then only the server moves it.
+            var from = Items.IndexOf(row);
+            if (from >= 0 && to < Items.Count) Items.Move(from, to);
+            try { await api.MoveQueueAsync(zone, row.Item.Id, to, ct); }
+            catch { if (from >= 0 && from < Items.Count && Items.IndexOf(row) is var at && at >= 0) Items.Move(at, from); throw; }
+        });
+    }
+    [RelayCommand] private Task SaveMembershipAsync()
     {
-        if (SelectedZone is not { } zone) return;
-        await api.SetClientsAsync(zone, Membership.Where(r => r.Assigned).Select(r => r.Client).ToArray(), ct);
-        foreach (var row in Membership) row.Dirty = false;
-        MembershipSaved?.Invoke();
-    });
+        if (SelectedZone is not { } zone) return Task.CompletedTask;
+        var clients = Membership.Where(r => r.Assigned).Select(r => r.Client).ToArray();
+        return _execute(async (api, ct) =>
+        {
+            await api.SetClientsAsync(zone, clients, ct);
+            if (zone != SelectedZone) return;
+            foreach (var row in Membership) row.Dirty = false;
+            MembershipSaved?.Invoke();
+        });
+    }
     // The zone's rooms were saved (the shell closes Zone Setup).
     public event Action? MembershipSaved;
 }

@@ -58,6 +58,8 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
     private bool _pausedForBluetooth; // see BluetoothAsync
     private RepeatMode _repeat;
     private bool _shuffle;
+    // The queue played to its end, and nothing was made current since.
+    private bool _playedOut;
     private bool _zoneCreated;
     private bool _deleted;
     private volatile QueueState _state = new(zone, [], null, RepeatMode.Off, false, QueueTransport.Stopped, null);
@@ -175,7 +177,14 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
     {
         if (index is { } at && (at < 0 || at > _items.Count))
             return Result.Fail(QueueError.InvalidArgument, $"index {at} is outside 0..{_items.Count}");
-        _items.InsertRange(index ?? _items.Count, entries.Select(ItemOf));
+        List<QueueItem> added = [.. entries.Select(ItemOf)];
+        _items.InsertRange(index ?? _items.Count, added);
+        // Behind a queue that has played out, they are what a play is for.
+        if (_playedOut && added.Count > 0)
+        {
+            _playhead = null;
+            SetCurrent(added[0].Id, FirstPart(added[0]));
+        }
         await RestageAsync().ConfigureAwait(false);
         return null;
     }
@@ -549,8 +558,10 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
     public async Task<Failure<QueueError>?> ReconcileAsync(CoreZone? core)
     {
         var wasPlaying = _transport is QueueTransport.Starting or QueueTransport.Playing;
+        // A zone played to its end still says "playing": with nothing of this
+        // queue in it, it is as good as stopped, and a play must start it.
         if (core is not null)
-            _transport = Mirror(core.Transport);
+            _transport = core.State == ZoneState.Ended && _opened.Count == 0 ? QueueTransport.Stopped : Mirror(core.Transport);
 
         // Restored playing, with auto-resume on: the first sync starts it.
         if (_resumeOnSync)
@@ -757,7 +768,7 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
             ? PartState(book, _currentPart)
             : null;
         return new QueueState(zone, [.. _items], _current, _repeat, _shuffle, _transport, _nowPlaying, null,
-            Ms(duration), part);
+            Ms(duration), part, _playedOut);
     }
 
     private static QueuePartState PartState(QueueGroup book, int part) =>
@@ -1048,16 +1059,45 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
     }
 
     // The core ran out of staged sources after this queue's last one. Unless
-    // something has come since, the queue has played out.
+    // something has come since, the queue has played out: it is stopped (the
+    // core would say "playing" for good, and a play would do nothing), and the
+    // last item stays current at its start, so a play plays it again. Where an
+    // item does come next and could not be staged, that one is current.
     private async Task EndedAsync()
     {
         await StageNextAsync().ConfigureAwait(false);
         if (_staged is not null)
             return;
         LogEnded(engine.Log, zone);
-        Forget();
-        SetCurrent(null);
+        var last = _opened.Count > 0 ? _opened[^1].Spot : (Spot?)null;
+        var next = last is { } from ? NextOf(from) : null;
+        if (await StopCoreAsync().ConfigureAwait(false) is { } unstopped)
+        {
+            LogRestageFailed(engine.Log, zone, unstopped.ToString());
+            Forget();
+        }
+        _transport = QueueTransport.Stopped;
         _playhead = null;
+        // A play from here is a new run: every item counts as not played.
+        _history.Clear();
+        _cycleStart = 0;
+        _shufflePick = null;
+        if (next is { } coming)
+        {
+            SetCurrent(coming.Item, coming.Part);
+        }
+        else if (last is { } ended && ItemOf(ended.Item) is { } item)
+        {
+            SetCurrent(item.Id, FirstPart(item));
+            // Not a book's saved place, which it was started from.
+            _playhead = new Playhead(item.Id, _currentPart, FileStartNs(item, _currentPart), engine.Time.GetTimestamp(),
+                Running: false);
+            _playedOut = true;
+        }
+        else
+        {
+            SetCurrent(null);
+        }
     }
 
     private async Task<Failure<QueueError>?> EnsureZoneAsync()
@@ -1222,6 +1262,7 @@ internal sealed partial class ZoneSession(string zone, QueueEngine engine)
     {
         _current = item;
         _currentPart = item is null ? 0 : part;
+        _playedOut = false;
     }
 
     // The group's part a staging is, null for a track or a station.

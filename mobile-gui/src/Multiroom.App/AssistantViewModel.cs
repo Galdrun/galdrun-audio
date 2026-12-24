@@ -195,11 +195,14 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
     private async Task AskAsync(string text, bool spoken)
     {
         if (client() is not { } api) return;
+        // The chat asked in: another may be open once the answer comes, which the server keeps with its own chat.
+        var asked = _conversation;
         Add(new(text, true));
         Busy = true; SendCommand.NotifyCanExecuteChanged();
         try
         {
-            var answer = await api.CommandAsync(new { text, zone = zone(), conversationId = _conversation }, CancellationToken.None);
+            var answer = await api.CommandAsync(new { text, zone = zone(), conversationId = asked }, CancellationToken.None);
+            if (asked != _conversation) return;
             var reply = ClientRow.Text(answer, "reply") is { Length: > 0 } r ? r : ClientRow.Text(answer, "detail") ?? Loc.T("Assistant.NoAnswer");
             Add(new(reply, false));
             if (!IsSaved) { IsSaved = true; Title = text.Length > 40 ? text[..40] + "…" : text; }
@@ -207,6 +210,7 @@ public sealed partial class AssistantViewModel(Func<MultiroomClient?> client, Fu
         }
         catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException)
         {
+            if (asked != _conversation) return;
             // What the server's refusal means here (its own text is not shown: it may echo input).
             Add(new(e is ApiException { Code: "notConfigured" }
                 ? Loc.T("Assistant.NoAiReady")

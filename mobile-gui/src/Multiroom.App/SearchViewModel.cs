@@ -84,14 +84,22 @@ public sealed partial class SearchViewModel(Func<Func<MultiroomClient, Cancellat
     public event Action? RecentChanged;
     // A provider id as the user knows it ("local" -> "Local", "tidal" -> "Tidal").
     public Func<string, string> SourceName { get; set; } = id => id;
-    // The last searches of each kind (by its label), the newest first.
+    // The last searches of each kind (by its key), the newest first. Read, those once saved by the kind's label, in
+    // whichever language, go to its key.
     private Dictionary<string, IReadOnlyList<string>> _recent = new(StringComparer.Ordinal);
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Recent
     {
         get => _recent;
-        set { _recent = new(value, StringComparer.Ordinal); OnPropertyChanged(nameof(RecentOfKind)); OnPropertyChanged(nameof(HasRecent)); }
+        set
+        {
+            _recent = value.GroupBy(saved => KeyOf(saved.Key)).ToDictionary(kind => kind.Key, kind => (IReadOnlyList<string>)
+                [.. kind.SelectMany(saved => saved.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(RecentCount)], StringComparer.Ordinal);
+            OnPropertyChanged(nameof(RecentOfKind)); OnPropertyChanged(nameof(HasRecent));
+        }
     }
-    public IReadOnlyList<string> RecentOfKind => _recent.TryGetValue(Kind.Label, out var list) ? list : [];
+    private static string KeyOf(string saved) => new[] { Tracks, Artists, Albums, Radio, Audiobooks, Playlists }
+        .FirstOrDefault(kind => kind.Key == saved || Loc.InAll("Search.Kind." + kind.Key).Contains(saved))?.Key ?? saved;
+    public IReadOnlyList<string> RecentOfKind => _recent.TryGetValue(Kind.Key, out var list) ? list : [];
     public bool HasRecent => RecentOfKind.Count > 0;
     // The recent searches show under the box while it is tapped into, until a pick, typing or leaving it.
     [ObservableProperty] private bool _isRecentOpen;
@@ -135,7 +143,7 @@ public sealed partial class SearchViewModel(Func<Func<MultiroomClient, Cancellat
     {
         query = query.Trim();
         if (query.Length == 0) return;
-        _recent[Kind.Label] = [query, .. RecentOfKind.Where(q => !string.Equals(q, query, StringComparison.OrdinalIgnoreCase)).Take(RecentCount - 1)];
+        _recent[Kind.Key] = [query, .. RecentOfKind.Where(q => !string.Equals(q, query, StringComparison.OrdinalIgnoreCase)).Take(RecentCount - 1)];
         OnPropertyChanged(nameof(RecentOfKind)); OnPropertyChanged(nameof(HasRecent));
         RecentChanged?.Invoke();
     }

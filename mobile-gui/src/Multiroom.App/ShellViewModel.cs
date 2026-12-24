@@ -9,7 +9,9 @@ namespace Multiroom.App;
 public partial class ShellViewModel : ObservableObject
 {
     private ControllerSession? _session;
+    // What a page reads ends when it is left; a change goes on until it is done, or its session ends (_life).
     private CancellationTokenSource _page = new();
+    private CancellationTokenSource _life = new();
     private readonly SemaphoreSlim _writes = new(1);
     private int _pending;
     private bool _initialized;
@@ -84,11 +86,11 @@ public partial class ShellViewModel : ObservableObject
         _chosenLanguage = Preferences.ReadLanguage(_preferencesPath);
         Loc.Use(_chosenLanguage ?? Loc.SystemLanguage());
         Playback = new(WriteAsync);
-        Browser = new(ReadAsync, () => Playback.SelectedZone, Playback.ZoneNameOf);
+        Browser = new(ReadAsync, () => Playback.SelectedZone, Playback.ZoneNameOf, KeepAsync);
         Search = new(ReadAsync);
-        Collections = new(WriteAsync, () => Playback.SelectedZone, Playback.ZoneNameOf);
-        Clients = new(WriteAsync, () => _session?.Client);
-        Settings = new(WriteAsync, this);
+        Collections = new(WriteAsync, () => Playback.SelectedZone, Playback.ZoneNameOf, ReadInTurnAsync);
+        Clients = new(WriteAsync, () => _session?.Client, ReadAsync);
+        Settings = new(WriteAsync, this, ReadAsync);
         // A client by the name the Clients page shows it by.
         Assistant = new(() => _session?.Client, () => Playback.SelectedZone) { Notify = Notify, AskDelete = ShowDeleteSheet };
         Assistant.PropertyChanged += (_, e) =>
@@ -99,7 +101,7 @@ public partial class ShellViewModel : ObservableObject
         Updates = new(WriteAsync, () => _session?.Client, id => Clients.Clients.FirstOrDefault(c => c.Id == id)?.Name ?? id,
             id => Clients.Clients.FirstOrDefault(c => c.Id == id)?.Place ?? "", Clients);
         Clients.Updates = Updates;
-        ProviderSettings = new(WriteAsync) { Notify = Notify };
+        ProviderSettings = new(WriteAsync, ReadAsync) { Notify = Notify };
         foreach (var page in new SectionedViewModel[] { Settings, ProviderSettings })
             page.PropertyChanged += (_, args) =>
             {
@@ -111,7 +113,7 @@ public partial class ShellViewModel : ObservableObject
         Clients.Detail.Closed += () => { if (IsClient && !GoBack()) SelectedPage = "Clients"; };
         Clients.Detail.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(ClientDetailViewModel.Heading) && IsClient) OnPropertyChanged(nameof(Heading)); };
         Servers = new(ConnectDiscoveredAsync, _discovery);
-        Home = new(ReadAsync, () => Playback.SelectedZone, Playback.ZoneNameOf);
+        Home = new(ReadAsync, () => Playback.SelectedZone, Playback.ZoneNameOf, KeepAsync);
         Home.KeepQueueOnPlayNow = Browser.KeepQueueOnPlayNow = Collections.KeepQueueOnPlayNow = () => PlayNowKeepsQueue;
         Home.QueueChanged += () => _session?.Refresh();
         Home.PlayedIn += zone => Playback.SelectedZone = zone;
@@ -126,7 +128,7 @@ public partial class ShellViewModel : ObservableObject
         Search.SourceName = id => Providers.FirstOrDefault(p => p.Id == id)?.DisplayName is { Length: > 0 } name ? name
             : id.Length > 0 ? char.ToUpperInvariant(id[0]) + id[1..] : id;
         Search.RecentChanged += () => _ = SavePreferencesAsync();
-        Playlists = new(WriteAsync);
+        Playlists = new(WriteAsync, ReadInTurnAsync);
         Playlists.Notified += Notify;
         Playlists.PlayRequested += item => Home.OpenSheetCommand.Execute(item);
         Playlists.PropertyChanged += (_, e) =>
@@ -135,7 +137,7 @@ public partial class ShellViewModel : ObservableObject
             if (e.PropertyName == nameof(PlaylistsViewModel.IsOpen)) OnPropertyChanged(nameof(PlaylistOpen));
             if (e.PropertyName is nameof(PlaylistsViewModel.IsOpen) or nameof(PlaylistsViewModel.Folder)) OnPropertyChanged(nameof(ShowBack));
         };
-        Stations = new(WriteAsync);
+        Stations = new(WriteAsync, ReadInTurnAsync);
         Stations.Notified += Notify;
         Stations.PlayRequested += item => Home.OpenSheetCommand.Execute(item);
         Stations.PropertyChanged += (_, e) =>
@@ -143,7 +145,7 @@ public partial class ShellViewModel : ObservableObject
             if (e.PropertyName == nameof(StationsViewModel.Heading)) OnPropertyChanged(nameof(Heading));
             if (e.PropertyName is nameof(StationsViewModel.IsOpen) or nameof(StationsViewModel.Folder)) OnPropertyChanged(nameof(ShowBack));
         };
-        TimedPlays = new(WriteAsync, () => Playback.AllRooms) { AskDelete = ShowDeleteSheet };
+        TimedPlays = new(WriteAsync, () => Playback.AllRooms, ReadAsync) { AskDelete = ShowDeleteSheet };
         TimedPlays.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(TimedPlaysViewModel.PageHeading)) OnPropertyChanged(nameof(Heading));
@@ -423,6 +425,13 @@ public partial class ShellViewModel : ObservableObject
     public void LibraryProgress(IndexerStatus status)
     {
         var changes = status.Indexed + status.Failed;
+        // Counts below the last ones: the server started again and counts from 0. An update it was in ends with its
+        // first whole pass.
+        if (status.Passes < _libraryPasses || changes < _libraryChanges)
+        {
+            _libraryChanges = changes; _libraryPasses = 0;
+            if (_libraryUntilPass is not null) _libraryUntilPass = 0;
+        }
         if (changes > (_libraryChanges ?? changes)) { _libraryUntilPass ??= _libraryPasses; Info = LibraryUpdating; }
         _libraryChanges = changes;
         if (_libraryUntilPass is { } pass && status.Passes > pass && status.QueueDepth == 0)
@@ -432,6 +441,7 @@ public partial class ShellViewModel : ObservableObject
         }
         _libraryPasses = status.Passes;
     }
+    private void ForgetLibraryProgress() { Info = ""; _libraryChanges = null; _libraryPasses = 0; _libraryUntilPass = null; }
     // Home and Browse show the library; other pages read it when opened.
     private void RefreshLibraryPage() { if (IsHome || (IsBrowser && !Browser.IsLoading && !Browser.IsSources && !Browser.IsSourceRoot)) _ = RefreshAsync(); }
     private IDisposable? _hideError;
@@ -479,6 +489,8 @@ public partial class ShellViewModel : ObservableObject
             nameof(IsCollections), nameof(IsPlaylists), nameof(IsStations), nameof(IsTimedPlays), nameof(PlaylistOpen), nameof(ShowBack), nameof(IsClients), nameof(IsClient), nameof(IsProviders), nameof(IsUpdates), nameof(IsAssistant), nameof(IsAppSettings), nameof(IsVolume), nameof(IsZoneSetup), nameof(IsServers),
             nameof(IsChooser), nameof(IsSetup), nameof(ShowZoneBar), nameof(ShowContentHeader), nameof(ShowTopProgress) }) OnPropertyChanged(property);
         if (IsCollections) Collections.Page = value;
+        if (IsZoneSetup) Playback.ResetMembership();
+        if (IsBrowser && _session is not null) Browser.Resume();
         if (!IsHome) { Home.OpenShelf = null; Home.CloseSheet(); }
         IsDeleteSheetOpen = false;
         if (IsServers && !Servers.IsScanning && Servers.Servers.Count == 0) _ = Servers.ScanAsync();
@@ -597,14 +609,32 @@ public partial class ShellViewModel : ObservableObject
     // and it is read again.
     private async Task ConnectCoreAsync(string? serverId, bool resume = false)
     {
-        var again = resume && serverId is not null && serverId == _connectedServerId && _session is not null;
+        var (text, online, replaced) = (Connection, Connected, false);
         await RunAsync(async ct =>
         {
-            _connectedServerId = serverId;
+            // The server connected now is given up only once the new one has answered: a wrong address or a server that
+            // is off left the app with none.
             var client = _newClient(Address, Token);
+            Connection = Loc.T("Shell.Connecting");
+            ServerStatus status; IReadOnlyList<ProviderView> providers;
+            try
+            {
+                // A server that does not answer fails after ConnectTimeout, reported as too slow (RunAsync).
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(ConnectTimeout);
+                status = await client.StatusAsync(timeout.Token);
+                providers = await client.ProvidersAsync(timeout.Token);
+                ct.ThrowIfCancellationRequested();
+            }
+            catch { client.Dispose(); throw; }
+            replaced = true;
+            var again = resume && serverId is not null && serverId == _connectedServerId && _session is not null;
+            _connectedServerId = serverId;
             _connectedAddress = null;
+            EndLife();
             var previous = _session; _session = null; HasSession = false;
             if (previous is not null) await previous.DisposeAsync();
+            ForgetLibraryProgress();
             Browser.Artwork?.Dispose();
             if (!again) { Browser.Reset(); Search.Reset(); Playback.Apply(new([], [])); Collections.Reset(); Playlists.Reset(); Stations.Reset(); Clients.Reset(); Home.Reset(); }
             var session = new ControllerSession(client); _session = session; HasSession = true;
@@ -612,13 +642,7 @@ public partial class ShellViewModel : ObservableObject
             var artworkFolder = Path.Combine(Path.GetDirectoryName(_preferencesPath)!, "Artwork", Convert.ToHexStringLower(
                 System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(serverId ?? client.BaseUri.Authority)))[..16]);
             Browser.Artwork = new ArtworkCache(client, artworkFolder); Playback.Artwork = Search.Artwork = Clients.Artwork = Browser.Artwork;
-            Connection = Loc.T("Shell.Connecting"); Connected = false;
-            // A server that does not answer fails after ConnectTimeout, reported as too slow (RunAsync).
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(ConnectTimeout);
-            var status = await client.StatusAsync(timeout.Token);
-            Providers = await client.ProvidersAsync(timeout.Token);
-            ct.ThrowIfCancellationRequested();
+            Providers = providers;
             Connection = Loc.T(status.Core.Connected ? "Shell.Connected" : "Shell.CoreOffline"); Connected = true;
             _connectedAddress = client.BaseUri.AbsoluteUri;
             session.ConnectionChanged += online => Dispatch(session, () =>
@@ -684,7 +708,11 @@ public partial class ShellViewModel : ObservableObject
             else if (IsHome) _ = RefreshAsync();
             else SelectedPage = "Home";
             StopSearch();
-        });
+        }, _page.Token);
+        // Not reached: the server connected before still is, and the header says so.
+        if (!replaced && _session is not null)
+            Connection = Connected == online ? text : Loc.T(Connected ? "Shell.Connected" : "Shell.Reconnecting");
+        else if (!replaced && Connection == Loc.T("Shell.Connecting")) Connection = Loc.T("Shell.NotConnected");
     }
     // Read on connect for the menu's badge; the first time since the app started that any is there, a note says so.
     private bool _updatesAnnounced;
@@ -717,9 +745,8 @@ public partial class ShellViewModel : ObservableObject
         return ReadAsync(async (api, ct) => { Providers = await api.ProvidersAsync(ct); _session?.Refresh(); });
     }
 
-    private async Task RunAsync(Func<CancellationToken, Task> action)
+    private async Task RunAsync(Func<CancellationToken, Task> action, CancellationToken ct)
     {
-        var ct = _page.Token;
         _pending++; IsBusy = true; Error = "";
         try { await action(ct); }
         catch (OperationCanceledException) { if (!ct.IsCancellationRequested) Error = Loc.T("Shell.TooSlow"); }
@@ -734,29 +761,39 @@ public partial class ShellViewModel : ObservableObject
         finally { IsBusy = --_pending != 0; }
     }
 
-    private Task ReadAsync(Func<MultiroomClient, CancellationToken, Task> action) => RunAsync(async ct =>
+    private Task OnSessionAsync(Func<MultiroomClient, CancellationToken, Task> action, CancellationToken ct) => RunAsync(async ct =>
     {
         var session = _session;
         if (session is null) { SelectedPage = "Servers"; return; }
         await action(session.Client, ct);
-    });
+    }, ct);
+    // A read, ended when its page is left.
+    private Task ReadAsync(Func<MultiroomClient, CancellationToken, Task> action) => OnSessionAsync(action, _page.Token);
+    // A change, which another page opened does not cut off: "Play now" replaced the queue and then never played.
+    private Task KeepAsync(Func<MultiroomClient, CancellationToken, Task> action) => OnSessionAsync(action, _life.Token);
     private Task RefreshCurrentMarksAsync() => ReadAsync(Playback.RefreshMarksAsync);
-    private Task WriteAsync(Func<MultiroomClient, CancellationToken, Task> action) => ReadAsync(async (api, ct) =>
+    // Changes one after the other, in the order they were made. Every control waits for the one running, so nothing that
+    // only waits (a scan, a sign-in) belongs in one: that is a ReadAsync.
+    private Task WriteAsync(Func<MultiroomClient, CancellationToken, Task> action) => KeepAsync(InTurn(action));
+    // A page's list, read in turn with its changes, so that it does not show what was there before them.
+    private Task ReadInTurnAsync(Func<MultiroomClient, CancellationToken, Task> action) => ReadAsync(InTurn(action));
+    private Func<MultiroomClient, CancellationToken, Task> InTurn(Func<MultiroomClient, CancellationToken, Task> action) => async (api, ct) =>
     {
         await _writes.WaitAsync(ct);
         try { await action(api, ct); }
         finally { _writes.Release(); _session?.Refresh(); }
-    });
+    };
+    private void EndLife() { _life.Cancel(); _life.Dispose(); _life = new(); }
     public async Task DisconnectAsync()
     {
         _connectedAddress = null;
         Servers.Cancel(); Clients.SetShown(false);
         Playback.CancelMarks();
-        _page.Cancel(); _page.Dispose(); _page = new(); Browser.Cancel(); Search.Cancel(); Browser.Artwork?.Dispose();
+        _page.Cancel(); _page.Dispose(); _page = new(); EndLife(); Browser.Cancel(); Search.Cancel(); Browser.Artwork?.Dispose();
         var previous = _session; _session = null; HasSession = false;
         if (previous is not null) await previous.DisposeAsync();
         StopSearch(); _lostFrom = null; _lostTimer?.Dispose(); _lostTimer = null;
-        Connection = Loc.T("Shell.NotConnected"); Connected = false; Info = ""; _libraryChanges = null; _libraryUntilPass = null;
+        Connection = Loc.T("Shell.NotConnected"); Connected = false; ForgetLibraryProgress();
     }
     public async Task InitializeAsync()
     {

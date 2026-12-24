@@ -5,7 +5,8 @@ namespace Multiroom.Server.Library;
 
 // A library_file row as the indexer compares it with the disk.
 // Tags is the version of the tags it was probed with (LibraryWriter.TagVersion);
-// Unreadable, whether that probe failed (the row has an error and no track).
+// Unreadable, whether that probe failed (the row has an error, and the track
+// it had before, if any).
 internal sealed record RecordedFile(long Size, long Modified, string? Fingerprint, bool Missing, int Tags,
     bool Unreadable = false);
 
@@ -122,11 +123,7 @@ internal sealed class LibraryWriter(SqliteConnection connection) : IDisposable
     }
 
     // Forgets files missing since before `cutoff`, with their tracks.
-    public void Purge(long cutoff)
-    {
-        DeleteFiles("missing_since < $cutoff", ("$cutoff", cutoff));
-        RemoveOrphans();
-    }
+    public void Purge(long cutoff) => DeleteFiles("missing_since < $cutoff", ("$cutoff", cutoff));
 
     // `declared` is the folder's declared media type, which the classifier
     // weighs first.
@@ -167,14 +164,14 @@ internal sealed class LibraryWriter(SqliteConnection connection) : IDisposable
                     WHERE id = $id RETURNING id
                     """, [.. values, ("$id", existing)])
                 : Write("""
-                    INSERT INTO track (title, artist_id, album_id, disc, number, duration_ms, genre, composer, year, added,
+                    INSERT INTO track (id, title, artist_id, album_id, disc, number, duration_ms, genre, composer, year, added,
                         codec, sample_rate, bit_depth, channels, bitrate, media_kind, media_type, media_type_source,
                         mb_release_group, mb_release, mb_artist, mb_album_artist, loudness_lufs)
-                    VALUES ($title, $artist, $album, $disc, $number, $duration, $genre, $composer, $year, $added,
+                    VALUES ($id, $title, $artist, $album, $disc, $number, $duration, $genre, $composer, $year, $added,
                         $codec, $sampleRate, $bitDepth, $channels, $bitrate, $mediaKind, $mediaType, $mediaTypeSource,
                         $mbReleaseGroup, $mbRelease, $mbArtist, $mbAlbumArtist, $loudness)
                     RETURNING id
-                    """, [.. values, ("$added", DateTime.UtcNow.Ticks)]);
+                    """, [.. values, ("$id", Recall(path, fingerprint)), ("$added", DateTime.UtcNow.Ticks)]);
             // What the add-ins derived was from the file as it was (phase 12).
             Write("""
                 DELETE FROM track_search WHERE rowid = $id;
@@ -190,9 +187,8 @@ internal sealed class LibraryWriter(SqliteConnection connection) : IDisposable
         }
         else
         {
-            if (trackId is { } stale)
-                DeleteTrack(stale);
-            trackId = null;
+            // A track it already has is kept, id and all: a file caught while
+            // it is being written probes again once it is whole.
             error = probed.Failure.Detail;
         }
 
@@ -256,8 +252,6 @@ internal sealed class LibraryWriter(SqliteConnection connection) : IDisposable
         var gone = recorded.Where(f => !folders.Contains(f, StringComparer.Ordinal)).ToList();
         foreach (var folder in gone)
             DeleteFiles("folder = $folder", ("$folder", folder));
-        if (gone.Count > 0)
-            RemoveOrphans();
         Flush();
         return gone.Count;
     }
@@ -266,17 +260,8 @@ internal sealed class LibraryWriter(SqliteConnection connection) : IDisposable
     public void Forget(string folder)
     {
         DeleteFiles("folder = $folder", ("$folder", folder));
-        RemoveOrphans();
         Flush();
     }
-
-    // Albums and artists no track names any more.
-    public void RemoveOrphans() => Write("""
-        DELETE FROM album WHERE id NOT IN (SELECT album_id FROM track WHERE album_id IS NOT NULL);
-        DELETE FROM artist WHERE id NOT IN (
-            SELECT artist_id FROM track WHERE artist_id IS NOT NULL
-            UNION SELECT artist_id FROM album WHERE artist_id IS NOT NULL);
-        """);
 
     public void Flush()
     {
@@ -297,24 +282,36 @@ internal sealed class LibraryWriter(SqliteConnection connection) : IDisposable
     private long? TrackOf(string path) =>
         Scalar("SELECT track_id FROM library_file WHERE path = $path", ("$path", path));
 
-    // Deletes the files matching `condition`, and their tracks. Ordered so no
+    // The id a returning file's track had before it was forgotten, taken out
+    // of the table; null for a file never seen, which gets a new one. The same
+    // bytes count before the same path, so of two copies each gets its own.
+    private long? Recall(string path, string? fingerprint) => Write("""
+        DELETE FROM forgotten_track WHERE track_id = (
+            SELECT track_id FROM forgotten_track
+            WHERE (path = $path OR fingerprint = $fingerprint) AND track_id NOT IN (SELECT id FROM track)
+            ORDER BY fingerprint IS $fingerprint DESC, path = $path DESC LIMIT 1)
+        RETURNING track_id
+        """, ("$path", path), ("$fingerprint", fingerprint));
+
+    // Deletes the files matching `condition`, and their tracks, whose ids are
+    // kept in forgotten_track. Ordered so no
     // foreign key is broken: the search rows, the tracks (which empties the
     // files' track_id and deletes their enrichment), then the files.
     private void DeleteFiles(string condition, params (string Name, object? Value)[] parameters)
     {
         var tracks = $"SELECT track_id FROM library_file WHERE {condition}";
         Write($"""
+            INSERT OR REPLACE INTO forgotten_track (path, fingerprint, track_id)
+                SELECT path, fingerprint, track_id FROM library_file WHERE track_id IS NOT NULL AND {condition};
             DELETE FROM track_search WHERE rowid IN ({tracks});
             DELETE FROM track WHERE id IN ({tracks});
             DELETE FROM library_file WHERE {condition};
             """, parameters);
     }
 
-    private void DeleteTrack(long trackId) => Write("""
-        DELETE FROM track_search WHERE rowid = $id;
-        DELETE FROM track WHERE id = $id;
-        """, ("$id", trackId));
-
+    // Albums and artists stay when their last track goes: the catalog shows
+    // only those with a track, and favourites, likes and book positions hold
+    // their ids, which must be theirs again when the files return.
     private long? ArtistId(string? name) => name is null
         ? null
         : Scalar("SELECT id FROM artist WHERE name = $name", ("$name", name)) ??

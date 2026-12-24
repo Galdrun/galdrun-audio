@@ -106,6 +106,84 @@ public sealed class LibraryTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_locked_file_is_read_by_a_later_pass_and_a_changed_one_keeps_its_track_id()
+    {
+        var music = Folder("music");
+        var known = Path.Combine(music, "known.wav");
+        var added = Path.Combine(music, "added.wav");
+        WriteTrack(known, "Before");
+        var indexer = await Start(TimeSpan.FromMilliseconds(200), new LibraryFolder(music, LibraryFolderType.Network));
+        await Until(() => indexer.Status.Passes >= 1, "the first pass");
+        var id = await IdOf("before");
+
+        WriteTrack(Path.Combine(_dir.Path, "after.wav"), "After, longer");
+        WriteTrack(Path.Combine(_dir.Path, "added.wav"), "Added");
+        // Held open for this process alone, from before their bytes change.
+        using (var a = new FileStream(known, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        using (var b = new FileStream(added, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        {
+            a.SetLength(0);
+            await a.WriteAsync(await File.ReadAllBytesAsync(Path.Combine(_dir.Path, "after.wav"), Ct), Ct);
+            await a.FlushAsync(Ct);
+            await b.WriteAsync(await File.ReadAllBytesAsync(Path.Combine(_dir.Path, "added.wav"), Ct), Ct);
+            await b.FlushAsync(Ct);
+            var passes = indexer.Status.Passes;
+            await Until(() => indexer.Status.Passes >= passes + 3, "passes over the locked files");
+            Assert.Equal(2, indexer.Folders[0].LastPassResult!.Unreadable);
+            Assert.Equal(id, await IdOf("before"));
+        }
+
+        await Until(async () => (await Search("after")).Tracks.Count == 1 && (await Search("added")).Tracks.Count == 1,
+            "both files once released");
+        Assert.Equal(id, await IdOf("after"));
+    }
+
+    [Fact]
+    public async Task A_file_that_is_corrupt_for_a_while_keeps_its_track_id()
+    {
+        var music = Folder("music");
+        var broken = Path.Combine(_dir.Path, "broken.flac");
+        await File.WriteAllBytesAsync(broken, Enumerable.Repeat((byte)0x5A, 4096).ToArray(), Ct);
+        WriteTrack(Path.Combine(music, "song.wav"), "Before");
+        var indexer = await Start(TimeSpan.FromMinutes(5), new LibraryFolder(music, LibraryFolderType.Local));
+        await Until(() => indexer.Status.Passes == 1, "the first pass");
+        var id = await IdOf("before");
+
+        File.Move(broken, Path.Combine(music, "song.wav"), overwrite: true);
+        await Until(() => ErrorOf(Path.Combine(music, "song.wav")) is not null, "the corrupt file");
+        Replace(Path.Combine(music, "song.wav"), "After");
+        await Until(async () => (await Search("after")).Tracks.Count == 1, "the whole file");
+
+        Assert.Equal(id, await IdOf("after"));
+        Assert.Null(ErrorOf(Path.Combine(music, "song.wav")));
+    }
+
+    [Fact]
+    public async Task An_unmounted_folder_that_is_there_but_empty_keeps_its_tracks_and_their_ids()
+    {
+        var mount = Folder("mount");
+        WriteTrack(Path.Combine(mount, "a.wav"), "Alpha");
+        WriteTrack(Path.Combine(mount, "b.wav"), "Bravo");
+        var indexer = await Start(TimeSpan.FromMilliseconds(100), new LibraryFolder(mount, LibraryFolderType.Network));
+        await Until(() => indexer.Status.Passes >= 1, "the first pass");
+        var ids = (await IdOf("alpha"), await IdOf("bravo"));
+
+        var away = Path.Combine(_dir.Path, "away");
+        Directory.Move(mount, away);
+        Folder("mount");
+        await Until(() => indexer.Folders[0].Detail?.Contains("mounted", StringComparison.Ordinal) == true, "the empty mount point");
+        var scanned = indexer.Status.Scanned;
+        await Task.Delay(500, Ct);
+        Assert.Equal((LibraryFolderState.Unreachable, scanned), (indexer.Folders[0].State, indexer.Status.Scanned));
+        Assert.Equal(ids, (await IdOf("alpha"), await IdOf("bravo")));
+
+        Directory.Delete(mount);
+        Directory.Move(away, mount);
+        await Until(() => indexer.Folders[0].State == LibraryFolderState.Ready, "the mount to come back");
+        Assert.Equal(ids, (await IdOf("alpha"), await IdOf("bravo")));
+    }
+
+    [Fact]
     public async Task A_folder_says_what_its_last_pass_found_beside_its_counts_since_start()
     {
         var music = Folder("music");
@@ -376,6 +454,48 @@ public sealed class LibraryTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_folder_removed_and_added_again_gives_its_files_their_ids_back()
+    {
+        var music = Folder("music");
+        foreach (var name in new[] { "Same", "Renamed", "Retagged", "Twin" })
+            WriteTrack(Path.Combine(music, $"{name}.wav"), name, $"{name} Artist", $"{name} Album");
+        File.Copy(Path.Combine(music, "Twin.wav"), Path.Combine(music, "A copy.wav"));
+        var folder = new LibraryFolder(music, LibraryFolderType.Local);
+        var first = await Start(TimeSpan.FromMinutes(5), folder);
+        await Until(() => first.Status.Passes == 1, "the first pass");
+        var (same, renamed, retagged) = (await IdOf("same"), await IdOf("renamed"), await IdOf("retagged"));
+        var twins = await Twins();
+        var albums = await Names("albums");
+        var artists = await Names("artists");
+        await first.StopAsync(Ct);
+
+        var without = await Start(TimeSpan.FromMinutes(5));
+        await Until(() => Count("SELECT COUNT(*) FROM track") == 0, "the folder to be forgotten");
+        Assert.Empty(await Names("albums"));
+        Assert.Empty(await Names("artists"));
+        await without.StopAsync(Ct);
+
+        File.Move(Path.Combine(music, "Renamed.wav"), Path.Combine(music, "Elsewhere.wav"));
+        Replace(Path.Combine(music, "Retagged.wav"), "Corrected", "Retagged Artist", "Retagged Album");
+        WriteTrack(Path.Combine(music, "Newcomer.wav"), "Newcomer");
+        var again = await Start(TimeSpan.FromMinutes(5), folder);
+        await Until(() => again.Status.Passes == 1, "the pass once it is back");
+
+        Assert.Equal((same, renamed, retagged), (await IdOf("same"), await IdOf("renamed"), await IdOf("corrected")));
+        Assert.Equal(twins, await Twins());
+        Assert.Equal(albums, await Names("albums"));
+        Assert.Equal(artists, await Names("artists"));
+        Assert.True(Number(await IdOf("newcomer")) > 5);
+        Assert.Equal(0, Count("SELECT COUNT(*) FROM forgotten_track"));
+
+        async Task<List<(string, string)>> Names(string list) =>
+            [.. (await Catalog.BrowseAsync(new(list, 0, 100), Ct)).Value.Nodes.Select(n => (n.NodeId, n.Title))];
+
+        async Task<List<(string, string)>> Twins() =>
+            [.. (await Search("twin")).Tracks.Select(t => (t.ProviderItemId, Catalog.PathOf(t.ProviderItemId).Value)).Order()];
+    }
+
+    [Fact]
     public async Task A_renamed_folder_keeps_its_track_ids_and_is_not_probed_again()
     {
         var audio = Folder("audio");
@@ -477,7 +597,7 @@ public sealed class LibraryTests : IAsyncDisposable
             command.ExecuteNonQuery();
         }
 
-        Assert.Equal(33, _database.Migrate().Value);
+        Assert.Equal(34, _database.Migrate().Value);
 
         Assert.Equal(7, Count("SELECT track_id FROM library_file WHERE path = 'C:\\m\\one.wav'"));
         Assert.Equal(3, Count("SELECT artist_id FROM track WHERE id = 7"));
@@ -512,7 +632,7 @@ public sealed class LibraryTests : IAsyncDisposable
             command.ExecuteNonQuery();
         }
 
-        Assert.Equal(33, _database.Migrate().Value);
+        Assert.Equal(34, _database.Migrate().Value);
 
         var store = new PlaylistStore(_database);
         var entries = store.Entries(1).Value;
@@ -550,7 +670,7 @@ public sealed class LibraryTests : IAsyncDisposable
             command.ExecuteNonQuery();
         }
 
-        Assert.Equal(33, _database.Migrate().Value);
+        Assert.Equal(34, _database.Migrate().Value);
 
         var store = new PlaylistStore(_database);
         var kept = store.Favorites(UserStore.Everyone).Value;
@@ -564,8 +684,8 @@ public sealed class LibraryTests : IAsyncDisposable
     [Fact]
     public async Task Migrating_twice_changes_nothing_and_a_newer_schema_is_refused()
     {
-        Assert.Equal(33, _database.Migrate().Value);
-        Assert.Equal(33, _database.Migrate().Value);
+        Assert.Equal(34, _database.Migrate().Value);
+        Assert.Equal(34, _database.Migrate().Value);
 
         await using (var connection = _database.Open())
         {

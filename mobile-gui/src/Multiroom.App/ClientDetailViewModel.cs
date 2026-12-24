@@ -57,8 +57,22 @@ public sealed record SettingRow(string Setting, string Desired, string Effective
 // state, zone, volume and actions, and its settings in sections, each opened as a page of its own (Section). The
 // room comes from the session's snapshots (ClientsViewModel.Update), the device's own settings are read when Device
 // opens. The equalizer is only switched on or off here; its curve and the buttons are set in the web interface.
-public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute) : ObservableObject
+public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute,
+    Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : ObservableObject
 {
+    // Reads end with the page and keep no other request waiting (a scan takes half a minute); the client is asked one at
+    // a time.
+    private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _read = read ?? execute;
+    private readonly SemaphoreSlim _reads = new(1);
+    private Task ReadAsync(Func<MultiroomClient, string, CancellationToken, Task> action) => Client is not { } client ? Task.CompletedTask : _read(async (api, ct) =>
+    {
+        await _reads.WaitAsync(ct);
+        try { await action(api, client, ct); }
+        finally { _reads.Release(); }
+    });
+    // A change goes to the client shown when it was made, whichever is open by the time its turn comes.
+    private Task Change(Func<MultiroomClient, string, CancellationToken, Task> action) =>
+        Client is not { } client ? Task.CompletedTask : execute((api, ct) => action(api, client, ct));
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     public const string Audio = "Audio", Equalizer = "Equalizer", Sync = "Sync & buffer", Device = "Device",
@@ -106,10 +120,10 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [RelayCommand] private void OpenSection(string key)
     {
         Section = key;
-        if (key == Device) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getCpu", "getSsh", "getActive", "getLeds")));
-        if (key == Audio) _ = Loading(execute((api, ct) => ReadFirmwareAsync(api, ct, "getDac", "getAudioProfile")));
+        if (key == Device) _ = Loading(LoadDeviceAsync(), ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getCpu", "getSsh", "getActive", "getLeds")));
+        if (key == Audio) _ = Loading(ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getDac", "getAudioProfile")));
         if (key == Network) _ = OpenNetworkAsync();
-        if (key == Bluetooth) _ = Loading(LoadDeviceAsync(), execute((api, ct) => ReadFirmwareAsync(api, ct, "getBluetooth")));
+        if (key == Bluetooth) _ = Loading(LoadDeviceAsync(), ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getBluetooth")));
         if (key == Listening) _ = Loading(LoadListenersAsync());
         if (key == Equalizer) _ = Loading(Eq.LoadProfilesAsync());
         if (key == Updates && ReadUpdates is { } read) _ = Loading(ReadAndSummarize(read));
@@ -118,7 +132,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     // The settings, then a Wi-Fi scan in the background (only its Scan button waits) where the client has a radio.
     private async Task OpenNetworkAsync()
     {
-        await Loading(execute((api, ct) => ReadFirmwareAsync(api, ct, "getNetwork")));
+        await Loading(ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getNetwork")));
         if (Section == Network && HasNetwork && WifiRadios.Count > 1 && ScanWifiCommand.CanExecute(null)) await ScanWifiCommand.ExecuteAsync(null);
     }
     private int _loads;
@@ -189,6 +203,11 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     {
         if (client != Client)
         {
+            // What still waits to go goes to the client it was set for, and its held values with it.
+            Eq.Leave();
+            var waiting = _sends.Values.ToArray();
+            _sends.Clear(); _heldUntil.Clear();
+            foreach (var (timer, send) in waiting) { timer.Dispose(); _ = send(); }
             Client = client; Section = null; Sections = []; IsRenaming = false; ConfirmForget = false;
             _device.Clear(); DeviceNote = ""; Listeners = []; _live = null; _history.Clear(); _liveSystem = null; _systemHistory.Clear();
             _firmware.Clear(); WifiNetworks = []; FirmwareChanged();
@@ -273,11 +292,11 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     private static bool SameFigure(ClientFigure a, ClientFigure b) => a with { Points = b.Points } == b && a.Points.SequenceEqual(b.Points);
     private static string Label(IReadOnlyList<SettingOption> options, string value) => options.FirstOrDefault(o => o.Value == value)?.Label ?? value;
 
-    private Task PatchAsync(RoomPatch patch) => execute(async (api, ct) => { if (Client is { } client) await api.PatchRoomAsync(client, patch, ct); });
+    private Task PatchAsync(RoomPatch patch) => Change((api, client, ct) => api.PatchRoomAsync(client, patch, ct));
     // A value moved on a slider or with arrows goes a moment after the last move (SendDelay); the room's snapshots
     // leave it alone meanwhile.
     public TimeSpan SendDelay { get; set; } = TimeSpan.FromMilliseconds(600);
-    private readonly Dictionary<string, IDisposable> _sends = [];
+    private readonly Dictionary<string, (IDisposable Timer, Func<Task> Send)> _sends = [];
     private readonly Dictionary<string, long> _heldUntil = [];
     // Waiting to go, and a moment after it went: snapshots read before the server took the value carry the old one.
     private bool Pending(string key) => _sends.ContainsKey(key) || _heldUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until;
@@ -288,11 +307,11 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     {
         if (SendDelay <= TimeSpan.Zero) { _ = send(); return; }
         _heldUntil[key] = Environment.TickCount64 + (long)(SendDelay + LatestValue.Hold + TimeSpan.FromSeconds(1)).TotalMilliseconds;
-        if (_sends.Remove(key, out var waiting)) waiting.Dispose();
-        _sends[key] = Avalonia.Threading.DispatcherTimer.RunOnce(() => { _sends.Remove(key); _ = send(); }, SendDelay);
+        if (_sends.Remove(key, out var waiting)) waiting.Timer.Dispose();
+        _sends[key] = (Avalonia.Threading.DispatcherTimer.RunOnce(() => { _sends.Remove(key); _ = send(); }, SendDelay), send);
     }
     private EqualizerViewModel? _eq;
-    public EqualizerViewModel Eq => _eq ??= new(execute, () => Client);
+    public EqualizerViewModel Eq => _eq ??= new(execute, () => Client, read);
 
     // --- the header ---------------------------------------------------------------------------------------------
     [ObservableProperty] private bool _isRenaming;
@@ -311,29 +330,27 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private bool _confirmForget;
     public string ForgetLabel => Loc.T(ConfirmForget ? "Common.Sure" : "ClientDetail.Forget");
     partial void OnConfirmForgetChanged(bool value) => OnPropertyChanged(nameof(ForgetLabel));
-    [RelayCommand] private Task RejoinAsync() => execute(async (api, ct) => { if (Client is { } c) await api.RejoinRoomAsync(c, ct); });
-    [RelayCommand] private Task WakeAsync() => execute(async (api, ct) => { if (Client is { } c) await api.WakeRoomAsync(c, ct); });
+    [RelayCommand] private Task RejoinAsync() => Change((api, c, ct) => api.RejoinRoomAsync(c, ct));
+    [RelayCommand] private Task WakeAsync() => Change((api, c, ct) => api.WakeRoomAsync(c, ct));
     [RelayCommand] private async Task ForgetAsync()
     {
         if (!CanForget) return;
         if (!ConfirmForget) { ConfirmForget = true; return; }
         ConfirmForget = false;
         var forgotten = false;
-        await execute(async (api, ct) => { if (Client is { } c) { await api.ForgetRoomAsync(c, ct); forgotten = true; } });
+        await Change(async (api, c, ct) => { await api.ForgetRoomAsync(c, ct); forgotten = c == Client; });
         if (forgotten) Closed?.Invoke();
     }
     // The room's own picture: set from a file the view picked, or removed for its art again.
-    public Task SetPictureAsync(byte[] image, string contentType) => execute(async (api, ct) =>
+    public Task SetPictureAsync(byte[] image, string contentType) => Change(async (api, c, ct) =>
     {
-        if (Client is not { } c) return;
         await api.SetRoomImageAsync(c, image, contentType, ct);
-        if (Row?.Room is { } room && Artwork is { } pictures) await room.ReloadPictureAsync(pictures);
+        if (c == Client && Row?.Room is { } room && Artwork is { } pictures) await room.ReloadPictureAsync(pictures);
     });
-    [RelayCommand] private Task RemovePictureAsync() => execute(async (api, ct) =>
+    [RelayCommand] private Task RemovePictureAsync() => Change(async (api, c, ct) =>
     {
-        if (Client is not { } c) return;
         await api.RemoveRoomImageAsync(c, ct);
-        if (Row?.Room is { } room && Artwork is { } pictures) await room.ReloadPictureAsync(pictures);
+        if (c == Client && Row?.Room is { } room && Artwork is { } pictures) await room.ReloadPictureAsync(pictures);
     });
     public ArtworkCache? Artwork { get; set; }
 
@@ -348,7 +365,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [RelayCommand] private async Task RescanAsync()
     {
         var before = _audioDevicesSeen;
-        await execute(async (api, ct) => { if (Client is { } c) await api.RescanAudioAsync(c, ct); });
+        await Change((api, c, ct) => api.RescanAudioAsync(c, ct));
         for (var i = 0; i < 20 && _audioDevicesSeen == before; i++) await Task.Delay(250);
     }
     // The room's own buffer in 500 ms steps from 1 to 11 s, as the client takes them; it refuses, never clamps, a size it
@@ -482,15 +499,19 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     private JsonElement? DeviceOf(string key) => _device.TryGetValue(key, out var value) ? value : null;
 
     // Each read on its own: a device without Bluetooth refuses that one.
-    public Task LoadDeviceAsync() => execute(async (api, ct) =>
+    public Task LoadDeviceAsync() => ReadAsync(async (api, client, ct) =>
     {
-        if (Client is not { } client) return;
         IsDeviceLoading = true;
         try
         {
             foreach (var key in new[] { "network", "leds", "power", "bluetooth" })
-                try { _device[key] = (await api.RoomDeviceAsync(client, key, ct)).Clone(); _deviceErrors.Remove(key); }
-                catch (ApiException e) { _device.Remove(key); _deviceErrors[key] = e.Message; }
+                try
+                {
+                    var answer = (await api.RoomDeviceAsync(client, key, ct)).Clone();
+                    if (client != Client) return;
+                    _device[key] = answer; _deviceErrors.Remove(key);
+                }
+                catch (ApiException e) { if (client != Client) return; _device.Remove(key); _deviceErrors[key] = e.Message; }
         }
         finally { IsDeviceLoading = false; DeviceChanged(); }
     });
@@ -515,10 +536,11 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             nameof(PowerState) }) OnPropertyChanged(property);
         UpdateSummaries();
     }
-    private Task ChangeDeviceAsync(string key, object body) => execute(async (api, ct) =>
+    private Task ChangeDeviceAsync(string key, object body) => Change(async (api, client, ct) =>
     {
-        if (Client is not { } client) return;
-        if (await api.PatchRoomDeviceAsync(client, key, body, ct) is { } answer) _device[key] = answer.Clone();
+        var answer = await api.PatchRoomDeviceAsync(client, key, body, ct);
+        if (client != Client) return;
+        if (answer is { } now) _device[key] = now.Clone();
         DeviceChanged();
     });
     partial void OnSelectedEthernetChanged(SettingOption? value) { if (!_applying && value is not null) _ = ChangeDeviceAsync("network", new { speedMbps = value.Value }); }
@@ -534,11 +556,13 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         SendSoon("power", () => ChangeDeviceAsync("power", HasDeepSleep
             ? new { standbyAfterSeconds = standby, deepSleepAfterSeconds = deep } : new { standbyAfterSeconds = standby }));
     }
-    [RelayCommand] private Task PowerAsync(string action) => execute(async (api, ct) =>
+    [RelayCommand] private Task PowerAsync(string action) => Change(async (api, client, ct) =>
     {
-        if (Client is not { } client) return;
         await api.RoomPowerAsync(client, action, ct);
-        try { _device["power"] = (await api.RoomDeviceAsync(client, "power", ct)).Clone(); } catch (ApiException) { }
+        JsonElement? power = null;
+        try { power = (await api.RoomDeviceAsync(client, "power", ct)).Clone(); } catch (ApiException) { }
+        if (client != Client) return;
+        if (power is { } now) _device["power"] = now;
         DeviceChanged();
     });
     // --- Listening ----------------------------------------------------------------------------------------------
@@ -547,7 +571,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private string _listener = "";
     [ObservableProperty] private SettingOption? _selectedListener;
     private static string ListenerLabel(string name) => name.Length == 0 ? Loc.T("ClientDetail.Household") : name;
-    private Task LoadListenersAsync() => execute(async (api, ct) =>
+    private Task LoadListenersAsync() => _read(async (api, ct) =>
     {
         var names = await api.UserNamesAsync(ct);
         _applying = true;

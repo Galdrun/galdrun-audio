@@ -2267,7 +2267,8 @@ MULTIROOM_TEST(a_stop_drops_what_a_room_holds_and_leaves_a_zone_play_can_restart
     const std::vector<StagedSource> staged = zone->sources();
     CHECK_EQ(staged.size(), 2u);
     const uint64_t base = std::to_underlying(staged[1].timelineStartNs);
-    CHECK_EQ(base, *sourceEnd);
+    // One packet on, so that a room sees the new stream begin.
+    CHECK_EQ(base, *sourceEnd + settings.output.packetDurationMs * 1000000ULL);
 
     // This room begins again at the first position of what was opened, rather
     // than playing out the tail of a track that was stopped.
@@ -2453,6 +2454,43 @@ size_t jumpsIn(SinkState& state, size_t& packets, uint64_t* firstJumpNs = nullpt
 }
 
 } // namespace
+
+MULTIROOM_TEST(a_play_after_a_clip_that_was_sent_whole_begins_with_a_jump)
+{
+    // Everything of the clip went out before the stop. A new stream that
+    // continued it exactly would reach the room as more of the same one.
+    ZoneRig rig(formatOf(), kRate);
+    rig.clock.setNs(50ULL * kNanosecondsPerSecond);
+    auto zone = rig.zone();
+    CHECK_OK(zone->stage(segmentOf("one", "ramp")));
+    CHECK_OK(zone->play());
+
+    const ClientId room("livingroom");
+    const SessionId session = sessionOf(1);
+    CHECK_OK(zone->admit(session, room, offering({formatOf()}), formatOf()));
+    auto sink = connect(*zone, session, room);
+
+    size_t packets = 0;
+    CHECK(waitFor([&] {
+        zone->pump();
+        return zone->state() == ZoneState::Ended && jumpsIn(*sink, packets) == 0 &&
+               packets == kRate / kPacketFrames;
+    }));
+    CHECK_OK(zone->stopPlayback());
+
+    // A play that opens nothing changes nothing about where the next begins.
+    CHECK_OK(zone->stage(segmentOf("gone", "missing")));
+    CHECK(!zone->play());
+
+    CHECK_OK(zone->stage(segmentOf("two", "ramp")));
+    CHECK_OK(zone->play());
+    uint64_t jumpNs = 0;
+    CHECK(waitFor([&] {
+        zone->pump();
+        return jumpsIn(*sink, packets, &jumpNs) == 1;
+    }));
+    CHECK_EQ(jumpNs, std::to_underlying(zone->sources().back().timelineStartNs));
+}
 
 MULTIROOM_TEST(a_cut_connection_keeps_what_belongs_to_the_room_and_the_others_do_not_notice)
 {

@@ -109,12 +109,20 @@ public static class LibraryServiceCollectionExtensions
 // that no longer exists is that file, moved: its row, and so its track id,
 // follows it. A file a pass does not find is hidden, and forgotten once every
 // folder has completed a pass since without finding it. A file that does not probe is
-// recorded with the reason and not probed again until it changes. A folder
-// that cannot be reached keeps what was recorded and is tried again on its
-// next trigger; so does one whose NAS refuses the login.
+// recorded with the reason and not probed again until it changes; one that
+// cannot be read (locked, the share dropped) is left as it was recorded and
+// read again by the next pass. A folder that cannot be reached keeps what was
+// recorded and is tried again on its next trigger; so does one whose NAS
+// refuses the login, and one that had files and now has none, which is what an
+// unmounted share or drive looks like.
 public sealed partial class LibraryIndexer : IHostedService, IDisposable
 {
     private static readonly TimeSpan SettleDelay = TimeSpan.FromMilliseconds(500);
+
+    // A local folder with files that could not be read, or suddenly empty, is
+    // scanned again after this: neither a released lock nor a mount is an
+    // event its watcher sees.
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(5);
 
     private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -412,6 +420,7 @@ public sealed partial class LibraryIndexer : IHostedService, IDisposable
         var known = writer.FilesOf(folder.Root);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int probedCount = 0, movedCount = 0, failedCount = 0, unreadableCount = 0;
+        var retry = false;
         try
         {
             foreach (var file in files.Enumerate())
@@ -459,7 +468,11 @@ public sealed partial class LibraryIndexer : IHostedService, IDisposable
                 var probed = Probe(files, file);
                 if (probed.IsSuccess && probed.Value.ChaptersCut)
                     LogChaptersCut(_log, file.Path, ChapterReader.MaxChapters);
-                writer.Store(folder.Root, file, fingerprint ?? Fingerprint(files, file), probed, folder.Declared);
+                // Not read: nothing about the file is known, so nothing is stored.
+                if (!probed.IsSuccess && probed.Failure.Code == LibraryError.Unreachable)
+                    retry = true;
+                else
+                    writer.Store(folder.Root, file, fingerprint ?? Fingerprint(files, file), probed, folder.Declared);
                 probedCount++;
                 if (probed.IsSuccess)
                 {
@@ -484,6 +497,14 @@ public sealed partial class LibraryIndexer : IHostedService, IDisposable
             return;
         }
 
+        if (seen.Count == 0 && known.Values.Any(f => !f.Missing))
+        {
+            Unreachable(folder, Result.Fail(LibraryError.Unreachable,
+                $"{folder.Root} has no audio files any more; is it mounted? If it was emptied, remove the folder"));
+            RetryLater(folder);
+            return;
+        }
+
         // Not deleted yet: a file moved to another folder is found there by
         // that folder's pass, which may come later.
         var now = DateTime.UtcNow.Ticks;
@@ -497,7 +518,6 @@ public sealed partial class LibraryIndexer : IHostedService, IDisposable
         var cutoff = active.Length == 0 ? 0 : active.Min(f => f.LastPassStarted);
         if (cutoff > 0)
             writer.Purge(cutoff);
-        writer.RemoveOrphans();
         writer.Flush();
         Interlocked.Increment(ref _passes);
         folder.LastPassResult = new LibraryPassResult(seen.Count, unreadableCount, probedCount, movedCount, failedCount,
@@ -509,6 +529,15 @@ public sealed partial class LibraryIndexer : IHostedService, IDisposable
             Raise(folder.Id);
         LogPass(_log, folder.Root, seen.Count, probedCount, movedCount, failedCount, missingCount,
             clock.Elapsed.TotalSeconds);
+        if (retry)
+            RetryLater(folder);
+    }
+
+    // The other folders are polled anyway; a change already settling is sooner.
+    private static void RetryLater(IndexedFolder folder)
+    {
+        if (folder.Type == LibraryFolderType.Local && Volatile.Read(ref folder.Settling) == 0)
+            folder.Timer?.Change(RetryDelay, Timeout.InfiniteTimeSpan);
     }
 
     // Logged once per change of state, by folder: never the login.
@@ -558,6 +587,13 @@ public sealed partial class LibraryIndexer : IHostedService, IDisposable
         }
     }
 
+    // The file could not be read, which says nothing about its bytes. One that
+    // ends too early was read.
+    internal static bool IsReadFailure(Exception e) =>
+        e is (IOException or UnauthorizedAccessException) and not EndOfStreamException;
+
+    // UnreadableFile when its bytes do not probe, Unreachable when they could
+    // not be read.
     private static Result<ProbedTrack, LibraryError> Probe(FolderFiles files, LibraryFile file)
     {
         try
@@ -589,7 +625,8 @@ public sealed partial class LibraryIndexer : IHostedService, IDisposable
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            return Result.Fail(LibraryError.UnreadableFile, $"{e.GetType().Name}: {e.Message}");
+            return Result.Fail(IsReadFailure(e) ? LibraryError.Unreachable : LibraryError.UnreadableFile,
+                $"{e.GetType().Name}: {e.Message}");
         }
     }
 
