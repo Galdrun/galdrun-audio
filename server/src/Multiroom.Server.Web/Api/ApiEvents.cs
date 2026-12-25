@@ -143,6 +143,17 @@ public sealed class ApiEvents : ICoreEventSubscriber, IDisposable
         }
     }
 
+    // The events kept for a reconnect, for the diagnostics export; not the AI
+    // calls, which carry the prompts.
+    public IReadOnlyList<object> Recent()
+    {
+        lock (_lock)
+        {
+            return [.. _recent.Where(e => e.Type != "ai.request")
+                .Select(e => new { e.Id, e.Type, Data = JsonSerializer.Deserialize<JsonElement>(e.Json) })];
+        }
+    }
+
     // On CoreLink's dispatch task: only a TryWrite per subscriber.
     public ValueTask HandleAsync(CoreEvent coreEvent, CancellationToken cancellationToken)
     {

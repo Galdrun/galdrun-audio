@@ -274,6 +274,9 @@ public static partial class ServerHost
         builder.Services.AddSingleton(new BackupOptions(settings.DataDirectory, Version,
             !WindowsServiceHelpers.IsWindowsService()));
         builder.Services.AddSingleton<Backups>();
+        builder.Services.AddSingleton(new DiagnosticsOptions(settings.ConfigPath, settings.DataDirectory, Version,
+            settings.Gui?.Logs ?? []));
+        builder.Services.AddSingleton<DiagnosticsExport>();
         builder.Services.AddSingleton<ApiEndpoint>();
         builder.Services.AddHostedService(services => services.GetRequiredService<ApiEndpoint>());
         // After the API, which it forwards /api to; stopped before it.

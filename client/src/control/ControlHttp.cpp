@@ -3,6 +3,7 @@
 #include "app/SelfUpdate.h"
 #include "discovery/NodeId.h"
 #include "system/TextUtil.h"
+#include "util/Logger.h"
 
 #include <cstdlib>
 #if defined(ESP_PLATFORM)
@@ -21,6 +22,8 @@ const size_t kMaxBodyBytes = 32 * 1024;
 const size_t kMaxUpdateBytes = 32 * 1024 * 1024;
 // A kernel bundle: a Pi 4's kernel and modules are about 32 MB.
 const size_t kMaxKernelUpdateBytes = 96 * 1024 * 1024;
+// GET /api/log: sent from memory, so less than both log files can hold.
+const size_t kMaxLogResponseBytes = 1024 * 1024;
 
 std::string trim(const std::string& text)
 {
@@ -283,6 +286,19 @@ bool serveHttpRequest(std::string& inbox, IControlHandler& handler, std::string&
             if (inputEvents != nullptr)
                 *inputEvents = true;
         }
+        return true;
+    }
+    if (target == "/api/log")
+    {
+        std::string text;
+        if (method != "GET")
+            response = textResponse("405 Method Not Allowed", "use GET");
+        else if (!isTrustedHost(host))
+            response = textResponse("403 Forbidden", "open this page by the client's address");
+        else if (!log::readLogFile(text, kMaxLogResponseBytes))
+            response = textResponse("404 Not Found", "this client writes no log file");
+        else
+            response = textResponse("200 OK", text);
         return true;
     }
     if (target != "/api")

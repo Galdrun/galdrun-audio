@@ -89,6 +89,39 @@ void closeLogFile()
     setLogFile(std::string());
 }
 
+bool readLogFile(std::string& out, size_t maxBytes)
+{
+    out.clear();
+    // Held while reading: on Windows a file open elsewhere cannot be rotated,
+    // and a failed rotation ends file logging.
+    std::lock_guard<std::mutex> lock(sinkMutex());
+    if (g_file == nullptr)
+        return false;
+    for (const std::string& path : {g_path, g_path + ".1"})
+    {
+        if (out.size() >= maxBytes)
+            break;
+        std::FILE* file = fileutil::openFile(path, "rb");
+        if (file == nullptr)
+            continue;
+        std::fseek(file, 0, SEEK_END);
+        const long end = std::ftell(file);
+        const size_t size = end > 0 ? static_cast<size_t>(end) : 0;
+        const size_t room = maxBytes - out.size();
+        const size_t take = size < room ? size : room;
+        std::fseek(file, static_cast<long>(size - take), SEEK_SET);
+        std::string part(take, '\0');
+        part.resize(take > 0 ? std::fread(&part[0], 1, take, file) : 0);
+        std::fclose(file);
+        if (take < size)
+            part.erase(0, part.find('\n') == std::string::npos ? part.size() : part.find('\n') + 1);
+        out.insert(0, part);
+        if (take < size)
+            break;
+    }
+    return true;
+}
+
 bool parseLevel(const std::string& text, LogLevel& out)
 {
     if (text == "error" || text == "ERROR")

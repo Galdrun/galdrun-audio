@@ -6364,6 +6364,37 @@ function backupError(form, message) {
   p.hidden = !message;
 }
 
+// A zip the API makes, saved by the browser under the server's name for it.
+// Not api(): the answer is the zip itself.
+async function downloadZip(path, fallbackName) {
+  const res = await fetch(`/api/v1/${path}`);
+  if (!res.ok) {
+    const d = await res.json().catch(() => null);
+    throw new Error(d?.message ?? `${res.status} ${res.statusText}`);
+  }
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  h('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// Settings › Logging: everything a bug report needs, as one zip. The clients
+// are asked for theirs, so one that does not answer makes it take a while.
+$('#diagnosticsExport').addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  try {
+    await downloadZip('diagnostics', 'galdrun-diagnostics.zip');
+    flash('settings.diagnosticsDownloaded');
+  } catch (err) {
+    flash(err.message, true);
+  } finally {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
+});
+
 async function exportBackup() {
   let catalog;
   try { catalog = await api('GET', 'backup/parts'); } catch (e) { flash(e.message, true); return; }
@@ -6375,16 +6406,7 @@ async function exportBackup() {
     button.disabled = true;
     backupError(form, '');
     try {
-      // Not api(): the answer is the zip itself.
-      const res = await fetch(`/api/v1/backup?parts=${enc(parts.join(','))}`);
-      if (!res.ok) {
-        const d = await res.json().catch(() => null);
-        throw new Error(d?.message ?? `${res.status} ${res.statusText}`);
-      }
-      const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'galdrun-backup.zip';
-      const url = URL.createObjectURL(await res.blob());
-      h('a', { href: url, download: name }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      await downloadZip(`backup?parts=${enc(parts.join(','))}`, 'galdrun-backup.zip');
       dialog.close();
       flash('backup.exported');
     } catch (err) {

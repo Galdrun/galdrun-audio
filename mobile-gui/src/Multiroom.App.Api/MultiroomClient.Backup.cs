@@ -14,11 +14,17 @@ public sealed partial class MultiroomClient
     public async Task<JsonElement> BackupPartsAsync(CancellationToken ct) =>
         (await SendAsync(HttpMethod.Get, "backup/parts", null, ct).ConfigureAwait(false))?.Clone() ?? default;
 
-    public async Task<byte[]> ExportBackupAsync(IEnumerable<string> parts, CancellationToken ct)
+    public Task<byte[]> ExportBackupAsync(IEnumerable<string> parts, CancellationToken ct) =>
+        ZipAsync("backup?parts=" + Escape(string.Join(",", parts)), ct);
+
+    // Everything for a bug report: logs, state and config of the server, the core and every client.
+    public Task<byte[]> DiagnosticsAsync(CancellationToken ct) => ZipAsync("diagnostics", ct);
+
+    private async Task<byte[]> ZipAsync(string path, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(BackupWait);
-        using var request = Request(HttpMethod.Get, "backup?parts=" + Escape(string.Join(",", parts)));
+        using var request = Request(HttpMethod.Get, path);
         using var response = await BackupAsync(request, timeout.Token).ConfigureAwait(false);
         return await BodyAsync(() => response.Content.ReadAsByteArrayAsync(timeout.Token), timeout.Token).ConfigureAwait(false);
     }

@@ -86,6 +86,28 @@ MULTIROOM_TEST(logger_moves_a_full_file_aside_and_starts_a_new_one)
     CHECK(!fileutil::exists(path + ".2"));
 }
 
+MULTIROOM_TEST(logger_reads_back_the_end_of_both_files_in_order)
+{
+    multiroomtest::TempDirectory temp("logger-read");
+    std::string text;
+    CHECK(!log::readLogFile(text, 1000));
+
+    CHECK(log::setLogFile(temp.file("galdrun-client.log"), 200));
+    for (int i = 0; i < 20; ++i)
+        MULTIROOM_ERROR("line %d of the log", i);
+    CHECK(log::readLogFile(text, 100000));
+    const size_t earlier = text.find("line 17 of");
+    CHECK(earlier != std::string::npos);
+    CHECK(text.find("line 19 of") > earlier);
+
+    // Cut: only whole lines, the last ones.
+    CHECK(log::readLogFile(text, 100));
+    CHECK(text.size() <= 100);
+    CHECK(text.find("line 19 of") != std::string::npos);
+    CHECK(text.find("ERROR") < text.find("line"));
+    log::closeLogFile();
+}
+
 MULTIROOM_TEST(logger_stops_file_growth_when_rotation_fails)
 {
     multiroomtest::TempDirectory temp("logger-rotate-failure");

@@ -255,6 +255,15 @@
        <TextBlock Classes="label" Text="{vm:Tr Settings.LogLevel}" />
        <ListBox Classes="segments" ItemsSource="{Binding LogLevels}" SelectedItem="{Binding SelectedLogLevel}" AutomationProperties.Name="{vm:Tr Settings.LogLevel}" />
       </StackPanel></Border>
+      <!-- Everything for a bug report as a zip (GET diagnostics), saved as a backup is. -->
+      <Border Classes="setting"><StackPanel Spacing="10">
+       <TextBlock Text="{vm:Tr Settings.SaveDiagnosticsHint}" Classes="note" />
+       <StackPanel Orientation="Horizontal" Spacing="12">
+        <Button x:Name="ExportDiagnosticsButton" Classes="action" Margin="0" Content="{vm:Tr Settings.SaveDiagnostics}" Click="ExportDiagnostics" IsEnabled="{Binding !IsDiagnosticsBusy}" />
+        <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsDiagnosticsBusy}" />
+       </StackPanel>
+       <TextBlock Text="{Binding DiagnosticsNote}" Classes="note warn" IsVisible="{Binding DiagnosticsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel></Border>
      </StackPanel>
 
      <!-- Backup: the server's data, the core's audio settings and every room's as a zip file, and back. Two rows, each

@@ -3,7 +3,9 @@
 // A browser on the control port: the settings page at "/" and the control
 // protocol at "POST /api", one request per connection. POST /api/update is
 // the server's upload of a client release (app/SelfUpdate.h): the body is the
-// package, X-Galdrun-Sha256 its hash, the answer that of the update command. Every other path,
+// package, X-Galdrun-Sha256 its hash, the answer that of the update command. GET
+// /api/log answers the end of the log file as text, for the server's diagnostics
+// export; 404 without a log file. Every other path,
 // /api/settings among them, is 404: the page tells this server from the
 // ESP32's port-80 one by that answer.
 //

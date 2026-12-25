@@ -98,6 +98,8 @@ web interface.
   again while no save waits and no popup is open.
 - Settings → Listeners adds and removes the household's listeners (`users`; removing asks whether
   their marks move to the household or are deleted). A room's listener stays on its client page.
+- Settings → Logging & diagnostics saves the server's diagnostics zip (`GET diagnostics`,
+  `ExportDiagnosticsAsync`) through the same save picker as a backup.
 - Settings → Backup (`SettingsViewModel.Backup.cs`, `MultiroomClient.Backup.cs`), as the web
   interface's, as two rows (Save a backup, Restore a backup), each a page of its own
   (`BackupPage`; back returns to the rows, `ShellViewModel.GoBack` asks `CloseBackupPage` first):

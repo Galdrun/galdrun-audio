@@ -16,10 +16,23 @@ public partial class SettingsView : UserControl
     private async void ExportBackup(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsViewModel model || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanSave: true } storage) return;
-        if (await model.ExportBackupAsync() is not { } zip) return;
+        if (await model.ExportBackupAsync() is { } zip)
+            await SaveZipAsync(storage, zip, "Settings.SaveBackupTitle", "galdrun-backup", model.BackupSaved, note => model.BackupNote = note);
+    }
+
+    // Logging → Save diagnostics: as a backup.
+    private async void ExportDiagnostics(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel model || TopLevel.GetTopLevel(this)?.StorageProvider is not { CanSave: true } storage) return;
+        if (await model.ExportDiagnosticsAsync() is { } zip)
+            await SaveZipAsync(storage, zip, "Settings.SaveDiagnosticsTitle", "galdrun-diagnostics", model.DiagnosticsSaved, note => model.DiagnosticsNote = note);
+    }
+
+    private static async Task SaveZipAsync(IStorageProvider storage, byte[] zip, string title, string name, Action<string> saved, Action<string> failed)
+    {
         var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = Loc.T("Settings.SaveBackupTitle"), SuggestedFileName = $"galdrun-backup-{DateTime.Now:yyyyMMdd-HHmm}.zip", DefaultExtension = "zip",
+            Title = Loc.T(title), SuggestedFileName = $"{name}-{DateTime.Now:yyyyMMdd-HHmm}.zip", DefaultExtension = "zip",
             FileTypeChoices = [Zip], ShowOverwritePrompt = true,
         });
         if (file is null) return;
@@ -27,9 +40,9 @@ public partial class SettingsView : UserControl
         {
             await using (var stream = await file.OpenWriteAsync())
                 await stream.WriteAsync(zip);
-            model.BackupSaved(file.Name);
+            saved(file.Name);
         }
-        catch (IOException ex) { model.BackupNote = Loc.T("Common.CouldNotSaveFile", ex.Message); }
+        catch (IOException ex) { failed(Loc.T("Common.CouldNotSaveFile", ex.Message)); }
     }
 
     // Backup → Import: the file picked is read whole and shown to the server, which says what it holds.

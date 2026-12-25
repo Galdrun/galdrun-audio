@@ -321,6 +321,14 @@ Keep ownership straight when changing settings:
   path; albums, artists and books by name.
   A new store table or data file belongs in `Backups.Definitions`, and in
   `Backups.LibraryParts` if it refers to the library.
+- Diagnostics (`Web/Api/DiagnosticsExport.cs`, `ApiEndpoint.Diagnostics.cs`):
+  `GET /api/v1/diagnostics` answers a zip for a bug report: the logs of
+  `gui.logs` and the server's own (with `.1`), the config, the live server and
+  core views, the last API events, and per client its beacon, its answers to
+  read-only commands and its log (`GET /api/log` on its control port).
+  Invariants: a failing part is a line in `manifest.json`'s `problems`, never
+  a failed export; no credential store goes in, config secrets are blanked by
+  key name (`ConfigSecretKey`: a new secret key must match it).
 - Configuration is JSON -> `GALDRUN_` environment -> CLI. Unknown keys fail;
   add keys to `ServerOptions` and resolve/validate in `ConfigLoader`. Explicit
   `--config` must exist; absent it, loader looks for executable-adjacent

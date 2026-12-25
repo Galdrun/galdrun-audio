@@ -64,8 +64,30 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     {
         if (key == Proposals) _ = AfterAi(Shell.ProviderSettings.OpenProposalsAsync());
         else if (key == AiDefaults) _ = AfterAi(Shell.ProviderSettings.LoadAiAsync());
+        else if (key == Logging) DiagnosticsNote = "";
         else if (key == Backup) { BackupPage = null; _ = LoadBackupPartsAsync(); }
     }
+    // Logging: the server's diagnostics zip; null (and a note) when it could not be made. The view saves it.
+    [ObservableProperty] private string _diagnosticsNote = "";
+    [ObservableProperty] private bool _isDiagnosticsBusy;
+    public async Task<byte[]?> ExportDiagnosticsAsync()
+    {
+        byte[]? zip = null;
+        DiagnosticsNote = "";
+        IsDiagnosticsBusy = true;
+        try
+        {
+            await Query(async (api, ct) =>
+            {
+                try { zip = await api.DiagnosticsAsync(ct); }
+                catch (ApiException e) { DiagnosticsNote = e.Message; }
+            });
+        }
+        finally { IsDiagnosticsBusy = false; }
+        return zip;
+    }
+    public void DiagnosticsSaved(string name) => DiagnosticsNote = Loc.T("Backup.Saved", name);
+
     private async Task AfterAi(Task read) { await read; UpdateSummaries(); }
 
     private Task Patch(string path, object body, HttpMethod? method = null) =>

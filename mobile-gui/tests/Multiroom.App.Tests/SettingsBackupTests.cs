@@ -107,6 +107,26 @@ public sealed class SettingsBackupTests
         Assert.Equal("not a backup: the file is not a zip", settings.BackupNote);
     }
 
+    // Settings → Logging: the server's diagnostics zip, or why there is none.
+    [AvaloniaFact]
+    public async Task Diagnostics_are_the_servers_zip_or_a_note()
+    {
+        var refused = false;
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => Task.FromResult(
+            r.RequestUri!.AbsolutePath != "/api/v1/diagnostics" || refused
+                ? FakeHttp.Json("""{"error":"notFound","message":"no route"}""", HttpStatusCode.NotFound)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([80, 75, 3, 4]) })));
+        var shell = new ShellViewModel(preferencesPath: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        var settings = new SettingsViewModel(a => a(api, Ct), shell);
+        Assert.Equal([80, 75, 3, 4], await settings.ExportDiagnosticsAsync());
+        Assert.Equal(("", false), (settings.DiagnosticsNote, settings.IsDiagnosticsBusy));
+        settings.DiagnosticsSaved("d.zip");
+        Assert.Contains("d.zip", settings.DiagnosticsNote, StringComparison.Ordinal);
+        refused = true;
+        Assert.Null(await settings.ExportDiagnosticsAsync());
+        Assert.NotEqual("", settings.DiagnosticsNote);
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);

@@ -183,6 +183,12 @@ exclusive device. Phone and card clocks are not locked: the 500 ms ring drops or
 underruns rarely. BlueZ, pairing and bluez-alsa are image services
 (Connector 3: `hardware/buildroot/board/connector3/ram/galdrun-bluetooth`).
 
+## Log over HTTP
+
+`GET /api/log` on the control port answers the end (at most 1 MiB) of the log
+file and its `.1` (`log::readLogFile`), for the server's diagnostics export;
+404 when the client runs without `--log-file` (always on the ESP32).
+
 ## Self update
 
 `src/app/SelfUpdate.cpp` with the shipped updaters

@@ -1874,13 +1874,13 @@ public sealed partial class ApiTests : IAsyncDisposable
     // --- helpers --------------------------------------------------------------
 
     // `api` is added to the api section, `sections` to the file's top level.
-    private async Task StartAsync(string api = "", string sections = "", Action<IServiceCollection>? services = null)
+    private async Task StartAsync(string api = "", string sections = "", Action<IServiceCollection>? services = null, string logs = "")
     {
         Directory.CreateDirectory(Path.Combine(_dir.Path, "music"));
         await File.WriteAllBytesAsync(Path.Combine(_dir.Path, "music", "broken.flac"), [1, 2, 3], Ct);
         var config = _dir.Write("server.json", $$"""
             { "dataDirectory": "data", "artwork": { "musicBrainz": false }, "core": { "port": {{_core.Port}}, "discoveryPort": 0 }, "media": { "port": 0 },
-              "api": { "port": 0, "searchTimeout": "00:00:00.300" {{api}} }, "gui": { "port": 0 },
+              "api": { "port": 0, "searchTimeout": "00:00:00.300" {{api}} }, "gui": { "port": 0 {{logs}} },
               "library": { "folders": [ { "path": "music" } ] } {{sections}} }
             """);
         var builder = ServerHost.CreateBuilder(["--config", config], TextWriter.Null).Value;

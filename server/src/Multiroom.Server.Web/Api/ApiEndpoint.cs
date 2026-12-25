@@ -89,6 +89,7 @@ public sealed partial class ApiEndpoint(
     ClientUpdates clientUpdates,
     ServerUpdates serverUpdates,
     Backups backups,
+    DiagnosticsExport diagnostics,
     ILoggerFactory loggerFactory) : IHostedService, IAsyncDisposable
 {
     public const int DefaultLimit = 20;
@@ -177,6 +178,7 @@ public sealed partial class ApiEndpoint(
         MapMcp(app);
         MapTimedPlays(app);
         MapBackup(app);
+        MapDiagnostics(app);
     }
 
     // The token before anything else; afterwards, any error answer the
@@ -217,10 +219,13 @@ public sealed partial class ApiEndpoint(
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(header), _authorization);
     }
 
-    private async Task<IResult> StatusAsync(HttpContext context)
+    private async Task<IResult> StatusAsync(HttpContext context) =>
+        Json(await StatusViewAsync(context.RequestAborted).ConfigureAwait(false));
+
+    private async Task<object> StatusViewAsync(CancellationToken ct)
     {
         var model = link.Model.Current;
-        return Json(new
+        return new
         {
             version = Version,
             core = new
@@ -242,7 +247,7 @@ public sealed partial class ApiEndpoint(
                 indexer = indexer.Status,
                 smb = new { sessionsPerServer = Library.Smb.SmbSessions.SessionsPerServer, servers = folders.Sessions.Status },
             },
-            providers = await search.ProvidersAsync(withRoot: false, context.RequestAborted).ConfigureAwait(false),
+            providers = await search.ProvidersAsync(withRoot: false, ct).ConfigureAwait(false),
             addIns = AddInsStatus(),
             ai = new
             {
@@ -260,7 +265,7 @@ public sealed partial class ApiEndpoint(
                 },
             },
             events = events.Status,
-        });
+        };
     }
 
     private Task StreamAsync(HttpContext context)

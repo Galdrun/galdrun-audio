@@ -40,6 +40,10 @@ const long kMaxLogFileBytes = 1024 * 1024;
 bool setLogFile(const std::string& path, long maxBytes = kMaxLogFileBytes);
 void closeLogFile();
 
+// The end of the log file, with the rotated "<path>.1" before it, at most
+// maxBytes and starting at a whole line. False without a log file.
+bool readLogFile(std::string& out, size_t maxBytes);
+
 bool parseLevel(const std::string& text, LogLevel& out);
 const char* levelName(LogLevel level);
 

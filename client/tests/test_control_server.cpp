@@ -2,6 +2,7 @@
 
 #include "control/ControlServer.h"
 #include "discovery/NodeId.h"
+#include "util/Logger.h"
 #include "net/Socket.h" // not a public header; the test drives it directly
 
 #include <atomic>
@@ -357,6 +358,29 @@ bool startsWith(const std::string& text, const char* prefix)
 }
 
 } // namespace
+
+MULTIROOM_TEST(control_server_answers_the_log_file)
+{
+    net::Library library;
+    CountingHandler handler;
+    ControlServer server;
+    std::string error;
+    CHECK(server.start("127.0.0.1", 0, handler, error));
+    const auto get = [&server](const std::string& host) {
+        return httpExchange(server.boundPort(), "GET /api/log HTTP/1.1\r\nHost: " + host + "\r\n\r\n");
+    };
+
+    CHECK(startsWith(get("127.0.0.1"), "HTTP/1.1 404 "));
+    multiroomtest::TempDirectory temp("control-log");
+    CHECK(log::setLogFile(temp.file("client.log")));
+    MULTIROOM_ERROR("worth sending");
+    const std::string answer = get("127.0.0.1");
+    CHECK(startsWith(answer, "HTTP/1.1 200 OK\r\n"));
+    CHECK(answer.find("worth sending") != std::string::npos);
+    CHECK(startsWith(get("evil.example"), "HTTP/1.1 403 "));
+    log::closeLogFile();
+    server.stop();
+}
 
 MULTIROOM_TEST(control_server_serves_the_page_to_a_browser)
 {
