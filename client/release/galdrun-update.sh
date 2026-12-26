@@ -70,6 +70,9 @@ install_package() {
     version=$(LD_LIBRARY_PATH="$source/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$source/galdrun-client" --version 2>&1) ||
         { say "the new client does not start: $version"; return 1; }
 
+    # On disk before the swap: a power cut after it must not leave the renamed
+    # files empty -- a damaged client cannot roll itself back.
+    sync
     mkdir "$work/previous"
     : > "$work/installed"
     for path in "$source"/* "$source"/.[!.]*; do
@@ -102,4 +105,5 @@ case $action in
         exit 2
         ;;
 esac
+sync
 exec "$binary" "$@"

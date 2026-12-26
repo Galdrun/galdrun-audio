@@ -101,7 +101,7 @@ public sealed partial class ServerUpdates : IDisposable
                         (ReleasePackages.IsNewer(latest.Version, _options.ServerVersion) ||
                          (core is not null && ReleasePackages.IsNewer(latest.Version, core.Version)));
         return new ServerUpdateView(_options.ServerVersion, core?.Version, _options.Target, reason is null, reason,
-            latest?.Tag, available, RestartRequested);
+            latest?.Tag, available, _gate.CurrentCount == 0); // held while updating and until the restart
     }
 
     public async Task<Result<ServerUpdateView, UpdateError>> UpdateAsync(CancellationToken ct)
@@ -130,7 +130,8 @@ public sealed partial class ServerUpdates : IDisposable
             if (!installed.IsSuccess)
                 return installed.Failure;
 
-            var restarted = await _link.SendAsync(new CoreRestart(), ct).ConfigureAwait(false);
+            // The files are swapped: no longer cancelled half-way.
+            var restarted = await _link.SendAsync(new CoreRestart(), CancellationToken.None).ConfigureAwait(false);
             if (!restarted.IsSuccess)
             {
                 installed.Value.ForEach(s => s.Restore());
@@ -245,6 +246,9 @@ public sealed partial class ServerUpdates : IDisposable
                     .ConfigureAwait(false) is { } coreProblem)
                 return Result.Fail(UpdateError.Failed, $"the new core does not start here: {coreProblem}");
 
+            // On disk before the swap: a power cut after it must not leave the
+            // renamed files empty.
+            SyncDisks();
             swaps.Add(new Swap(_options.ServerDirectory));
             swaps[^1].Install(newServer, []);
             swaps.Add(new Swap(coreDirectory));
@@ -262,6 +266,7 @@ public sealed partial class ServerUpdates : IDisposable
                     Path.GetFileName(Path.TrimEndingDirectorySeparator(coreDirectory)),
                 ]);
             }
+            SyncDisks();
             return swaps;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -276,6 +281,16 @@ public sealed partial class ServerUpdates : IDisposable
             TryDelete(coreStaged);
         }
     }
+
+    private static void SyncDisks()
+    {
+        if (!OperatingSystem.IsWindows())
+            Sync();
+    }
+
+    [DllImport("libc", EntryPoint = "sync")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static extern void Sync();
 
     private static string Executable(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
 

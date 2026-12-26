@@ -85,9 +85,18 @@ unsupported() {
     esac
 }
 
+# The Pi image mounts its boot partition read-only (board/rpi/overlay/etc/fstab).
 mounted_boot=
+remounted_boot=
 mount_boot() {
-    grep -q " $boot " /proc/mounts && return 0
+    case $(awk -v boot="$boot" '$2 == boot { print $4 }' /proc/mounts) in
+        '') ;;
+        ro|ro,*)
+            mount -o remount,rw "$boot" || return 1
+            remounted_boot=1
+            return 0 ;;
+        *) return 0 ;;
+    esac
     mount -t vfat "$bootdev" "$boot" || return 1
     mounted_boot=1
 }
@@ -95,6 +104,7 @@ mount_boot() {
 unmount_boot() {
     sync
     if [ -n "$mounted_boot" ]; then umount "$boot"; mounted_boot=; fi
+    if [ -n "$remounted_boot" ]; then mount -o remount,ro "$boot"; remounted_boot=; fi
 }
 
 # Writes a file into the MTD partition of that name and reads it back.
@@ -165,7 +175,7 @@ commit() {
         slot=$(trial_value slot)
         mount_boot || { failed "cannot mount $bootdev"; return 1; }
         prefixed_config "$slot" "$boot/config.txt.new" && sync && mv "$boot/config.txt.new" "$boot/config.txt" ||
-            { failed 'cannot write config.txt'; return 1; }
+            { unmount_boot; failed 'cannot write config.txt'; return 1; }
         rm -f "$boot/tryboot.txt"
         # The image's own kernel files from before the slots: room for the
         # next slot. The other slot stays as the previous kernel.

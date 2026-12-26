@@ -23,6 +23,7 @@ def sha256(path):
 def verify(images, board, target):
     require(board in ('rpi1', 'rpi3', 'rpi4', 'rpi5'), 'Unknown Pi board')
     modern = board in ('rpi4', 'rpi5')
+    require((target / 'usr/sbin/galdrun-supervise').stat().st_mode & 0o111, 'Client supervisor is not executable')
     require((target / 'usr/sbin/galdrun-restart').stat().st_mode & 0o111, 'Restart helper is not executable')
     require('audio-profile-scanned.txt' in (target / 'etc/init.d/S41galdrun-audio-profile').read_text(),
             'Missing profile-change audio rescan on boot')

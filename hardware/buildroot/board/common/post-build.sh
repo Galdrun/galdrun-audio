@@ -59,7 +59,8 @@ chmod 0700 "$target/root"
 find "$target/etc/init.d" -type f -name 'S*' -exec chmod 0755 {} +
 chmod 0755 "$target/usr/sbin/raumfeld-network" "$target/usr/sbin/raumfeld-hardware-check"
 chmod 0755 "$target/usr/sbin/raumfeld-wifi-scan" "$target/usr/sbin/raumfeld-ssh" "$target/etc/init.d/S50sshd"
-chmod 0755 "$target/usr/sbin/galdrun-restart" "$target/usr/sbin/galdrun-device-id" "$target/usr/sbin/galdrun-kernel-update"
+chmod 0755 "$target/usr/sbin/galdrun-restart" "$target/usr/sbin/galdrun-device-id" "$target/usr/sbin/galdrun-kernel-update" \
+    "$target/usr/sbin/galdrun-supervise"
 # Bluetooth from a USB adapter (S41galdrun-bluetooth), with Connector 3's helper.
 install -m 0755 "$project/board/connector3/ram/galdrun-bluetooth" "$target/usr/sbin/galdrun-bluetooth"
 printf 'RADIO=usb\n' > "$target/etc/galdrun-bluetooth.conf"

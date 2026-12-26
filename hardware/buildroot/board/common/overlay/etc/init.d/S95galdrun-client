@@ -3,11 +3,16 @@ set -eu
 umask 077
 binary=/opt/galdrun-client/galdrun-client
 pidfile=/run/galdrun-client.pid
+# galdrun-supervise starts the client again after a crash.
+supervisor=/run/galdrun-client-supervisor.pid
 export LD_LIBRARY_PATH=/opt/galdrun-client/lib
 export XDG_CONFIG_HOME=/etc
 
+alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
+
 start() {
-    if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then return 0; fi
+    if alive "$supervisor" || alive "$pidfile"; then return 0; fi
+    rm -f "$supervisor" "$pidfile"
     mkdir -p /etc/galdrun
     if [ ! -f /etc/galdrun/client.json ]; then
         /usr/sbin/galdrun-device-id seed /opt/galdrun-client/client-default.json /etc/galdrun/client.json
@@ -16,12 +21,22 @@ start() {
     if grep -q ' /run/log tmpfs ' /proc/mounts; then
         set -- --log-file /run/log/galdrun-client.log
     fi
-    start-stop-daemon -S -b -m -p "$pidfile" -x "$binary" -- \
+    start-stop-daemon -S -b -m -p "$supervisor" -x /usr/sbin/galdrun-supervise -- "$pidfile" "$binary" \
         --config /etc/galdrun/client.json --audio-cache /etc/galdrun/audio_devices.json \
         "$@"
+    # Until the client's PID is known, for a status or stop right after.
+    for attempt in $(seq 1 50); do
+        [ ! -s "$pidfile" ] || return 0
+        sleep 0.1
+    done
+    echo 'Audio client did not start' >&2
+    return 1
 }
 
 stop() {
+    # First, so it does not start the client again.
+    if alive "$supervisor"; then kill "$(cat "$supervisor")" 2>/dev/null || :; fi
+    rm -f "$supervisor"
     [ -f "$pidfile" ] || return 0
     pid=$(cat "$pidfile")
     if ! kill -0 "$pid" 2>/dev/null; then rm -f "$pidfile"; return 0; fi

@@ -59,19 +59,20 @@ public sealed partial class ApiEndpoint
                     b => link.SendAsync(new ClientPower(client, b.Action), c.RequestAborted))));
         // The room's client version and the newest package for it; POST
         // uploads that package to the client, which restarts into it
-        // (ClientUpdates). 409 when there is nothing newer.
+        // (ClientUpdates). 409 when there is nothing newer. An update goes on
+        // when the app that asked for it is closed.
         app.MapGet("/api/v1/rooms/{client}/update", async (string client, HttpContext c) =>
             Answer(await clientUpdates.GetAsync(client, c.RequestAborted).ConfigureAwait(false)));
         // Every present client's version and update, for the clients list.
         app.MapGet("/api/v1/clients/updates", (Delegate)(async (HttpContext c) =>
             Answer(await clientUpdates.ListAsync(c.RequestAborted).ConfigureAwait(false))));
         app.MapPost("/api/v1/rooms/{client}/update", async (string client, HttpContext c) =>
-            Answer(await clientUpdates.UpdateAsync(client, c.RequestAborted).ConfigureAwait(false)));
+            Finished(c, await clientUpdates.UpdateAsync(client, app.Lifetime.ApplicationStopping).ConfigureAwait(false)));
         // A Buildroot appliance's newest kernel bundle (the "kernel" of the
         // update view): the device writes it and reboots. 409 when there is
         // nothing newer or the last one is still on trial.
         app.MapPost("/api/v1/rooms/{client}/kernel-update", async (string client, HttpContext c) =>
-            Answer(await clientUpdates.UpdateKernelAsync(client, c.RequestAborted).ConfigureAwait(false)));
+            Finished(c, await clientUpdates.UpdateKernelAsync(client, app.Lifetime.ApplicationStopping).ConfigureAwait(false)));
         // Phase 39: a room that is not connected, gone for good -- a dead
         // device, or one that came back under another id. 409 conflict while
         // it is connected. Its image goes with it.
@@ -259,6 +260,17 @@ public sealed partial class ApiEndpoint
 
     private static Failure<CoreError>? Refused<T>(Result<T, CoreError> answer) =>
         answer.IsSuccess ? null : answer.Failure;
+
+    // An update's answer; its failure is logged when nobody waits for it any more.
+    private IResult Finished<T>(HttpContext c, Result<T, UpdateError> result)
+    {
+        if (!result.IsSuccess && c.RequestAborted.IsCancellationRequested)
+            LogUpdateFailed(_log, c.Request.Path, result.Failure.Detail);
+        return Answer(result);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Path}: {Detail}")]
+    private static partial void LogUpdateFailed(ILogger logger, string path, string detail);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "room {Client} forgotten, but its image could not be removed: {Detail}")]
     private static partial void LogImageNotRemoved(ILogger log, string client, string detail);

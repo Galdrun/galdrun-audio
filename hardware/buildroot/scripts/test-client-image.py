@@ -42,11 +42,15 @@ if '-K' in sys.argv:
 else:
  assert not (r/'running').exists(), 'Duplicate client or restart before shutdown'
  (r/'running').touch()
+ assert str(r/'run/galdrun-client-supervisor.pid') in sys.argv
+ (r/'run/galdrun-client-supervisor.pid').write_text('999999')
  (r/'run/galdrun-client.pid').write_text('999999')
  with (r/'starts').open('a') as f: f.write(json.dumps({'args':sys.argv,'env':dict(os.environ)})+'\\n')
 ''')
     source = (project / "board/common/overlay/etc/init.d/S95galdrun-client").read_text()
     source = source.replace("/proc/mounts", str(mounts))
+    executable(commands / "device-id", '#!/bin/sh\ncp "$2" "$3"\n')
+    source = source.replace("/usr/sbin/galdrun-device-id", str(commands / "device-id"))
     for name in ("/opt", "/run", "/etc"):
         source = source.replace(name + "/", str(root / name[1:]) + "/")
     source = source.replace("XDG_CONFIG_HOME=/etc", f"XDG_CONFIG_HOME={root / 'etc'}")
@@ -86,6 +90,30 @@ else:
     assert "--log-file" not in record["args"], "Missing log mount must disable file logging"
     run("stop")
     print("PASS: single client start, private config, slow restart, stale PID and config preservation")
+
+
+def test_supervise(root):
+    """A crashed client starts again; a clean exit or a SIGTERM ends the supervisor."""
+    commands = root / "commands"
+    commands.mkdir()
+    executable(commands / "sleep", "#!/bin/sh\nexit 0\n")
+    executable(commands / "logger", "#!/bin/sh\nexit 0\n")
+    script = project / "board/common/overlay/usr/sbin/galdrun-supervise"
+    pidfile = root / "pid"
+    client = root / "client"
+    for last in ("exit 0", "kill -TERM $$"):
+        runs = root / "runs"
+        runs.write_text("")
+        executable(client, f'''#!/bin/sh
+[ "$(cat "{pidfile}")" = $$ ] || exit 0
+echo "$*" >> "{runs}"
+case $(wc -l < "{runs}") in 1) exit 1 ;; 2) kill -SEGV $$ ;; *) {last} ;; esac
+''')
+        subprocess.run(["sh", str(script), str(pidfile), str(client), "--config", "a b"], check=True, timeout=10,
+                       env=dict(os.environ, PATH=f"{commands}:{os.environ['PATH']}"))
+        assert runs.read_text() == "--config a b\n" * 3, runs.read_text()
+        assert not pidfile.exists()
+    print("PASS: supervisor restarts a crashed client, not a stopped one")
 
 
 def test_installer(root):
@@ -211,4 +239,7 @@ with tempfile.TemporaryDirectory(prefix="connector2-client-image-") as directory
     service.mkdir()
     installer.mkdir()
     test_service(service)
+    supervise = root / "supervise"
+    supervise.mkdir()
+    test_supervise(supervise)
     test_installer(installer)

@@ -45,7 +45,7 @@ def verify(directory):
         require(b"-s = log output to syslog" in supplicant,
                 "wpa_supplicant lacks the -s syslog option used by the network supervisor")
         for name in ("opt/galdrun-client/galdrun-client", "etc/init.d/S95galdrun-client",
-                     "usr/sbin/raumfeld-status-leds", "etc/init.d/S02raumfeld-led-boot",
+                     "usr/sbin/galdrun-supervise", "usr/sbin/raumfeld-status-leds", "etc/init.d/S02raumfeld-led-boot",
                      "usr/sbin/raumfeld-captive-portal",
                      "etc/init.d/S96raumfeld-status-leds"):
             require(name in members, f"Required file absent: {name}")

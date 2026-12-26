@@ -29,6 +29,13 @@ Implemented 2026-12-18 (uncommitted at time of writing, base 0535d02). Docs: `ha
 - [open] First C3 USB install hung after INSTALL COMPLETE (user power-cycled); not reproduced on the second install; no UART capture of the hang. Suspect: installer DT has no PSCI node (watchdog restart) while persistent restarts via PSCI
 - [status] Host tests + C2/C3 hardware OTA; Pi tryboot untested on hardware (`scripts/test-kernel-update.py`, client/server/mobile tests); no hardware qualification yet
 
+- [fix] 2026-12-26 (uncommitted, base fb96864) Pi kernel OTA always failed with "cannot write the boot partition": fstab mounts /boot ro and `mount_boot` did not remount. `galdrun-kernel-update` now remounts rw and back to ro; `test-kernel-update.py` runs the Pi case with a ro boot. Pi images built before this need a reflash (updater is not updated by OTA)
+- [fix] 2026-12-26 `galdrun-update.sh` and `ServerUpdates.cs` sync before and after swapping files (power cut left empty files)
+
+- [decision] 2026-12-26 (uncommitted, base fb96864) Appliance clients run under `/usr/sbin/galdrun-supervise PIDFILE CLIENT ARGS` (S95galdrun-client on C2/Pi, init.sh and raumfeld-suspend on C3): any exit but 0 or SIGTERM starts the client again after 5 s, which triggers the update rollback. PIDFILE stays the client's own PID; S95 stops the supervisor first. Part of the firmware, not delivered by OTA; untested on hardware
+- [decision] 2026-12-26 Server: updates run on when the requesting app closes (`ApplicationStopping`, not `RequestAborted`), one per client at a time; unsettled client answers cached 10 s, not 10 min; downloads delete older ones for the same target
+- [open] Server/core update still has no automatic rollback when the new version crashes after `--version` passed (user postponed 2026-12-26)
+
 ## Relations
 - part_of [[Buildroot Firmware Platform]]
 - related_to [[Raumfeld Connector 3]]

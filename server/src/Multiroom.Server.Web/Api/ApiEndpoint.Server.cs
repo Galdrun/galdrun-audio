@@ -33,7 +33,7 @@ public sealed partial class ApiEndpoint
         app.MapGet("/api/v1/server/update", (Delegate)(async (HttpContext c) =>
             Json(await serverUpdates.GetAsync(c.RequestAborted).ConfigureAwait(false))));
         app.MapPost("/api/v1/server/update", (Delegate)(async (HttpContext c) =>
-            Answer(await serverUpdates.UpdateAsync(c.RequestAborted).ConfigureAwait(false))));
+            Finished(c, await serverUpdates.UpdateAsync(app.Lifetime.ApplicationStopping).ConfigureAwait(false))));
         // Look for new releases now: the server, client and kernel release lists (kept an hour) are read again from
         // GitHub at the next GET server/update, clients/updates or rooms/{client}/update; at most once a minute. 204.
         app.MapPost("/api/v1/updates/check", () =>

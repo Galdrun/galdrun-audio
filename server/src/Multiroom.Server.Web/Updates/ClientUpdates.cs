@@ -59,6 +59,8 @@ public sealed partial class ClientUpdates : IDisposable
     // What a client answered, for the clients list; asked again sooner when
     // its beacon names another version.
     private static readonly TimeSpan ClientFor = TimeSpan.FromMinutes(10);
+    // One that did not answer, updates or is on trial: soon another answer.
+    private static readonly TimeSpan UnsettledFor = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ClientPatience = TimeSpan.FromSeconds(5);
 
     private readonly ClientUpdatesOptions _options;
@@ -70,6 +72,8 @@ public sealed partial class ClientUpdates : IDisposable
     private readonly ReleasePackages _packages;
     private readonly ReleasePackages _kernels;
     private readonly Dictionary<string, Kept> _kept = [];
+    // The clients an update is on its way to.
+    private readonly HashSet<string> _updating = [];
 
     // View is null for a client that could not say (too old, unreachable).
     private sealed record Kept(ClientUpdateView? View, string? BeaconVersion, DateTimeOffset Until);
@@ -141,6 +145,7 @@ public sealed partial class ClientUpdates : IDisposable
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
         patience.CancelAfter(ClientPatience);
         ClientUpdateView? view = null;
+        var settled = false;
         try
         {
             var info = await CallAsync(new Target(client.Address, client.ControlPort), "getUpdate", patience.Token)
@@ -148,13 +153,15 @@ public sealed partial class ClientUpdates : IDisposable
             if (info.IsSuccess)
                 view = await ViewOfAsync(client.Client, info.Value, info.Value.Updating, patience.Token)
                     .ConfigureAwait(false);
+            settled = view is { Updating: false, Trial: false, Kernel: not { Trial: true } } ||
+                      (!info.IsSuccess && info.Failure.Code == UpdateError.Unavailable); // too old to say
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // Too slow: left out, and not asked again until ClientFor passes.
+            // Too slow: left out for now.
         }
         lock (_kept)
-            _kept[client.Client] = new Kept(view, client.ClientVersion, DateTimeOffset.UtcNow + ClientFor);
+            _kept[client.Client] = new Kept(view, client.ClientVersion, DateTimeOffset.UtcNow + (settled ? ClientFor : UnsettledFor));
         return view;
     }
 
@@ -176,7 +183,44 @@ public sealed partial class ClientUpdates : IDisposable
         return await ViewOfAsync(client, info.Value, info.Value.Updating, ct).ConfigureAwait(false);
     }
 
-    public async Task<Result<ClientUpdateView, UpdateError>> UpdateAsync(string client, CancellationToken ct)
+    public Task<Result<ClientUpdateView, UpdateError>> UpdateAsync(string client, CancellationToken ct) =>
+        OnceAsync(client, () => SendClientAsync(client, ct));
+
+    // The newest kernel bundle for the appliance's board goes to the client,
+    // which hands it to the firmware: it writes the kernel and reboots.
+    public Task<Result<ClientUpdateView, UpdateError>> UpdateKernelAsync(string client, CancellationToken ct) =>
+        OnceAsync(client, () => SendKernelAsync(client, ct));
+
+    // An update goes on without the app that asked for it, so a second request
+    // for the same client can come meanwhile.
+    private async Task<Result<ClientUpdateView, UpdateError>> OnceAsync(string client,
+        Func<Task<Result<ClientUpdateView, UpdateError>>> update)
+    {
+        lock (_updating)
+        {
+            if (!_updating.Add(client))
+                return Result.Fail(UpdateError.Conflict, $"{client}: an update is already running");
+        }
+        Forget(client);
+        try
+        {
+            return await update().ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_updating)
+                _updating.Remove(client);
+            Forget(client);
+        }
+    }
+
+    private bool IsUpdating(string client)
+    {
+        lock (_updating)
+            return _updating.Contains(client);
+    }
+
+    private async Task<Result<ClientUpdateView, UpdateError>> SendClientAsync(string client, CancellationToken ct)
     {
         var found = await FindAsync(client, ct).ConfigureAwait(false);
         if (!found.IsSuccess)
@@ -222,14 +266,11 @@ public sealed partial class ClientUpdates : IDisposable
         {
             _gate.Release();
         }
-        Forget(client);
         LogUpdating(_log, client, info.Value.Version, latest.Tag);
         return await ViewOfAsync(client, info.Value, updating: true, ct).ConfigureAwait(false);
     }
 
-    // The newest kernel bundle for the appliance's board goes to the client,
-    // which hands it to the firmware: it writes the kernel and reboots.
-    public async Task<Result<ClientUpdateView, UpdateError>> UpdateKernelAsync(string client, CancellationToken ct)
+    private async Task<Result<ClientUpdateView, UpdateError>> SendKernelAsync(string client, CancellationToken ct)
     {
         var found = await FindAsync(client, ct).ConfigureAwait(false);
         if (!found.IsSuccess)
@@ -267,7 +308,6 @@ public sealed partial class ClientUpdates : IDisposable
         {
             _gate.Release();
         }
-        Forget(client);
         LogUpdatingKernel(_log, client, kernel.Version, latest.Tag);
         return await ViewOfAsync(client, info.Value, updating: true, ct).ConfigureAwait(false);
     }
@@ -285,7 +325,7 @@ public sealed partial class ClientUpdates : IDisposable
         }
         return new ClientUpdateView(client, info.Version, info.Target, info.Supported, info.Reason, latest?.Tag,
             info.Supported && latest is not null && ReleasePackages.IsNewer(latest.Version, info.Version), info.Trial,
-            updating, kernel);
+            updating || IsUpdating(client), kernel);
     }
 
     // --- the client --------------------------------------------------------

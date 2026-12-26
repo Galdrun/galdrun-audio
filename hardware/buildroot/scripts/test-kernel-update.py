@@ -46,7 +46,13 @@ class Device:
             'flash_erase': ': > "$2"',
             'nandwrite': 'cat "$4" > "$3"',
             'nanddump': 'cat "$8" > "$7"',
-            'mount': f'echo mount >> {log}',
+            # remount,rw / remount,ro as on the Pi: a read-only boot refuses writes.
+            'mount': f'''case "$2" in
+    remount,rw) from=ro to=rw mode=755 ;;
+    remount,ro) from=rw to=ro mode=555 ;;
+    *) echo mount >> {log}; exit 0 ;;
+esac
+chmod "$mode" "$3" && sed -i "s/vfat $from/vfat $to/" {root}/mounts''',
             'umount': ':',
             'sleep': '[ "$1" = 1 ] && exec /bin/sleep 1; exit 0',
             'client': f'echo client "$@" >> {log}',
@@ -73,6 +79,9 @@ class Device:
         env = dict(os.environ, PATH=f'{self.root}/bin:{os.environ["PATH"]}', FAKE_RELEASE=release)
         result = subprocess.run(['sh', str(self.script), *args], env=env, capture_output=True, text=True, timeout=20)
         return result
+
+    def boot_is_read_only(self):
+        return 'vfat ro' in (self.root / 'mounts').read_text()
 
     def calls(self):
         path = self.root / 'calls'
@@ -125,6 +134,9 @@ with tempfile.TemporaryDirectory(prefix='galdrun-kernel-pi-') as temp:
     (boot / 'bcm2711-rpi-4-b.dtb').write_bytes(b'old dtb')
     (boot / 'start4.elf').write_bytes(b'firmware')
     (device.root / 'modules/6.12.112-galdrun').mkdir()
+    # As the image's fstab mounts it.
+    (device.root / 'mounts').write_text(f'/dev/root / ext4 rw 0 0\nboot {boot} vfat ro,nosuid 0 0\n')
+    boot.chmod(0o555)
     package = device.root / 'package.tar.gz'
     files = {'boot/Image': b'new', 'boot/bcm2711-rpi-4-b.dtb': b'dtb', 'boot/overlays/README': b'',
              'lib/modules/6.12.112-galdrun1/a.ko': b'm'}
@@ -134,6 +146,7 @@ with tempfile.TemporaryDirectory(prefix='galdrun-kernel-pi-') as temp:
     assert (boot / 'a/Image').read_bytes() == b'new' and (boot / 'a/overlays/README').exists()
     assert (boot / 'tryboot.txt').read_text().splitlines()[0] == 'os_prefix=a/'
     assert 'os_prefix' not in (boot / 'config.txt').read_text()
+    assert device.boot_is_read_only()
 
     # Trial boot of the new kernel, confirmed before the timer: config.txt takes the slot.
     (device.root / 'calls').unlink()
@@ -146,6 +159,7 @@ with tempfile.TemporaryDirectory(prefix='galdrun-kernel-pi-') as temp:
     assert not (boot / 'tryboot.txt').exists() and not (boot / 'Image').exists()
     assert not (boot / 'bcm2711-rpi-4-b.dtb').exists() and (boot / 'start4.elf').exists()
     assert device.status('6.12.112-galdrun1')['trial'] == '0'
+    assert device.boot_is_read_only()
 
     # The next kernel goes to slot b/; it does not start, so the firmware boots a/ again.
     sha = bundle(package, 'raspberrypi-rpi4', '6.12.112-galdrun2', {**files, 'lib/modules/6.12.112-galdrun2/a.ko': b'm'})
@@ -167,5 +181,7 @@ with tempfile.TemporaryDirectory(prefix='galdrun-kernel-pi-') as temp:
     assert device.run('6.12.112-galdrun1', 'boot').returncode == 0
     assert device.status('6.12.112-galdrun1')['error'] == \
         'kernel 6.12.112-galdrun2 reached no server session; 6.12.112-galdrun1 runs again'
+    assert device.boot_is_read_only()
+    boot.chmod(0o755)  # the temporary folder's cleanup
 
 print('PASS: kernel update on Connector 2 NAND, Pi tryboot slots with confirm, fallback and timeout')

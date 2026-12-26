@@ -83,6 +83,7 @@ kill() {{
     fi
 }}
 nohup() {{
+    [ "$1" != /usr/sbin/galdrun-supervise ] || shift 2
     trace "start $1"
     case "$1" in */galdrun-client) touch "$taskroot/run/pid-111";;
         */galdrun-status-leds) touch "$taskroot/run/pid-222";; esac

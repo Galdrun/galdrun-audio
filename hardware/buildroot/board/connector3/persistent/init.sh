@@ -83,7 +83,8 @@ done
 [ -S /run/galdrun-connector3-mcu.sock ] || failed 'MCU audio initialization failed; client not started'
 export LD_LIBRARY_PATH=/opt/galdrun-client/lib
 /usr/sbin/galdrun-status-leds /settings/client.json >/run/status-leds.log 2>&1 &
-/opt/galdrun-client/galdrun-client --config /settings/client.json \
+/usr/sbin/galdrun-supervise /run/galdrun-client.pid \
+    /opt/galdrun-client/galdrun-client --config /settings/client.json \
     --audio-cache /settings/audio_devices.json --log-file /run/galdrun-client.log \
     >/run/galdrun-client-console.log 2>&1 &
 while :; do /bin/sh; sleep 1; done

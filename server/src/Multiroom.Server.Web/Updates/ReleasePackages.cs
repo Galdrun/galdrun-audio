@@ -27,11 +27,14 @@ internal sealed record DownloadedPackage(string Path, string Sha256);
 // The release archives of one kind (galdrun-<kind>-v1.2.3-<target>.tar.gz or
 // .zip; a kernel bundle's version has a fourth number, its Galdrun revision): the GitHub releases (listed at most hourly) plus the ones dropped into
 // the directory by hand, which win over a release of the same version. A
-// downloaded archive is kept in the directory, one folder per release tag.
+// downloaded archive is kept in the directory, one folder per release tag,
+// until a newer one for the same target is there.
 internal sealed partial class ReleasePackages
 {
     private static readonly TimeSpan ReleasesFor = TimeSpan.FromHours(1);
     private static readonly TimeSpan FailedReleasesFor = TimeSpan.FromMinutes(5);
+    // A download that gets nothing for this long has stalled.
+    private static readonly TimeSpan DownloadPatience = TimeSpan.FromMinutes(1);
 
     private readonly string _directory;
     private readonly Uri _releasesUrl;
@@ -168,7 +171,7 @@ internal sealed partial class ReleasePackages
                     response.EnsureSuccessStatusCode();
                     var file = File.Create(part);
                     await using (file.ConfigureAwait(false))
-                        await response.Content.CopyToAsync(file, ct).ConfigureAwait(false);
+                        await CopyAsync(response.Content, file, ct).ConfigureAwait(false);
                 }
                 var sha = await HashAsync(part, ct).ConfigureAwait(false);
                 if (package.Sha256 is not null && sha != package.Sha256)
@@ -186,12 +189,57 @@ internal sealed partial class ReleasePackages
                 File.Delete(path);
                 return Result.Fail(UpdateError.Failed, $"{package.Name}: the kept copy is damaged; try again");
             }
+            if (package.LocalPath is null)
+                DeleteOlder(package);
             return new DownloadedPackage(path, hash);
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException
-                                      or TaskCanceledException && !ct.IsCancellationRequested)
+                                      or OperationCanceledException && !ct.IsCancellationRequested)
         {
             return Result.Fail(UpdateError.Unavailable, $"{package.Name}: {e.Message}");
+        }
+    }
+
+    private static async Task CopyAsync(HttpContent content, FileStream file, CancellationToken ct)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        patience.CancelAfter(DownloadPatience);
+        var stream = await content.ReadAsStreamAsync(patience.Token).ConfigureAwait(false);
+        await using (stream.ConfigureAwait(false))
+        {
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(buffer, patience.Token).ConfigureAwait(false)) > 0)
+            {
+                await file.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                patience.CancelAfter(DownloadPatience);
+            }
+        }
+    }
+
+    // The downloads of older releases for the same target, partial ones too.
+    // Packages dropped in by hand are not in a release's folder and stay.
+    private void DeleteOlder(ReleasePackage package)
+    {
+        try
+        {
+            foreach (var folder in Directory.EnumerateDirectories(_directory).ToList())
+            {
+                foreach (var path in Directory.EnumerateFiles(folder).ToList())
+                {
+                    var name = Path.GetFileName(path);
+                    var match = _name.Match(name.EndsWith(".part", StringComparison.Ordinal) ? name[..^5] : name);
+                    if (match.Success && match.Groups[3].Value == package.Target &&
+                        VersionOf(match.Groups[2].Value) is { } version && version < package.Version)
+                        File.Delete(path);
+                }
+                if (!Directory.EnumerateFileSystemEntries(folder).Any())
+                    Directory.Delete(folder);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Left for the next download.
         }
     }
 

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Keeps the client running: galdrun-supervise PIDFILE CLIENT [ARGUMENTS...]
+# A client that crashes starts again, which is also what rolls back an update
+# whose new client does not run (client/include/app/SelfUpdate.h). A clean exit
+# or a SIGTERM is a stop on purpose and ends this too. PIDFILE holds the
+# client's own PID, which it keeps through an update.
+set -u
+pidfile=$1
+shift
+while :; do
+    sh -c 'echo $$ > "$0"; exec "$@"' "$pidfile" "$@"
+    code=$?
+    case $code in 0|143) break ;; esac
+    logger -t galdrun-supervise "the client ended with exit code $code; starting it again"
+    sleep 5
+done
+rm -f "$pidfile"

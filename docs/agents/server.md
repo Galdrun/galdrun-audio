@@ -268,7 +268,7 @@ Keep ownership straight when changing settings:
 - Client updates: `Web/Updates/ClientUpdates.cs` behind
   `GET/POST /api/v1/rooms/{client}/update`, and `GET /api/v1/clients/updates`
   for the clients list (each client asked at most every 10 min, sooner when
-  its beacon version changes; 5 s per client, silent ones left out). The server lists GitHub releases
+  its beacon version changes, after 10 s while it updates, is on trial or did not answer; 5 s per client, silent ones left out). The server lists GitHub releases
   (cached 1 h) plus packages dropped into `<dataDirectory>/client-updates/`,
   downloads the asset for the client's `target`, checks GitHub's published
   SHA-256, and uploads it to the client's control port (`POST /api/update`,
@@ -276,7 +276,8 @@ Keep ownership straight when changing settings:
   A client whose `getUpdate` names an `image` (ESP32 boards:
   `galdrun-client.bin`, target = board name) gets only that entry of the
   `.zip`, with the entry's own SHA-256. Clients never reach the Internet; client side: [client.md](client.md),
-  Self update. Version comparison uses the release tag against the client's
+  Self update. An update runs on when its request is aborted (one per client at a time);
+  a download deletes the older ones for its target. Version comparison uses the release tag against the client's
   CMake `project(VERSION)`, so bump that for every release. The release list,
   local packages and checked downloads are `Web/Updates/ReleasePackages.cs`,
   shared with the server update. A Buildroot appliance's `getUpdate` also
