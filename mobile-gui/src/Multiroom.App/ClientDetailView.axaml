@@ -62,6 +62,17 @@
      </DataTemplate></ItemsControl.ItemTemplate>
     </ItemsControl>
     <TextBlock Text="{Binding OfflineNote}" Classes="note warn" IsVisible="{Binding HasOfflineNote}" />
+    <!-- Switched off: nothing but switching it on again. -->
+    <Border Classes="setting" IsVisible="{Binding IsInactive}">
+     <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="4">
+       <TextBlock Text="{vm:Tr Common.Active}" FontWeight="SemiBold" />
+       <TextBlock Text="{vm:Tr ClientDetail.OffTheClientPlaysNothingAnd}" Classes="note" />
+       <TextBlock Text="{Binding FirmwareNote}" Classes="note warn" IsVisible="{Binding FirmwareNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+      <ToggleSwitch x:Name="ActivateSwitch" Grid.Column="1" IsChecked="{Binding ClientActive}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{vm:Tr ClientDetail.ClientActive}" />
+     </Grid>
+    </Border>
     <StackPanel Spacing="16" IsVisible="{Binding HasRoom}">
      <!-- The room's own volume and mute, as on the Clients page. -->
      <Grid ColumnDefinitions="*,Auto,Auto" IsEnabled="{Binding Row.CanSetVolume, FallbackValue=False}">
@@ -76,11 +87,8 @@
        </Grid>
       </Button>
      </Grid>
-     <!-- The room's actions as icons, as the Clients page's: rejoin, wake, picture, remove picture, forget (asks once). -->
+     <!-- The room's actions as icons, as the Clients page's: wake, picture, remove picture, forget (asks once). -->
      <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button Classes="mute" Command="{Binding RejoinCommand}" IsEnabled="{Binding CanRejoin}" AutomationProperties.Name="{vm:Tr ClientDetail.Rejoin}" ToolTip.Tip="{vm:Tr ClientDetail.Rejoin}">
-       <Path Classes="speaker" Data="M 16.5,10 A 6.5,6.5 0 1,1 14.6,5.4 M 15,1.5 L 15,5.5 L 11,5.5" />
-      </Button>
       <Button Classes="mute" Command="{Binding WakeCommand}" IsVisible="{Binding CanWake}" AutomationProperties.Name="{vm:Tr ClientDetail.Wake}" ToolTip.Tip="{vm:Tr ClientDetail.Wake}">
        <Path Classes="speaker" Data="M 10,2 L 10,9 M 5.5,5 A 7,7 0 1,0 14.5,5" />
       </Button>

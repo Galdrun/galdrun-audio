@@ -85,6 +85,9 @@ public sealed partial class MultiroomClient : IDisposable
                 HttpStatusCode.Forbidden => "Access was refused. Check the account credentials.",
                 HttpStatusCode.NotFound => "This item no longer exists. Refresh the page.",
                 HttpStatusCode.Gone => "This media is no longer available.",
+                // Why a client or its room refused ("Kitchen is disabled"); refused values are BadRequest, never this.
+                HttpStatusCode.ServiceUnavailable when error is { Error: "unavailable", Message.Length: > 0 }
+                    && request.RequestUri!.AbsolutePath.Contains("/api/v1/rooms/", StringComparison.Ordinal) => error.Message,
                 HttpStatusCode.ServiceUnavailable => "The server or source is temporarily unavailable. Try again.",
                 HttpStatusCode.BadRequest => "The server rejected the supplied values. Check the form and try again.",
                 _ => "The server could not complete the request."

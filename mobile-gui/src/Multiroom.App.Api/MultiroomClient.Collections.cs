@@ -87,8 +87,6 @@ public sealed partial class MultiroomClient
         SendAsync(HttpMethod.Patch, $"rooms/{Escape(client)}/inputs/{Escape(input)}", gestures, ct);
     public Task<JsonElement?> PatchRoomAsync(string client, RoomPatch patch, CancellationToken ct) =>
         SendAsync(HttpMethod.Patch, $"rooms/{Escape(client)}", patch, ct);
-    public Task<JsonElement?> RejoinRoomAsync(string client, CancellationToken ct) =>
-        SendAsync(HttpMethod.Post, $"rooms/{Escape(client)}/rejoin", null, ct);
     // A room that is not connected, gone for good (server phase 39).
     public Task<JsonElement?> ForgetRoomAsync(string client, CancellationToken ct) =>
         SendAsync(HttpMethod.Delete, $"rooms/{Escape(client)}", null, ct);

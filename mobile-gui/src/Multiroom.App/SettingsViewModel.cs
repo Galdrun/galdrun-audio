@@ -328,11 +328,8 @@ public sealed partial class SettingsViewModel : SectionedViewModel
     private void SendRestartChoice(string key, object? value)
     {
         if (_loading || value is null) return;
-        _ = Execute(async (api, ct) =>
-        {
-            try { await api.SendJsonAsync(HttpMethod.Patch, "core/audio", new Dictionary<string, object> { [key] = value }, ct); }
-            finally { ApplyAudio((await api.JsonAsync("core/audio", CancellationToken.None)).Clone()); }
-        });
+        _ = ChooseAsync("audio", (api, ct) => api.SendJsonAsync(HttpMethod.Patch, "core/audio", new Dictionary<string, object> { [key] = value }, ct),
+            async (api, _) => ApplyAudio((await api.JsonAsync("core/audio", CancellationToken.None)).Clone()));
     }
     // Restarts the core so it uses what was saved; asked once more first.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestartLabel))] private bool _confirmRestart;

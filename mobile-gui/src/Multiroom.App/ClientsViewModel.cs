@@ -60,7 +60,14 @@ public sealed partial class ClientsViewModel : ObservableObject
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
     public bool IsEmpty => Clients.Count == 0;
 
-    public void Apply(PlaybackSnapshot snapshot) { _rooms = snapshot.Rooms; Update(); }
+    public void Apply(PlaybackSnapshot snapshot)
+    {
+        var gone = _rooms.Any(r => snapshot.Rooms.All(n => n.Client != r.Client));
+        _rooms = snapshot.Rooms; Update();
+        // Forgotten or switched off: which, the core says.
+        if (gone && _shown) _ = ReadDiscoveredAsync();
+    }
+    private bool _shown;
     public void Reset()
     {
         _reading?.Cancel(); _reading = null;
@@ -69,6 +76,7 @@ public sealed partial class ClientsViewModel : ObservableObject
     }
     public void SetShown(bool shown)
     {
+        _shown = shown;
         if (shown) { _poll.Start(PollInterval); _ = ReadDiscoveredAsync(); return; }
         _poll.Stop(); _reading?.Cancel(); _reading = null;
     }
@@ -154,7 +162,9 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
     [ObservableProperty] private UpdateRow? _update;
     [ObservableProperty] private UpdateRow? _kernelUpdate;
     [ObservableProperty] private bool _canSetVolume;
-    // here, pending (pointed here, no session), none, elsewhere or unknown.
+    // Switched off (its page's Active): in the list only to be switched on again.
+    [ObservableProperty] private bool _inactive;
+    // here, pending (pointed here, no session), none, elsewhere, inactive or unknown.
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Attached), nameof(AttachLabel))] private string _state = "unknown";
     [ObservableProperty] private bool _canAttach;
     [ObservableProperty] private bool _canForget;
@@ -180,13 +190,15 @@ public sealed partial class ClientRow(string id, Func<Func<MultiroomClient, Canc
         }
         Room?.Apply(r!);
         CanSetVolume = Text(a?.VolumeControl, "effective") != "disabled";
-        var (state, brush, text) = c is not null ? Attachment(c)
+        // Its room is back before the next look at who is heard.
+        Inactive = c is { Active: false } && r is null;
+        var (state, brush, text) = Inactive ? ("inactive", Muted, Loc.T("Clients.Inactive")) : c is not null ? Attachment(c)
             : a?.Connected == true ? ("here", Good, Loc.T("Clients.AttachedHere")) : ("unknown", Muted, Loc.T("Clients.NotHeard"));
         State = state;
         (ReachBrush, ReachLabel) = a?.Connected == true || c?.Connected == true ? (Good, Loc.T("Clients.Connected"))
-            : c is { Present: true } ? (Warn, Loc.T("Clients.ReachableNotHere")) : (Muted, Loc.T("Clients.NotReachable"));
+            : Inactive ? (Muted, Loc.T("Clients.Inactive")) : c is { Present: true } ? (Warn, Loc.T("Clients.ReachableNotHere")) : (Muted, Loc.T("Clients.NotReachable"));
         if (state != "elsewhere") ConfirmAttach = false;
-        CanAttach = (c is not null || Attached) && c is not { Present: false };
+        CanAttach = !Inactive && (c is not null || Attached) && c is not { Present: false };
         CanForget = r is not null ? a?.Connected != true : c is { Present: false };
         if (!CanForget) ConfirmForget = false;
         var system = a?.System;

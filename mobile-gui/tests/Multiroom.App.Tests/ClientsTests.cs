@@ -81,6 +81,39 @@ public sealed class ClientsTests
         Assert.Null(vm.Clients.Single(c => c.Name == "Attic").Update); // Not online: not asked.
     }
 
+    // One switched off is listed, inactive, its page only its Active switch; on again, its room and sections are back.
+    [Fact]
+    public async Task An_inactive_client_can_only_be_switched_on_again()
+    {
+        var active = false; var sent = new List<string>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
+        {
+            if (r.Method == HttpMethod.Get)
+                return FakeHttp.Json($$"""{"clients":[{"client":"USB / DAC","address":"10.0.0.9","present":true,"connected":false,"server":"core","attachedHere":true,"name":"Kitchen","active":{{(active ? "true" : "false")}}}],"forgotten":0}""");
+            var body = await r.Content!.ReadAsStringAsync(ct);
+            if (body.Contains("setActive", StringComparison.Ordinal)) { sent.Add(body); active = true; }
+            return FakeHttp.Json($$$"""{"client":"USB / DAC","answer":{"active":{{{(active ? "true" : "false")}}}}}""");
+        }));
+        var vm = new ClientsViewModel(a => a(api, Ct), () => api);
+        vm.Apply(new([], [Room() with { Name = "Kitchen" }]));
+        vm.OpenDetail("USB / DAC"); vm.DetailShown = true;
+        vm.Detail.OpenSectionCommand.Execute(ClientDetailViewModel.Device);
+        vm.Apply(new([], [])); // Switched off: the server hides its room.
+        await vm.ReadDiscoveredAsync();
+        var row = Assert.Single(vm.Clients); var detail = vm.Detail;
+        Assert.True(row.Inactive); Assert.Equal(["inactive"], row.Chips.Select(c => c.Text)); Assert.Equal("inactive", row.ReachLabel);
+        Assert.False(row.CanAttach); Assert.False(row.CanForget); Assert.False(row.HasRoom);
+        Assert.True(detail.IsInactive); Assert.True(detail.IsOverview); Assert.Empty(detail.Sections); Assert.False(detail.HasOfflineNote);
+        Assert.False(detail.ClientActive); Assert.Empty(sent);
+
+        detail.ClientActive = true;
+        for (var i = 0; i < 100 && sent.Count == 0; i++) await Task.Delay(10, Ct);
+        Assert.Contains("\"active\":true", Assert.Single(sent));
+        vm.Apply(new([], [Room() with { Name = "Kitchen" }])); // Its room is back before the clients are read again.
+        Assert.False(row.Inactive); Assert.False(detail.IsInactive); Assert.True(detail.ClientActive); Assert.NotEmpty(detail.Sections);
+        Assert.Single(sent);
+    }
+
     [Fact]
     public async Task Discovery_failure_is_quiet()
     {

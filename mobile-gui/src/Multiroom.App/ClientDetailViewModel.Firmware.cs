@@ -81,7 +81,11 @@ public sealed partial class ClientDetailViewModel
         FirmwareNote = string.Join("\n", refused);
         FirmwareChanged();
     }
-    private Task FirmwareAsync(string command, object? parameters, params string[] reread) => Change(async (api, client, ct) =>
+    private Task FirmwareAsync(string command, object? parameters, params string[] reread) =>
+        Change((api, client, ct) => SendFirmwareAsync(api, client, ct, command, parameters, reread));
+    private void ChooseFirmware(string choice, string command, object parameters, params string[] reread) =>
+        _ = ChooseAsync(choice, (api, client, ct) => SendFirmwareAsync(api, client, ct, command, parameters, reread), FirmwareChanged, TimeSpan.Zero);
+    private async Task SendFirmwareAsync(MultiroomClient api, string client, CancellationToken ct, string command, object? parameters, string[] reread)
     {
         var answer = await api.ClientControlAsync(client, command, parameters, ct);
         if (client != Client) return;
@@ -90,7 +94,7 @@ public sealed partial class ClientDetailViewModel
             if (ClientRow.Property(answer, key) is not null) _firmware["get" + char.ToUpperInvariant(key[0]) + key[1..]] = answer;
         if (reread.Length > 0) await ReadFirmwareAsync(api, client, ct, reread);
         else FirmwareChanged();
-    });
+    }
 
     private bool _firmwareApplying;
     private void FirmwareChanged()
@@ -284,14 +288,15 @@ public sealed partial class ClientDetailViewModel
         var answer = FirmwareOf("getCpu");
         var cpu = ClientRow.Property(answer, "cpu");
         var defaultMhz = ClientRow.Number(cpu, "defaultMhz");
+        var picked = Pending("cpu") ? CpuSpeed?.Value : null; // Before the list is set anew, which clears it.
         CpuSpeeds = ClientRow.Flag(answer, "supported") == true && ClientRow.Property(cpu, "frequenciesMhz") is { ValueKind: JsonValueKind.Array } f
             ? [.. f.EnumerateArray().Select(x => x.GetDouble()).Select(mhz => new SettingOption($"{mhz:0}", $"{mhz:0} MHz" + (mhz == defaultMhz ? " ·" : "")))]
             : [];
-        CpuSpeed = ClientRow.Flag(cpu, "configured") == false ? null : CpuSpeeds.FirstOrDefault(o => o.Value == $"{ClientRow.Number(cpu, "mhz"):0}");
+        CpuSpeed = picked is not null ? CpuSpeeds.FirstOrDefault(o => o.Value == picked) : ClientRow.Flag(cpu, "configured") == false ? null : CpuSpeeds.FirstOrDefault(o => o.Value == $"{ClientRow.Number(cpu, "mhz"):0}");
         CpuNote = cpu is null ? "" : Loc.T("Fw.RunningAt", $"{ClientRow.Number(cpu, "currentMhz"):0}") + (ClientRow.Flag(cpu, "configured") == false ? Loc.T("Fw.FirmwareDecides", ClientRow.Text(cpu, "governor")) : "")
             + (defaultMhz is { } d ? Loc.T("Fw.DefaultMhz", $"{d:0}") : "");
     }
-    partial void OnCpuSpeedChanged(SettingOption? value) { if (!_firmwareApplying && value is not null) _ = FirmwareAsync("setCpu", new { mhz = int.Parse(value.Value, System.Globalization.CultureInfo.InvariantCulture) }); }
+    partial void OnCpuSpeedChanged(SettingOption? value) { if (!_firmwareApplying && value is not null) ChooseFirmware("cpu", "setCpu", new { mhz = int.Parse(value.Value, System.Globalization.CultureInfo.InvariantCulture) }); }
 
     [ObservableProperty] private bool _hasSsh;
     [ObservableProperty] private bool _sshOn;
@@ -371,9 +376,9 @@ public sealed partial class ClientDetailViewModel
     [ObservableProperty] private bool _clientActive = true;
     private void ApplyActive()
     {
-        if (FirmwareOf("getActive") is { } a) ClientActive = ClientRow.Flag(a, "active") != false;
+        if (!Pending("active")) ClientActive = FirmwareOf("getActive") is { } a ? ClientRow.Flag(a, "active") != false : !IsInactive;
     }
-    partial void OnClientActiveChanged(bool value) { if (!_firmwareApplying) _ = FirmwareAsync("setActive", new { active = value }, "getActive"); }
+    partial void OnClientActiveChanged(bool value) { if (!_firmwareApplying) ChooseFirmware("active", "setActive", new { active = value }, "getActive"); }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RestartLabel))] private bool _confirmRestart;
     public string RestartLabel => Loc.T(ConfirmRestart ? "Fw.SureRestart" : "Fw.Restart");
     [RelayCommand] private Task RestartClientAsync()

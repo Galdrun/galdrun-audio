@@ -129,7 +129,7 @@ public sealed partial class ClientUpdates : IDisposable
         // Once, before the clients ask for them.
         await _packages.ReleasedAsync(ct).ConfigureAwait(false);
         await _kernels.ReleasedAsync(ct).ConfigureAwait(false);
-        var views = await Task.WhenAll(listed.Value.Clients.Where(c => c.Present)
+        var views = await Task.WhenAll(listed.Value.Clients.Where(c => c.Present && c.Active)
             .Select(c => KeptAsync(c, ct))).ConfigureAwait(false);
         return views.OfType<ClientUpdateView>().ToList();
     }
@@ -346,7 +346,7 @@ public sealed partial class ClientUpdates : IDisposable
         var listed = await _link.SendAsync(new GetDiscoveredClients(), ct).ConfigureAwait(false);
         if (!listed.IsSuccess)
             return Result.Fail(UpdateError.Unavailable, listed.Failure.ToString());
-        var found = listed.Value.Clients.FirstOrDefault(c => c.Client == client && c.Present);
+        var found = listed.Value.Clients.FirstOrDefault(c => c.Client == client && c.Present && c.Active);
         return found is null
             ? Result.Fail(UpdateError.NotFound, $"no recent beacon from {client}")
             : new Target(found.Address, found.ControlPort);

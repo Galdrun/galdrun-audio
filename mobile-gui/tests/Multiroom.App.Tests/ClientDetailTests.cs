@@ -54,7 +54,7 @@ public sealed class ClientDetailTests
         Assert.Equal(1, opened); Assert.Equal("kitchen-1", detail.Client); Assert.Equal("Kitchen", detail.Heading);
         Assert.Equal(["Audio", "Equalizer", "Sync & buffer", "Device", "Updates", "Network", "Bluetooth", "Listening", "Capabilities", "Diagnostics"], detail.Sections.Select(s => s.Key));
         Assert.Equal("System default (USB DAC) · Bit-perfect", detail.Sections[0].Summary);
-        Assert.True(detail.CanRejoin); Assert.False(detail.CanForget);
+        Assert.False(detail.CanForget);
         detail.OpenSectionCommand.Execute(ClientDetailViewModel.Audio);
         Assert.True(detail.IsAudio); Assert.Equal("Audio", detail.Heading);
         Assert.Equal(["", "hw:0", "hw:1"], detail.AudioDevices.Select(o => o.Value));
@@ -73,6 +73,17 @@ public sealed class ClientDetailTests
         // A snapshot keeps the page on the same client and section.
         clients.Apply(new([], [Room() with { Name = "Küche" }]));
         Assert.True(detail.IsAudio); Assert.Equal("Küche", detail.Row?.Name);
+    }
+
+    [Fact]
+    public async Task A_refused_client_setting_says_why()
+    {
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            { Content = new StringContent("{\"error\":\"unavailable\",\"message\":\"kitchen-1 is disabled\"}", System.Text.Encoding.UTF8, "application/json") })));
+        var refused = await Assert.ThrowsAsync<ApiException>(() => api.ClientControlAsync("kitchen-1", "setCpu", new { mhz = 792 }, Ct));
+        Assert.Equal("kitchen-1 is disabled", refused.Message);
+        refused = await Assert.ThrowsAsync<ApiException>(() => api.ZonesAsync(Ct));
+        Assert.StartsWith("The server or source", refused.Message);
     }
 
     [Fact]
@@ -351,7 +362,7 @@ public sealed class ClientDetailTests
         clients.Apply(new([], [Room(connected: false)]));
         clients.OpenDetail("kitchen-1");
         var detail = clients.Detail; var closed = 0; detail.Closed += () => closed++;
-        Assert.True(detail.CanForget); Assert.False(detail.CanRejoin); Assert.True(detail.HasOfflineNote);
+        Assert.True(detail.CanForget); Assert.True(detail.HasOfflineNote);
         await detail.ForgetCommand.ExecuteAsync(null);
         Assert.Empty(sent); Assert.Equal("Sure?", detail.ForgetLabel);
         await detail.ForgetCommand.ExecuteAsync(null);

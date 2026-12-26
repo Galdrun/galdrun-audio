@@ -36,6 +36,23 @@ public abstract partial class SectionedViewModel(Func<Func<MultiroomClient, Canc
     }
     protected abstract Task ReadAsync();
 
+    // A choice sent at once, then the page's values read again: only after the last one of its group under way, as the values read
+    // after an earlier one do not have the later choices yet and set them back for a moment.
+    private readonly Dictionary<string, int> _choices = [];
+    protected async Task ChooseAsync(string group, Func<MultiroomClient, CancellationToken, Task> send, Func<MultiroomClient, CancellationToken, Task> reread)
+    {
+        _choices[group] = _choices.GetValueOrDefault(group) + 1;
+        try
+        {
+            await Execute(async (api, ct) =>
+            {
+                try { await send(api, ct); }
+                finally { if (_choices[group] == 1) await reread(api, ct); }
+            });
+        }
+        finally { _choices[group]--; }
+    }
+
     public TimeSpan SendDelay { get; set; } = TimeSpan.FromMilliseconds(600);
     private readonly Dictionary<string, IDisposable> _sends = [];
     private readonly Dictionary<string, long> _heldUntil = [];

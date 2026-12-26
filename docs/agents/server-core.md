@@ -213,8 +213,9 @@ AUDIO_CAPABILITIES), so a subscriber that synchronised before a room arrived
 learns what it can do (e.g. `bluetoothOutput`) without a re-sync.
 
 Discovery's optional `active` flag defaults to true. Disabled clients keep
-announcing `active: false`; `discovery.clients` hides them, while internal
-`clients`/`status` reports their flag so .NET can hide remembered rooms.
+announcing `active: false`; `discovery.clients` lists them with that flag so a
+GUI can switch them on again (`client.control` relays only `getActive` and
+`setActive` to them), while internal `clients`/`status` reports their flag so .NET can hide remembered rooms.
 `DiscoveryListener` publishes changes through `ControlApi::clientActiveChanged`
 as `room.active`; see the shared beacon definition and protocol wire reference.
 

@@ -2729,7 +2729,7 @@ MULTIROOM_TEST(control_api_keeps_a_room_s_equalizer_and_never_applies_it_to_a_bi
     CHECK(!rig.rooms.find(ClientId("roomA"))->equalizer->enabled);
 }
 
-MULTIROOM_TEST(control_api_hides_disabled_discovery_and_reports_its_state_after_a_restart)
+MULTIROOM_TEST(control_api_marks_disabled_discovery_and_reports_its_state_after_a_restart)
 {
     ApiRig rig;
     LineClient caller(rig.listener->port());
@@ -2738,7 +2738,10 @@ MULTIROOM_TEST(control_api_hides_disabled_discovery_and_reports_its_state_after_
     beacon.controlPort = 4720;
     beacon.active = false;
     rig.discovered.onBeacon(beacon, "10.0.0.7", rig.clock.monotonicNowNs());
-    CHECK(entry(caller.request(R"({"command":"discovery.clients"})"), "clients", "client", "disabled") == nullptr);
+    const auto heard = caller.request(R"({"command":"discovery.clients"})");
+    const auto* disabled = entry(heard, "clients", "client", "disabled");
+    CHECK(disabled != nullptr);
+    CHECK(!flag(*disabled, "active"));
     const auto listed = caller.request(R"({"command":"clients"})");
     const auto* room = entry(listed, "clients", "clientId", "disabled");
     CHECK(room != nullptr);
@@ -2747,7 +2750,10 @@ MULTIROOM_TEST(control_api_hides_disabled_discovery_and_reports_its_state_after_
              std::string("unavailable"));
     beacon.active = true;
     rig.discovered.onBeacon(beacon, "10.0.0.7", rig.clock.monotonicNowNs());
-    CHECK(entry(caller.request(R"({"command":"discovery.clients"})"), "clients", "client", "disabled") != nullptr);
+    const auto again = caller.request(R"({"command":"discovery.clients"})");
+    const auto* enabled = entry(again, "clients", "client", "disabled");
+    CHECK(enabled != nullptr);
+    CHECK(flag(*enabled, "active"));
     CHECK(entry(caller.request(R"({"command":"clients"})"), "clients", "clientId", "disabled") == nullptr);
 }
 
@@ -3056,6 +3062,23 @@ MULTIROOM_TEST(control_api_relays_the_clients_own_settings_commands_whole)
         CHECK_EQ(errorOf(caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"setSsh","params":{"enabled":true,"password":"x"}}})")),
                  std::string("invalidArgument"));
     }
+}
+
+MULTIROOM_TEST(control_api_switches_a_disabled_client_on_again)
+{
+    ApiRig rig;
+    LineClient caller(rig.listener->port());
+    FakeClientControl client(R"({"ok":true,"command":"setActive","active":true})");
+    matp::ClientBeacon beacon;
+    beacon.clientId = "kitchen";
+    beacon.controlPort = client.port();
+    beacon.active = false;
+    rig.discovered.onBeacon(beacon, "127.0.0.1", rig.clock.monotonicNowNs());
+    // Its other settings stay refused.
+    CHECK_EQ(errorOf(caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"getCpu"}})")),
+             std::string("unavailable"));
+    CHECK(isOk(caller.request(R"({"command":"client.control","params":{"client":"kitchen","command":"setActive","params":{"active":true}}})")));
+    CHECK_EQ(client.request(), std::string(R"({"command":"setActive","params":{"active":true}})"));
 }
 
 MULTIROOM_TEST(control_api_proxies_power_settings_and_commands_to_the_client)

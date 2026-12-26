@@ -112,10 +112,10 @@ public sealed record RoomView(string Client, RoomDesired Desired, RoomActual? Ac
 }
 // A client the core hears on its network, a room or not (GET clients/discovered). Server is where it says it is
 // pointed: "" nowhere, null for a client from before it said. Connected: a room of this core; AttachedHere: pointed
-// here, no session (yet).
+// here, no session (yet). Active is false for one switched off: it has no room and can only be switched on again.
 public sealed record DiscoveredClient(string Client, string Address, bool Present, bool Connected,
     string? ClientVersion = null, string? Platform = null, string? Server = null, bool AttachedHere = false,
-    string? Name = null, string? Host = null);
+    string? Name = null, string? Host = null, bool Active = true);
 public sealed record DiscoveredClients(IReadOnlyList<DiscoveredClient> Clients, ulong Forgotten);
 public sealed record NodeReference(string Provider, string Id);
 public sealed record AddItems(IReadOnlyList<Track>? Tracks = null, RadioStation? Station = null,

@@ -130,8 +130,9 @@ values (`InputAction` in `Core/CoreReplies.cs`) together with the client.
 The core's `clients[].active` (default true for older cores) comes from client
 discovery, including disabled clients that have not connected since a restart.
 `House` hides inactive rooms and zones containing only inactive rooms, while
-retaining their desired settings for reactivation. `discovery.clients` omits
-inactive clients; an ordinary disconnected room remains visible.
+retaining their desired settings for reactivation. `GET clients/discovered`
+lists inactive clients with `active: false` (the GUIs offer only switching them
+on), client updates leave them out; an ordinary disconnected room remains visible.
 
 Keep ownership straight when changing settings:
 

@@ -697,8 +697,6 @@ ControlApi::Reply ControlApi::discoveryClients()
     json::Value list = json::Value::makeArray();
     for (const DiscoveredClient& found : discovered)
     {
-        if (!found.active)
-            continue;
         json::Value entry = json::Value::makeObject();
         entry["client"] = json::Value(found.client.str());
         entry["address"] = json::Value(found.address);
@@ -717,6 +715,8 @@ ControlApi::Reply ControlApi::discoveryClients()
         // a non-empty one is a client attached to another core.
         if (found.server.has_value())
             entry["server"] = json::Value(*found.server);
+        // Switched off, it is listed so that it can be switched on again.
+        entry["active"] = json::Value(found.active);
         entry["present"] = json::Value(isPresent(found, now));
         entry["lastSeenMsAgo"] = json::Value(static_cast<uint64_t>((now - found.lastSeenNs) / 1000000ULL));
         entry["firstSeenMsAgo"] = json::Value(static_cast<uint64_t>((now - found.firstSeenNs) / 1000000ULL));
@@ -783,7 +783,8 @@ ControlApi::Reply ControlApi::callClient(const std::string& name, const std::str
     const std::optional<DiscoveredClient> found = discovered_.find(ClientId(name));
     if (!found)
         return Reply::failure(kNotFound, "no beacon from " + name + " has been heard");
-    if (!found->active)
+    // Its own switch is the one way back, so that still reaches it.
+    if (!found->active && command != "getActive" && command != "setActive")
         return Reply::failure(kUnavailable, name + " is disabled");
     if (!isPresent(*found, clock_.monotonicNowNs()))
         return Reply::failure(kUnavailable, name + " has not sent a beacon recently");

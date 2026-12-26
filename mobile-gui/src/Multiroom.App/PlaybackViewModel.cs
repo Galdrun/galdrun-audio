@@ -11,7 +11,10 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // Its texts read again in another language (the shell, on a change).
     internal void Relocalize() => OnPropertyChanged(string.Empty);
     private readonly Func<Func<MultiroomClient, CancellationToken, Task>, Task> _execute;
+    // What the server said last, and what shows: the same with the changes made here laid over it (_held).
+    private PlaybackSnapshot _served = new([], []);
     private PlaybackSnapshot _snapshot = new([], []);
+    private readonly Dictionary<(string Zone, string Key), Func<ZoneView, ZoneView>> _held = [];
     // Each zone's volume as moved here, and its sending: a zone left while its volume is on the way keeps its own value.
     private sealed class ZoneVolumeSend(LatestValue send) { public LatestValue Send { get; } = send; public double Wanted { get; set; } }
     private readonly Dictionary<string, ZoneVolumeSend> _zoneVolumeSends = [];
@@ -92,13 +95,13 @@ public sealed partial class PlaybackViewModel : ObservableObject
         : "Playback.AutoFillOn");
     [RelayCommand] private Task ToggleAutoFillAsync()
     {
-        var zone = SelectedZone; var on = IsAutoFillOn;
-        return _execute(async (api, ct) =>
+        var on = IsAutoFillOn;
+        if (SelectedZone is not { } zone) return Task.CompletedTask;
+        return ChangeZoneAsync(zone, "autoFill", z => z.AutoFill is { } fill ? z with { AutoFill = fill with { Enabled = !on } } : z, async (api, ct) =>
         {
-            if (zone is null) return;
             var result = await api.SetAutoFillAsync(zone, !on, ct);
             ct.ThrowIfCancellationRequested();
-            Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
+            Apply(_served with { Zones = _served.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
             AutoFillSwitched?.Invoke(result.AutoFill?.Enabled ?? !on);
         });
     }
@@ -128,10 +131,41 @@ public sealed partial class PlaybackViewModel : ObservableObject
     public QueueItem? Current => Queue?.Items.FirstOrDefault(i => i.Id == Queue.Current);
     public static bool IsSeekCandidate(QueueItem? item) => item?.Item is Track or MediaGroup;
 
-    public void Apply(PlaybackSnapshot snapshot)
+    // A change shows as it is tapped, over the snapshots too: one read before the server took it still carries the old
+    // value, which showed for a moment before the new one. Refused, the server's value shows again.
+    private async Task ChangeZoneAsync(string zone, string key, Func<ZoneView, ZoneView> change, Func<MultiroomClient, CancellationToken, Task> send)
     {
-        foreach (var zone in snapshot.Zones)
-            if (!ReferenceEquals(zone.Queue, _snapshot.Zones.FirstOrDefault(previous => previous.Zone == zone.Zone)?.Queue))
+        _held[(zone, key)] = change;
+        Apply(_served);
+        var taken = false;
+        try { await _execute(async (api, ct) => { await send(api, ct); taken = true; }); }
+        finally { if (taken) _ = ReleaseLaterAsync(zone, key, change); else Release(zone, key, change); }
+    }
+    // What the server just answered, kept over the snapshots read before it.
+    private void HoldAnswer(string zone, string key, Func<ZoneView, ZoneView> answer)
+    {
+        _held[(zone, key)] = answer;
+        _ = ReleaseLaterAsync(zone, key, answer);
+    }
+    private async Task ReleaseLaterAsync(string zone, string key, Func<ZoneView, ZoneView> change)
+    {
+        await Task.Delay(LatestValue.Hold);
+        Release(zone, key, change);
+    }
+    // Unless a newer change of the same is held by now.
+    private void Release(string zone, string key, Func<ZoneView, ZoneView> change)
+    {
+        if (_held.GetValueOrDefault((zone, key)) != change) return;
+        _held.Remove((zone, key));
+        Apply(_served);
+    }
+
+    public void Apply(PlaybackSnapshot served)
+    {
+        var snapshot = _held.Count == 0 ? served : served with
+        { Zones = [.. served.Zones.Select(z => _held.Where(h => h.Key.Zone == z.Zone).Aggregate(z, (zone, h) => h.Value(zone)))] };
+        foreach (var zone in served.Zones)
+            if (!ReferenceEquals(zone.Queue, _served.Zones.FirstOrDefault(previous => previous.Zone == zone.Zone)?.Queue))
                 _positionSamples[zone.Zone] = _time.GetTimestamp();
         foreach (var removed in _positionSamples.Keys.Where(name => !snapshot.Zones.Any(zone => zone.Zone == name)).ToArray())
             _positionSamples.Remove(removed);
@@ -142,7 +176,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
             else _sleepDeadlines.Remove(zone.Zone);
         foreach (var removed in _sleepDeadlines.Keys.Where(name => !snapshot.Zones.Any(zone => zone.Zone == name)).ToArray())
             _sleepDeadlines.Remove(removed);
-        _snapshot = snapshot;
+        _served = served; _snapshot = snapshot;
         var names =snapshot.Zones.Select(z => z.Zone).ToArray();
         if (!Zones.SequenceEqual(names)) Zones = names;
         var choices = snapshot.Zones.Select(z => new ZoneChoice(z.Zone, z.DisplayName)).ToArray();
@@ -266,7 +300,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
             if (zone is null) return;
             var timer = await api.SetSleepTimerAsync(zone, minutes, ct);
             ct.ThrowIfCancellationRequested();
-            Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? z with { SleepTimer = timer } : z).ToArray() });
+            HoldAnswer(zone, "sleep", z => z with { SleepTimer = timer });
+            Apply(_served);
         });
     }
 
@@ -332,7 +367,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
                 catch (JsonException) { throw new ApiException(System.Net.HttpStatusCode.OK, "invalidResponse", Loc.T("Common.UnexpectedResponse")); }
                 ct.ThrowIfCancellationRequested();
                 if (SelectedZone == zone && Current?.Id == item && queue.Zone == zone)
-                    Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
+                    Apply(_served with { Zones = _served.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
             });
         }
         finally { CancelScrub(); }
@@ -443,16 +478,26 @@ public sealed partial class PlaybackViewModel : ObservableObject
                 Loc.T("Playback.NoDeviceConnected", ZoneNameOf(zone)));
             var response = await api.TransportAsync(zone, action, null, ct);
             ct.ThrowIfCancellationRequested();
-            // At once, not after the event's refresh: the icon flips as the spinner ends.
+            // At once, not after the event's refresh: the icon flips as the spinner ends, and does not flip back with
+            // a snapshot read before.
+            if (QueueOf(zone, response) is { } answered)
+            {
+                static bool Plays(QueueState queue) => queue.Transport is QueueTransport.Playing or QueueTransport.Starting;
+                HoldAnswer(zone, "transport", z => z.Queue is { } queue && Plays(queue) != Plays(answered)
+                    ? z with { Queue = queue with { Transport = answered.Transport } } : z);
+            }
             ApplyQueue(zone, response);
         });
     }
+    private static QueueState? QueueOf(string zone, JsonElement? response)
+    {
+        try { return response?.Deserialize<QueueState>(MultiroomClient.Json) is { } queue && queue.Zone == zone ? queue : null; }
+        catch (JsonException) { return null; }
+    }
     private void ApplyQueue(string zone, JsonElement? response)
     {
-        QueueState? queue = null;
-        try { queue = response?.Deserialize<QueueState>(MultiroomClient.Json); } catch (JsonException) { }
-        if (queue is not null && queue.Zone == zone && SelectedZone == zone)
-            Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
+        if (QueueOf(zone, response) is { } queue && SelectedZone == zone)
+            Apply(_served with { Zones = _served.Zones.Select(z => z.Zone == zone ? z with { Queue = queue } : z).ToArray() });
     }
     public Task SetZoneVolumeAsync()
     {
@@ -463,7 +508,7 @@ public sealed partial class PlaybackViewModel : ObservableObject
         {
             var result = await api.SetZoneVolumeAsync(zone, Math.Clamp(volume, 0, 100) / 100, null, ct);
             ct.ThrowIfCancellationRequested();
-            Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
+            Apply(_served with { Zones = _served.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
         });
     }
     // Sent: the zone's volume is what the server answered, or, refused, what it was.
@@ -474,13 +519,12 @@ public sealed partial class PlaybackViewModel : ObservableObject
     }
     [RelayCommand] private Task MuteZoneAsync()
     {
-        var zone = SelectedZone; var muted = ZoneSettings?.Muted;
-        return _execute(async (api, ct) =>
+        if (SelectedZone is not { } zone || ZoneSettings?.Muted is not { } muted) return Task.CompletedTask;
+        return ChangeZoneAsync(zone, "muted", z => z.Desired is { } desired ? z with { Desired = desired with { Muted = !muted } } : z, async (api, ct) =>
         {
-            if (zone is null || muted is null) return;
-            var result = await api.SetZoneVolumeAsync(zone, null, !muted.Value, ct);
+            var result = await api.SetZoneVolumeAsync(zone, null, !muted, ct);
             ct.ThrowIfCancellationRequested();
-            Apply(_snapshot with { Zones = _snapshot.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
+            Apply(_served with { Zones = _served.Zones.Select(z => z.Zone == zone ? result : z).ToArray() });
         });
     }
 
@@ -533,13 +577,15 @@ public sealed partial class PlaybackViewModel : ObservableObject
     {
         if (SelectedZone is not { } zone) return Task.CompletedTask;
         var next = Queue?.Repeat switch { RepeatMode.Off => RepeatMode.All, RepeatMode.All => RepeatMode.One, _ => RepeatMode.Off };
-        return _execute((api, ct) => api.QueueModeAsync(zone, next, null, ct));
+        return ChangeZoneAsync(zone, "repeat", z => z.Queue is { } queue ? z with { Queue = queue with { Repeat = next } } : z,
+            (api, ct) => api.QueueModeAsync(zone, next, null, ct));
     }
     [RelayCommand] private Task ShuffleAsync()
     {
         if (SelectedZone is not { } zone) return Task.CompletedTask;
         var shuffle = !Shuffle;
-        return _execute((api, ct) => api.QueueModeAsync(zone, null, shuffle, ct));
+        return ChangeZoneAsync(zone, "shuffle", z => z.Queue is { } queue ? z with { Queue = queue with { Shuffle = shuffle } } : z,
+            (api, ct) => api.QueueModeAsync(zone, null, shuffle, ct));
     }
     [RelayCommand] private Task RemoveAsync() => SelectedZone is { } zone && SelectedItem is { } row
         ? _execute((api, ct) => api.RemoveQueueAsync(zone, row.Item.Id, ct)) : Task.CompletedTask;
@@ -739,7 +785,13 @@ public sealed partial class RoomVolume : ObservableObject
                 if (_room is { } room) _room = room with { Desired = room.Desired with { Muted = muted } };
             });
         }
-        finally { if (--_muteSends == 0 && _room is { } room) Apply(room); }
+        finally { if (_muteSends == 1 && _room is { } room) { _muteSends = 0; Apply(room); _muteSends = 1; } _ = ReleaseMuteAsync(); }
+    }
+    // A moment after the answer: a snapshot read before the server took it still carries the old mute.
+    private async Task ReleaseMuteAsync()
+    {
+        await Task.Delay(LatestValue.Hold);
+        if (--_muteSends == 0 && _room is { } room) Apply(room);
     }
 }
 

@@ -2410,14 +2410,15 @@ const clientVolume = (f) => f.r && h('div', { class: 'client-volume' }, roomVolu
 // Every client has every button, in the same place; one that does not apply is disabled.
 // `iconOnly` shows attach/detach as a link icon, its word as the title.
 function clientButtons({ c, r, a, id, state, attached }, iconOnly = false) {
-  const word = tt(attached ? 'clients.detach' : 'clients.attach');
+  const inactive = state === 'inactive';
+  const word = tt(inactive ? 'clients.activate' : attached ? 'clients.detach' : 'clients.attach');
   return [
     // A spinner while the call and the re-read that follows it run.
     h('button', {
       class: 'attach' + (iconOnly ? ' icon-only' : ''), disabled: pointing.has(id) || !(c || attached) || Boolean(c && !c.present),
       'aria-busy': pointing.has(id) ? 'true' : null, title: iconOnly ? word : null, 'aria-label': iconOnly ? word : null,
-      onclick: () => (attached ? detachClient(id) : attachClient(id, state)),
-    }, pointing.has(id) ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : iconOnly ? icon(attached ? 'unlink' : 'link') : word),
+      onclick: () => (inactive ? activateClient(id) : attached ? detachClient(id) : attachClient(id, state)),
+    }, pointing.has(id) ? h('span', { class: 'spinner', 'aria-hidden': 'true' }) : iconOnly ? icon(inactive ? 'power' : attached ? 'unlink' : 'link') : word),
     // A room that is away, or a client only remembered from its beacons that
     // is silent (a device reinstalled under a new id, one that is gone).
     h('button', {
@@ -2496,7 +2497,8 @@ function clientRow(row) {
     h('td', { class: 'client-pic' }, f.r ? h('button', { class: 'client-pic-open', title: tt('clients.roomSettings'),
       'aria-label': tt('clients.settingsOf', { name: r.name ?? f.id }), onclick: () => openRoom(f.id) }, clientPicture(f)) : clientPicture(f)),
     h('td', { class: 'client-who' },
-      h('div', { class: 'client-title' }, h('span', { class: 'client-name', title: r?.name ?? c?.name }, r?.name ?? c?.name ?? '—'), clientHealth(f)),
+      h('div', { class: 'client-title' }, h('span', { class: 'client-name', title: r?.name ?? c?.name }, r?.name ?? c?.name ?? '—'),
+        f.state === 'inactive' && h('span', { class: 'pill' }, f.text), clientHealth(f)),
       h('div', { class: 'muted small', title: [f.device, f.id, c?.platform, m?.machineModel].filter(Boolean).join(' · ') }, f.device ?? '—', ' · ', h('span', { class: 'mono' }, f.id))),
     h('td', { class: 'icon-col' }, mark(f.state === 'unknown' ? 'linkUnknown' : 'link', f.cls, `${tt('clients.state')}: ${f.text}`)),
     h('td', { class: 'icon-col' }, mark('power', f.power[1], `${tt('clients.power')}: ${f.power[0]}${f.power[2] ? ` (${f.power[2]})` : ''}`)),
@@ -6112,6 +6114,7 @@ const wifiSignal = (dbm) => `${dbm} dBm (${tt(dbm >= -55 ? 'system.excellent' : 
 // pointed at another core, or not saying (a client from before the field).
 function attachment(c) {
   if (c.connected) return ['here', 'good', tt('clients.attachedHere')];
+  if (c.active === false) return ['inactive', 'muted', tt('clients.inactive')]; // switched off: it can only be activated
   if (c.server === '') return ['none', 'warn', tt('clients.unattached')];
   if (c.server == null) return ['unknown', 'muted', tt('clients.notSaidOlder')];
   if (c.attachedHere) return ['pending', 'warn', tt('clients.attachedHereNo')];
@@ -6534,7 +6537,7 @@ setInterval(() => { if ((page === 'rooms' || page === 'clientStats') && !documen
 // passes. Between the two the client is "attached here, no session".
 const pointing = new Set();
 const POINT_WAIT_MS = 10000;
-async function pointClient(client, call, done, attach) {
+async function pointClient(client, call, done, settled) {
   pointing.add(client);
   renderClients();
   try {
@@ -6544,8 +6547,7 @@ async function pointClient(client, call, done, attach) {
       await loadDiscovered();
       const c = discovered?.clients.find((x) => x.client === client);
       const state = c ? attachment(c)[0] : 'gone';
-      const settled = attach ? state === 'here' : state !== 'here' && state !== 'pending';
-      if (settled || Date.now() > until) break;
+      if (settled(state) || Date.now() > until) break;
       await new Promise((resolve) => { setTimeout(resolve, 500); });
     }
   } finally {
@@ -6555,10 +6557,14 @@ async function pointClient(client, call, done, attach) {
 }
 function attachClient(client, state) {
   if (state === 'elsewhere' && !confirm(tt('clients.isAttachedTo', { name: client }))) return;
-  pointClient(client, () => api('POST', `clients/${enc(client)}/attach`), (r) => tt('clients.pointedAt', { name: client, server: r.server }), true);
+  pointClient(client, () => api('POST', `clients/${enc(client)}/attach`), (r) => tt('clients.pointedAt', { name: client, server: r.server }), (state) => state === 'here');
 }
 function detachClient(client) {
-  pointClient(client, () => api('POST', `clients/${enc(client)}/detach`), tt('clients.detached', { name: client }), false);
+  pointClient(client, () => api('POST', `clients/${enc(client)}/detach`), tt('clients.detached', { name: client }), (state) => state !== 'here' && state !== 'pending');
+}
+function activateClient(client) {
+  pointClient(client, () => api('POST', `rooms/${enc(client)}/control`, { command: 'setActive', params: { active: true } }),
+    tt('clients.activated', { name: clientName(client) }), (state) => state !== 'inactive');
 }
 
 // TIDAL sign-in by device code. The applications it signs in and plays through

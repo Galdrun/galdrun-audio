@@ -364,6 +364,18 @@ internal sealed class FakeCore : IAsyncDisposable
                 ["firstSeenMsAgo"] = 9000,
                 ["beacons"] = 5,
                 ["connected"] = false,
+            }, new JsonObject
+            {
+                ["client"] = "attic",
+                ["address"] = "10.0.0.8",
+                ["controlPort"] = 4720,
+                ["protocolVersion"] = 2,
+                ["active"] = false,
+                ["present"] = true,
+                ["lastSeenMsAgo"] = 500,
+                ["firstSeenMsAgo"] = 9000,
+                ["beacons"] = 5,
+                ["connected"] = false,
             }),
             ["forgotten"] = 0,
         },

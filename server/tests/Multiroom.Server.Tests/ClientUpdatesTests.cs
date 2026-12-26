@@ -35,6 +35,18 @@ public sealed class ClientUpdatesTests : IAsyncDisposable
                 ["firstSeenMsAgo"] = 9000,
                 ["beacons"] = 5,
                 ["connected"] = true,
+            }, new JsonObject // switched off: not asked, not updated
+            {
+                ["client"] = "attic",
+                ["address"] = "127.0.0.1",
+                ["controlPort"] = _client.Port,
+                ["protocolVersion"] = 2,
+                ["active"] = false,
+                ["present"] = true,
+                ["lastSeenMsAgo"] = 500,
+                ["firstSeenMsAgo"] = 9000,
+                ["beacons"] = 5,
+                ["connected"] = false,
             }),
             ["forgotten"] = 0,
         });

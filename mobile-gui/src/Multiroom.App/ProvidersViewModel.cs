@@ -399,8 +399,8 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     }
     private Task ReloadArtwork(MultiroomClient api, CancellationToken ct) => ReloadArtworkAsync(api, ct);
     private async Task ReloadArtworkAsync(MultiroomClient api, CancellationToken ct) { ApplyArtwork((await api.JsonAsync("artwork", ct)).Clone()); UpdateSummaries(); }
-    partial void OnMusicBrainzChanged(bool value) { if (!_loading) _ = Send(HttpMethod.Patch, "artwork", new { musicBrainz = value }, ReloadArtwork); }
-    partial void OnFanartTvChanged(bool value) { if (!_loading) _ = Send(HttpMethod.Patch, "artwork", new { fanartTv = value }, ReloadArtwork); }
+    partial void OnMusicBrainzChanged(bool value) { if (!_loading) _ = ChooseAsync("artwork", (api, ct) => api.SendJsonAsync(HttpMethod.Patch, "artwork", new { musicBrainz = value }, ct), ReloadArtwork); }
+    partial void OnFanartTvChanged(bool value) { if (!_loading) _ = ChooseAsync("artwork", (api, ct) => api.SendJsonAsync(HttpMethod.Patch, "artwork", new { fanartTv = value }, ct), ReloadArtwork); }
     [RelayCommand] private Task SetFanartKeyAsync()
     {
         var key = FanartKey.Trim(); FanartKey = "";
@@ -459,10 +459,10 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         }
         var p = ClientRow.Property(settings, "proposals");
         _hasKeep = ClientRow.Property(p, "keep") is not null;
-        ProposalsOn = ClientRow.Flag(p, "enabled") == true;
-        ProposalRequest = ClientRow.Text(p, "request") ?? "";
         if (!Pending("proposals"))
         {
+            ProposalsOn = ClientRow.Flag(p, "enabled") == true;
+            ProposalRequest = ClientRow.Text(p, "request") ?? "";
             Interval.Load(ClientRow.Number(p, "intervalHours") ?? 24); Debounce.Load(ClientRow.Number(p, "debounceMinutes") ?? 10);
             RunsPerDay.Load(ClientRow.Number(p, "maxRunsPerDay") ?? 4); Tracks.Load(ClientRow.Number(p, "tracks") ?? 25);
             Albums.Load(ClientRow.Number(p, "albums") ?? 10); Artists.Load(ClientRow.Number(p, "artists") ?? 10);
@@ -488,7 +488,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         ApplyAi((await api.JsonAsync("ai/settings", ct)).Clone(), (await api.JsonAsync("ai/providers", ct)).Clone());
         UpdateSummaries();
     }
-    private void PatchAi(object body) => _ = Send(HttpMethod.Patch, "ai/settings", body, ReloadAi);
+    private void PatchAi(object body) => _ = ChooseAsync("ai", (api, ct) => api.SendJsonAsync(HttpMethod.Patch, "ai/settings", body, ct), ReloadAi);
     partial void OnDefaultProviderChanged(AiProviderItem? value)
     {
         ShowTiers();

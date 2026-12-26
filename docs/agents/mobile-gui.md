@@ -14,14 +14,20 @@ like any client ([server.md](server.md)).
   with `GET clients/discovered`, read every 5 s only while the page shows
   (quietly: a failure shows only the rooms). Attach/detach and forget; a room's
   volume and mute reuse `RoomVolume`. An LED right of the name, over the forget button (`ClientRow.ReachBrush`):
-  green connected here, amber heard (beacon) but not connected, grey not heard.
+  green connected here, amber heard (beacon) but not connected, grey not heard or inactive.
+  A client switched off (`active: false`, `ClientRow.Inactive`) stays listed without attach; its page has only the
+  Active switch (`ClientDetailViewModel.IsInactive`).
   Snapshots come several times a second while a volume is dragged (every `room.*` event re-reads all rooms):
   a row sets its chips only when they changed, and the client page follows snapshots only while it shows
   (`DetailShown`) and sets its lists and equalizer curve only when they changed. Reason: both pages' sliders
   were choppy, the volume page's not.
+- A switch or choice shows its new value as it is tapped and keeps it over snapshots read before the server or the
+  client took it; a refused one goes back: `PlaybackViewModel.ChangeZoneAsync` (shuffle, repeat, mute, AutoFill),
+  `ClientDetailViewModel.ChooseAsync` (a client's settings) and `SectionedViewModel.ChooseAsync` (Settings,
+  Providers: read again only after the last change). A new control needs one of them, or the old value flashes.
 - `src/Multiroom.App/ClientDetailView.axaml` and `ClientDetailViewModel.cs`:
   one client's page (page "Client", opened by a tap on a Clients row), as the
-  server GUI's room page: a header (rename, volume, rejoin, wake, picture,
+  server GUI's room page: a header (rename, volume, wake, picture,
   forget) and its sections as rows, each opened as a page of its own
   (`Section`; back closes it first). Settings are sent as they change, one
   `PATCH rooms/{client}` field each; Device reads `rooms/{client}/network`,
@@ -269,7 +275,7 @@ own action (Rescan, Scan, Apply, Change password) is `action`
 (`SettingsStyles.axaml`): the same look, height 44 to line up with a text
 box, `action danger` for the danger text. Icon buttons (transport, header,
 marks, the round `-`/`+` of a slider) are transparent with a coloured icon
-instead; so are a room's actions on its page (rejoin, wake, picture, remove
+instead; so are a room's actions on its page (wake, picture, remove
 picture, forget), each with a tooltip and automation name. No button has its
 own colours or corner radius. Work that refreshes a group (Rescan) dims it
 under an `Arc.busy` spinner until the result arrives.

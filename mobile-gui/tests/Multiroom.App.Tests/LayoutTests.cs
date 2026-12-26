@@ -106,7 +106,7 @@ public sealed class LayoutTests
         finally { window.Close(); }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Volume_keys_step_the_zones_volume_and_say_so()
     {
         var model = new ShellViewModel(preferencesPath: Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));

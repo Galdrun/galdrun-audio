@@ -69,7 +69,8 @@ public sealed record AudioRescanRequested(string Client);
 // client from before it said; Connected is whether it is a room of this core.
 // So: Connected is attached here, Server "" is unattached, anything else is
 // attached to another core -- unless AttachedHere: pointed at this core, but
-// not (yet) a room of it.
+// not (yet) a room of it. Active is false for one switched off: no room, and it
+// takes nothing but setActive.
 public sealed record DiscoveredClient(
     string Client,
     string Address,
@@ -85,7 +86,8 @@ public sealed record DiscoveredClient(
     string? Server = null,
     bool AttachedHere = false,
     string? Name = null,
-    string? Host = null);
+    string? Host = null,
+    bool Active = true);
 
 public sealed record DiscoveredClientsReply(IReadOnlyList<DiscoveredClient> Clients, ulong Forgotten);
 

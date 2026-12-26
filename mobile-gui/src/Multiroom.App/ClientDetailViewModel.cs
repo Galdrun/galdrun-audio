@@ -147,7 +147,15 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public string? Client { get; private set; }
     public bool HasRoom => _room is not null;
     public bool Connected => _room?.Actual?.Connected == true;
-    public string OfflineNote => _room is null ? Loc.T("ClientDetail.OfflineNoRoom")
+    // Switched off: the page has its Active switch and nothing else.
+    [ObservableProperty] private bool _isInactive;
+    partial void OnIsInactiveChanged(bool value)
+    {
+        if (!value) return;
+        Section = null;
+        _ = ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getActive"));
+    }
+    public string OfflineNote => IsInactive ? "" : _room is null ? Loc.T("ClientDetail.OfflineNoRoom")
         : _room.Actual is null ? Loc.T("ClientDetail.OfflineNeverReported")
         : Connected ? "" : Loc.T("ClientDetail.OfflineNotConnected");
     public bool HasOfflineNote => OfflineNote.Length > 0;
@@ -206,11 +214,11 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             // What still waits to go goes to the client it was set for, and its held values with it.
             Eq.Leave();
             var waiting = _sends.Values.ToArray();
-            _sends.Clear(); _heldUntil.Clear();
+            _sends.Clear(); _heldUntil.Clear(); _choices.Clear();
             foreach (var (timer, send) in waiting) { timer.Dispose(); _ = send(); }
             Client = client; Section = null; Sections = []; IsRenaming = false; ConfirmForget = false;
             _device.Clear(); DeviceNote = ""; Listeners = []; _live = null; _history.Clear(); _liveSystem = null; _systemHistory.Clear();
-            _firmware.Clear(); WifiNetworks = []; FirmwareChanged();
+            _firmware.Clear(); WifiNetworks = []; IsInactive = false; FirmwareChanged();
         }
         Apply(row, room);
     }
@@ -218,11 +226,15 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     internal void Apply(ClientRow? row, RoomView? room)
     {
         Row = row; _room = room;
+        IsInactive = row?.Inactive == true;
+        _firmwareApplying = true;
+        try { ApplyActive(); }
+        finally { _firmwareApplying = false; }
         var a = room?.Actual; var d = room?.Desired; var s = a?.Settings;
         _applying = true;
         try
         {
-            CanRejoin = Connected; CanWake = a?.PowerState == "sleep"; CanForget = room is not null && !Connected;
+            CanWake = a?.PowerState == "sleep"; CanForget = room is not null && !Connected;
             if (!CanForget) ConfirmForget = false;
 
             // Audio.
@@ -230,6 +242,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             _audioDevicesSeen = a?.AudioDevices?.GetRawText() ?? "";
             var configured = ClientRow.Text(a?.AudioDevices, "configured") ?? "";
             var selected = ClientRow.Text(a?.AudioDevices, "selected");
+            // Taken before the lists are set anew, which clears what is selected in them.
+            var (pickedDevice, pickedListener) = (Pending("audioDevice") ? SelectedAudioDevice?.Value : null, Pending("listener") ? SelectedListener?.Value : null);
             string NameOf(string? id) => devices?.ValueKind == JsonValueKind.Array
                 ? devices.Value.EnumerateArray().Where(x => ClientRow.Text(x, "id") == id).Select(x => ClientRow.Text(x, "name")).FirstOrDefault(n => !string.IsNullOrEmpty(n)) ?? id ?? ""
                 : id ?? "";
@@ -239,25 +253,25 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                         (ClientRow.Text(x, "name") is { Length: > 0 } n ? n : ClientRow.Text(x, "id") ?? "") + (ClientRow.Flag(x, "isDefault") == true ? Loc.T("ClientDetail.IsSystemDefault") : "")))]
                 : [];
             if (!Same(audioDevices, AudioDevices)) AudioDevices = audioDevices;
-            SelectedAudioDevice = AudioDevices.FirstOrDefault(o => o.Value == configured);
+            SelectedAudioDevice = AudioDevices.FirstOrDefault(o => o.Value == (pickedDevice ?? configured));
             AudioDeviceNote = devices is null ? "" : configured != "" && selected != configured
                 ? Loc.T("ClientDetail.DeviceMissing", selected is { Length: > 0 } ? NameOf(selected) : Loc.T("ClientDetail.Nothing"))
                 : string.IsNullOrEmpty(selected) ? Loc.T("ClientDetail.NoOutputDevice") : "";
             HasBuffer = a?.BufferMs is not null;
             if (!Pending("buffer")) BufferMs = a?.BufferMs ?? 0;
             var vc = a?.VolumeControl;
-            SelectedVolumeControl = VolumeControls.FirstOrDefault(o => o.Value == ClientRow.Text(vc, "configured"));
+            if (!Pending("volumeControl")) SelectedVolumeControl = VolumeControls.FirstOrDefault(o => o.Value == ClientRow.Text(vc, "configured"));
             VolumeControlNote = ClientRow.Text(vc, "effective") is { } effective
                 ? $"→ {Label(VolumeControls, effective)}" + (ClientRow.Text(vc, "reason") is { } why ? $" ({why})" : "") : "";
             HasNormalization = ClientRow.Flag(vc, "normalization") is not null;
-            Normalization = ClientRow.Flag(vc, "normalization") == true;
+            if (!Pending("normalization")) Normalization = ClientRow.Flag(vc, "normalization") == true;
             var dc = a?.DriftCorrection;
             HasDriftCorrection = ClientRow.Text(dc, "mode") is not null;
-            SelectedDriftCorrection = DriftCorrections.FirstOrDefault(o => o.Value == ClientRow.Text(dc, "mode"));
+            if (!Pending("driftCorrection")) SelectedDriftCorrection = DriftCorrections.FirstOrDefault(o => o.Value == ClientRow.Text(dc, "mode"));
             DriftCorrectionNote = "→ " + (ClientRow.Text(dc, "actuator") switch { "hardwareClock" => Loc.T("ClientDetail.DriftHardwareClock"), "resampling" => Loc.T("ClientDetail.DriftResampling"), _ => Loc.T("ClientDetail.DriftNone") })
                 + (ClientRow.Text(dc, "disabledBy") is { } off && ClientRow.Flag(dc, "requested") == true && ClientRow.Flag(dc, "active") != true ? $": {off}" : "");
             var audioControl = d?.AudioControl ?? ClientRow.Text(s, "audioControl") ?? "auto";
-            SelectedAudioControl = AudioControls.FirstOrDefault(o => o.Value == audioControl);
+            if (!Pending("audioControl")) SelectedAudioControl = AudioControls.FirstOrDefault(o => o.Value == audioControl);
             var bitPerfect = ClientRow.BitPerfect(a);
             BitPerfectNote = a?.Plan is not { } plan ? "" : bitPerfect == true
                 ? Loc.T(plan.DriftActuator == "hardwareClock" ? "ClientDetail.BitPerfectClock" : "ClientDetail.BitPerfect")
@@ -272,7 +286,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             if (!Pending("latency")) OutputLatencyMs = (double?)(d?.OutputLatencyMs ?? (ulong?)ClientRow.Number(s, "outputLatencyMs")) ?? 0;
 
             // Listening.
-            Listener = room?.User ?? "";
+            Listener = pickedListener ?? room?.User ?? "";
             if (Listeners.All(o => o.Value != Listener)) Listeners = [.. Listeners, new(Listener, ListenerLabel(Listener))];
             SelectedListener = Listeners.First(o => o.Value == Listener);
 
@@ -298,8 +312,26 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public TimeSpan SendDelay { get; set; } = TimeSpan.FromMilliseconds(600);
     private readonly Dictionary<string, (IDisposable Timer, Func<Task> Send)> _sends = [];
     private readonly Dictionary<string, long> _heldUntil = [];
+    // A switch or choice just tapped goes at once and is held as a slider's value is, until show may set it again: a
+    // moment (after) once it was taken, at once when it was refused.
+    private readonly Dictionary<string, object> _choices = [];
+    private async Task ChooseAsync(string key, Func<MultiroomClient, string, CancellationToken, Task> send, Action show, TimeSpan after)
+    {
+        var choice = _choices[key] = new object();
+        var taken = false;
+        try { await Change(async (api, client, ct) => { await send(api, client, ct); taken = true; }); }
+        finally
+        {
+            if (taken && after > TimeSpan.Zero) await Task.Delay(after);
+            // Not after a newer choice of the same, nor with another client's page open.
+            if (_choices.GetValueOrDefault(key) == choice) { _choices.Remove(key); show(); }
+        }
+    }
+    // The client reports most of these itself, some time after the server answered.
+    private void Choose(string key, RoomPatch patch) =>
+        _ = ChooseAsync(key, (api, client, ct) => api.PatchRoomAsync(client, patch, ct), () => Apply(Row, _room), LatestValue.Hold + TimeSpan.FromSeconds(1));
     // Waiting to go, and a moment after it went: snapshots read before the server took the value carry the old one.
-    private bool Pending(string key) => _sends.ContainsKey(key) || _heldUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until;
+    private bool Pending(string key) => _choices.ContainsKey(key) || _sends.ContainsKey(key) || _heldUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until;
     // Any of a kind (the gestures of the buttons, each sent on its own).
     private bool PendingAny(string prefix) => _sends.Keys.Concat(_heldUntil.Keys).Any(k => k.StartsWith(prefix, StringComparison.Ordinal) && Pending(k));
     private void SendPatchSoon(string key, RoomPatch patch) => SendSoon(key, () => PatchAsync(patch));
@@ -324,13 +356,11 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         IsRenaming = false;
         if (name.Length > 0 && name != Row?.Name) await PatchAsync(new(Name: name));
     }
-    [ObservableProperty] private bool _canRejoin;
     [ObservableProperty] private bool _canWake;
     [ObservableProperty] private bool _canForget;
     [ObservableProperty] private bool _confirmForget;
     public string ForgetLabel => Loc.T(ConfirmForget ? "Common.Sure" : "ClientDetail.Forget");
     partial void OnConfirmForgetChanged(bool value) => OnPropertyChanged(nameof(ForgetLabel));
-    [RelayCommand] private Task RejoinAsync() => Change((api, c, ct) => api.RejoinRoomAsync(c, ct));
     [RelayCommand] private Task WakeAsync() => Change((api, c, ct) => api.WakeRoomAsync(c, ct));
     [RelayCommand] private async Task ForgetAsync()
     {
@@ -358,7 +388,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private IReadOnlyList<SettingOption> _audioDevices = [];
     [ObservableProperty] private SettingOption? _selectedAudioDevice;
     [ObservableProperty] private string _audioDeviceNote = "";
-    partial void OnSelectedAudioDeviceChanged(SettingOption? value) { if (!_applying && value is not null) _ = PatchAsync(new(AudioDeviceId: value.Value)); }
+    partial void OnSelectedAudioDeviceChanged(SettingOption? value) { if (!_applying && value is not null) Choose("audioDevice", new(AudioDeviceId: value.Value)); }
     // Answered before the client has scanned; the room's next snapshot brings the new list. Running (the spinner over
     // the devices) until the list changes, at most 5 s.
     private string _audioDevicesSeen = "";
@@ -381,16 +411,16 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     }
     [ObservableProperty] private SettingOption? _selectedVolumeControl;
     [ObservableProperty] private string _volumeControlNote = "";
-    partial void OnSelectedVolumeControlChanged(SettingOption? value) { if (!_applying && value is not null) _ = PatchAsync(new(VolumeControl: value.Value)); }
+    partial void OnSelectedVolumeControlChanged(SettingOption? value) { if (!_applying && value is not null) Choose("volumeControl", new(VolumeControl: value.Value)); }
     [ObservableProperty] private bool _hasNormalization;
     [ObservableProperty] private bool _normalization;
-    partial void OnNormalizationChanged(bool value) { if (!_applying) _ = PatchAsync(new(Normalization: value)); }
+    partial void OnNormalizationChanged(bool value) { if (!_applying) Choose("normalization", new(Normalization: value)); }
     [ObservableProperty] private bool _hasDriftCorrection;
     [ObservableProperty] private SettingOption? _selectedDriftCorrection;
     [ObservableProperty] private string _driftCorrectionNote = "";
     partial void OnSelectedDriftCorrectionChanged(SettingOption? value)
     {
-        if (!_applying && value is not null && Enum.TryParse<DriftCorrection>(value.Value, true, out var mode)) _ = PatchAsync(new(DriftCorrection: mode));
+        if (!_applying && value is not null && Enum.TryParse<DriftCorrection>(value.Value, true, out var mode)) Choose("driftCorrection", new(DriftCorrection: mode));
     }
     [ObservableProperty] private SettingOption? _selectedAudioControl;
     [ObservableProperty] private string _bitPerfectNote = "";
@@ -398,7 +428,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     [ObservableProperty] private bool _isStrict;
     partial void OnSelectedAudioControlChanged(SettingOption? value)
     {
-        if (!_applying && value is not null && Enum.TryParse<AudioControl>(value.Value, true, out var mode)) _ = PatchAsync(new(AudioControl: mode));
+        if (!_applying && value is not null && Enum.TryParse<AudioControl>(value.Value, true, out var mode)) Choose("audioControl", new(AudioControl: mode));
     }
 
     // --- Sync & buffer ------------------------------------------------------------------------------------------
@@ -520,10 +550,10 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         _applying = true;
         try
         {
-            SelectedEthernet = EthernetSpeeds.FirstOrDefault(o => ClientRow.Property(ClientRow.Property(ClientRow.Property(DeviceOf("network"), "network"), "ethernet"), "speedMbps") is { } speed
+            if (!Pending("ethernet")) SelectedEthernet = EthernetSpeeds.FirstOrDefault(o => ClientRow.Property(ClientRow.Property(ClientRow.Property(DeviceOf("network"), "network"), "ethernet"), "speedMbps") is { } speed
                 && speed.ToString() == o.Value);
-            LedsOn = ClientRow.Flag(DeviceOf("leds"), "off") != true;
-            SelectedBluetooth = BluetoothQualities.FirstOrDefault(o => o.Value == ClientRow.Text(DeviceOf("bluetooth"), "quality"));
+            if (!Pending("leds")) LedsOn = ClientRow.Flag(DeviceOf("leds"), "off") != true;
+            if (!Pending("bluetooth")) SelectedBluetooth = BluetoothQualities.FirstOrDefault(o => o.Value == ClientRow.Text(DeviceOf("bluetooth"), "quality"));
             if (!Pending("power"))
             {
                 StandbyStep = StepOf(ClientRow.Number(DeviceOf("power"), "standbyAfterSeconds"));
@@ -536,16 +566,20 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             nameof(PowerState) }) OnPropertyChanged(property);
         UpdateSummaries();
     }
-    private Task ChangeDeviceAsync(string key, object body) => Change(async (api, client, ct) =>
+    private Task ChangeDeviceAsync(string key, object body) => Change((api, client, ct) => PatchDeviceAsync(api, client, key, body, ct));
+    private async Task PatchDeviceAsync(MultiroomClient api, string client, string key, object body, CancellationToken ct)
     {
         var answer = await api.PatchRoomDeviceAsync(client, key, body, ct);
         if (client != Client) return;
         if (answer is { } now) _device[key] = now.Clone();
         DeviceChanged();
-    });
-    partial void OnSelectedEthernetChanged(SettingOption? value) { if (!_applying && value is not null) _ = ChangeDeviceAsync("network", new { speedMbps = value.Value }); }
-    partial void OnLedsOnChanged(bool value) { if (!_applying) _ = ChangeDeviceAsync("leds", new { off = !value }); }
-    partial void OnSelectedBluetoothChanged(SettingOption? value) { if (!_applying && value is not null) _ = ChangeDeviceAsync("bluetooth", new { quality = value.Value }); }
+    }
+    // Its answer carries the new value; until then another setting's answer leaves this one alone.
+    private void ChooseDevice(string choice, string key, object body) =>
+        _ = ChooseAsync(choice, (api, client, ct) => PatchDeviceAsync(api, client, key, body, ct), DeviceChanged, TimeSpan.Zero);
+    partial void OnSelectedEthernetChanged(SettingOption? value) { if (!_applying && value is not null) ChooseDevice("ethernet", "network", new { speedMbps = value.Value }); }
+    partial void OnLedsOnChanged(bool value) { if (!_applying) ChooseDevice("leds", "leds", new { off = !value }); }
+    partial void OnSelectedBluetoothChanged(SettingOption? value) { if (!_applying && value is not null) ChooseDevice("bluetooth", "bluetooth", new { quality = value.Value }); }
     // Idle delays in minutes here, seconds on the client.
     partial void OnStandbyStepChanged(double value) => SendPowerSoon();
     partial void OnDeepSleepStepChanged(double value) => SendPowerSoon();
@@ -582,7 +616,12 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         }
         finally { _applying = false; }
     });
-    partial void OnSelectedListenerChanged(SettingOption? value) { if (!_applying && value is not null && value.Value != Listener) _ = PatchAsync(new(User: value.Value)); }
+    partial void OnSelectedListenerChanged(SettingOption? value)
+    {
+        if (_applying || value is null || value.Value == Listener) return;
+        Listener = value.Value;
+        Choose("listener", new(User: value.Value));
+    }
 
     // --- Capabilities and Diagnostics: read only ----------------------------------------------------------------
     // Capabilities: the same features and the same format grid for every client, each marked where it has it.

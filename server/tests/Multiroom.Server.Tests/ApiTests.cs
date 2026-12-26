@@ -670,6 +670,8 @@ public sealed partial class ApiTests : IAsyncDisposable
         var discovered = await Ok(HttpMethod.Get, "clients/discovered");
         Assert.Equal("", discovered["clients"]![0]!["server"]!.GetValue<string>());
         Assert.False(discovered["clients"]![0]!["connected"]!.GetValue<bool>());
+        Assert.True(discovered["clients"]![0]!["active"]!.GetValue<bool>()); // an older core does not say
+        Assert.False(discovered["clients"]![1]!["active"]!.GetValue<bool>());
         Assert.Equal("10.0.0.2:4711", (await Ok(HttpMethod.Post, "clients/kitchen/attach"))["server"]!.GetValue<string>());
         Assert.Equal(("client.attach", """{"client":"kitchen"}"""), (_core.All[^1].Command, _core.All[^1].Params));
         await Ok(HttpMethod.Post, "clients/kitchen/attach", """{"server":"10.0.0.3:4711"}""");
