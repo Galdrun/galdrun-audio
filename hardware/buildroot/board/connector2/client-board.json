@@ -6,7 +6,6 @@
   "cpuFrequency": true,
   "dacControls": true,
   "resetHardwareVolume": true,
-  "maxVolumeDb": -10,
   "hardwareClockControl": "Drift compensator",
   "bluetooth": true,
   "bluetoothUsb": true
