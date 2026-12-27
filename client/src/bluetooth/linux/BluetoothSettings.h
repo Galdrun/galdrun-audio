@@ -11,7 +11,7 @@ namespace multiroom::bluetooth_settings {
 
 constexpr const char* kHelper = "/usr/sbin/galdrun-bluetooth";
 
-// {"pairing":bool, "scanning":bool, "scanSeconds": left of it,
+// {"pairing":bool, "pairingSeconds": left of it, "scanning":bool, "scanSeconds": left of it,
 //  "headphones":{address,name,playing}|null,
 //  "devices":[{address,name,icon,rssi}]} -- the last scan, nearest first.
 json::Value status();

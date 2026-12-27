@@ -182,8 +182,8 @@ bool bluetoothSupported()
 #if defined(__linux__) && !defined(ESP_PLATFORM)
 // One run of the image's Bluetooth helper ("pair", "headphones", "scan", ...),
 // reaped by pollPower. One at a time: they share the radio.
-static bool startBluetoothHelper(ClientRuntime& runtime, const char* command,
-                                 const std::string& argument, std::string& error)
+static bool startBluetoothProcess(ClientRuntime& runtime, const char* program,
+                                  char* const arguments[], std::string& error)
 {
     if (!bluetoothSupported())
     {
@@ -195,11 +195,8 @@ static bool startBluetoothHelper(ClientRuntime& runtime, const char* command,
         error = "a Bluetooth operation is already running";
         return false;
     }
-    char* const arguments[] = {const_cast<char*>(kBluetoothHelper), const_cast<char*>(command),
-                               argument.empty() ? nullptr : const_cast<char*>(argument.c_str()),
-                               nullptr};
     pid_t child = 0;
-    const int result = ::posix_spawn(&child, kBluetoothHelper, nullptr, nullptr, arguments, environ);
+    const int result = ::posix_spawn(&child, program, nullptr, nullptr, arguments, environ);
     if (result != 0)
     {
         error = std::string("could not start the Bluetooth helper: ") + std::strerror(result);
@@ -207,6 +204,32 @@ static bool startBluetoothHelper(ClientRuntime& runtime, const char* command,
     }
     runtime.bluetoothProcess = static_cast<int>(child);
     return true;
+}
+
+static bool startBluetoothHelper(ClientRuntime& runtime, const char* command,
+                                 const std::string& argument, std::string& error)
+{
+    char* const arguments[] = {const_cast<char*>(kBluetoothHelper), const_cast<char*>(command),
+                               argument.empty() ? nullptr : const_cast<char*>(argument.c_str()),
+                               nullptr};
+    return startBluetoothProcess(runtime, kBluetoothHelper, arguments, error);
+}
+
+// Ends the helper's "pair" window early. Not a helper command: the helper is
+// part of the image, and a client update alone must bring this to a device.
+static bool closeBluetoothPairing(ClientRuntime& runtime, std::string& error)
+{
+    static const char kScript[] =
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n"
+        "for name in Discoverable Pairable; do\n"
+        "  dbus-send --system --print-reply --reply-timeout=3000 --dest=org.bluez /org/bluez/hci0"
+        " org.freedesktop.DBus.Properties.Set string:org.bluez.Adapter1 string:$name"
+        " variant:boolean:false >/dev/null 2>&1 || exit 1\n"
+        "done\n"
+        "rm -f /run/bluetooth-pairing\n";
+    char* const arguments[] = {const_cast<char*>("sh"), const_cast<char*>("-c"),
+                               const_cast<char*>(kScript), nullptr};
+    return startBluetoothProcess(runtime, "/bin/sh", arguments, error);
 }
 #endif
 
@@ -1067,7 +1090,16 @@ json::Value ClientCommandHandler::handle(const ControlRequest& request)
         if (request.command == ControlCommand::ScanBluetooth)
             started = startBluetoothHelper(runtime_, "scan", std::string(), error);
         else if (request.command == ControlCommand::PairBluetooth)
-            started = startBluetoothHelper(runtime_, "pair", std::string(), error);
+        {
+            // Opens the pairing window; {"open": false} closes it before its time.
+            bool open = true;
+            if (!request.params.members().empty() &&
+                (request.params.members().size() != 1 || !json::getBool(request.params, "open", open)))
+                return makeControlError(request, control_error::kInvalidArgument,
+                                        "params must be {} or {\"open\": true | false}");
+            started = open ? startBluetoothHelper(runtime_, "pair", std::string(), error)
+                           : closeBluetoothPairing(runtime_, error);
+        }
         else if (request.command == ControlCommand::SetBluetoothQuality)
         {
             // The helper restarts Bluetooth with it; headphones connect again.

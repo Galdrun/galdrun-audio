@@ -160,7 +160,10 @@ without one (headphones), and sets BlueZ's alias to the room name via
 `IBluetoothReceiver::setName`. The settings page's Bluetooth card uses
 `getBluetooth`/`scanBluetooth`/`setBluetoothHeadphones`/`pairBluetooth`/`setBluetoothQuality`
 (`src/bluetooth/linux/BluetoothSettings.cpp` reads the helper's files); all
-helper runs share `bluetoothProcess`, one at a time.
+helper runs share `bluetoothProcess`, one at a time. `pairBluetooth` opens the
+helper's 120 s window (`pairingSeconds` left in the answers); `{"open": false}`
+closes it, by the client itself so that no new image is needed. An older client
+ignores `open` and would open it: offer closing only where `pairingSeconds` is.
 
 Bluetooth (board flag `bluetooth`): the platform receiver only delivers the
 phone's 16-bit PCM on its own thread. `BluetoothPlayback` (owner loop) takes the

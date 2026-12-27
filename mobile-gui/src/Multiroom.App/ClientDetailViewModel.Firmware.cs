@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -259,7 +260,11 @@ public sealed partial class ClientDetailViewModel
         var b = ClientRow.Property(FirmwareOf("getBluetooth"), "bluetooth");
         // "adapter": false: made for a USB adapter, none plugged in.
         HasBluetoothHeadphones = b is not null && ClientRow.Flag(b, "adapter") != false;
-        BluetoothState = Loc.T(ClientRow.Flag(b, "pairing") == true ? "Fw.PairingOpen" : "Fw.PairingClosed");
+        // pairingSeconds comes with a client that can also close the pairing; an older one would open it again.
+        var pairing = ClientRow.Flag(b, "pairing") == true;
+        CanClosePairing = pairing && ClientRow.Number(b, "pairingSeconds") is > 0;
+        BluetoothState = CanClosePairing ? Loc.T("Fw.PairingOpenFor", TimeSpan.FromSeconds(ClientRow.Number(b, "pairingSeconds")!.Value).ToString(@"m\:ss", CultureInfo.InvariantCulture))
+            : Loc.T(pairing ? "Fw.PairingOpen" : "Fw.PairingClosed");
         var h = ClientRow.Property(b, "headphones");
         HasHeadphones = h is not null;
         Headphones = h is not null ? Loc.T(ClientRow.Flag(h, "playing") == true ? "Fw.PlayingTo" : "Fw.ConnectingTo", ClientRow.Text(h, "name") ?? ClientRow.Text(h, "address"))
@@ -272,9 +277,9 @@ public sealed partial class ClientDetailViewModel
                 ClientRow.Number(d, "rssi") is { } rssi ? $"{rssi:0} dBm" : ""))]
             : [];
         if (!found.SequenceEqual(BluetoothDevices)) BluetoothDevices = found; // A new list rebuilds the rows under a finger.
-        // Read again only while its page shows: each second while it searches or connects, else every few for a USB
+        // Read again only while its page shows: each second while it searches, connects or counts the pairing down, else every few for a USB
         // adapter plugged in or pulled out.
-        if (IsBluetooth && _shown && b is not null) BluetoothPoll.Start(TimeSpan.FromSeconds(HeadphonesBusy || IsBluetoothScanning ? 1 : 3));
+        if (IsBluetooth && _shown && b is not null) BluetoothPoll.Start(TimeSpan.FromSeconds(HeadphonesBusy || IsBluetoothScanning || pairing ? 1 : 3));
         else _bluetoothPollTimer?.Stop();
     }
     private bool _shown = true;
@@ -306,7 +311,9 @@ public sealed partial class ClientDetailViewModel
         }
         finally { _bluetoothPolling = false; }
     }
+    [ObservableProperty] private bool _canClosePairing;
     [RelayCommand] private Task PairBluetooth() => FirmwareAsync("pairBluetooth", null);
+    [RelayCommand] private Task ClosePairing() => FirmwareAsync("pairBluetooth", new { open = false });
     [ObservableProperty] private bool _isBluetoothScanning;
     [RelayCommand] private async Task ScanBluetooth()
     {

@@ -550,7 +550,8 @@
      <Border Classes="setting"><StackPanel Classes="field">
       <TextBlock Classes="label" Text="{vm:Tr ClientDetail.Phone}" />
       <TextBlock Text="{Binding BluetoothState}" FontWeight="SemiBold" />
-      <Button Classes="action" Content="{vm:Tr ClientDetail.OpenPairing}" Command="{Binding PairBluetoothCommand}" IsEnabled="{Binding !HeadphonesBusy}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+      <Button Classes="action" Content="{vm:Tr ClientDetail.OpenPairing}" Command="{Binding PairBluetoothCommand}" IsEnabled="{Binding !HeadphonesBusy}" IsVisible="{Binding !CanClosePairing}" HorizontalAlignment="Left" Margin="0,4,0,0" />
+      <Button Classes="action" Content="{vm:Tr ClientDetail.ClosePairing}" Command="{Binding ClosePairingCommand}" IsEnabled="{Binding !HeadphonesBusy}" IsVisible="{Binding CanClosePairing}" HorizontalAlignment="Left" Margin="0,4,0,0" />
      </StackPanel></Border>
     <Border Classes="setting" IsVisible="{Binding HasBluetooth}"><StackPanel Classes="field">
      <TextBlock Classes="label" Text="{vm:Tr ClientDetail.BluetoothQuality}" />

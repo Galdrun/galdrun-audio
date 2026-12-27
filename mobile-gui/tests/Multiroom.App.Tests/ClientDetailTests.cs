@@ -268,7 +268,7 @@ public sealed class ClientDetailTests
     {
         const string idle = """{"pairing":false,"scanning":false,"quality":"high","headphones":null,"devices":[{"address":"AA","name":"Buds"}],"busy":false}""";
         var bluetooth = """{"adapter":false}"""; var refuse = false;
-        var (clients, _, api) = Model(r => !r.RequestUri!.AbsolutePath.EndsWith("/control", StringComparison.Ordinal)
+        var (clients, sent, api) = Model(r => !r.RequestUri!.AbsolutePath.EndsWith("/control", StringComparison.Ordinal)
             ? r.RequestUri.AbsolutePath.EndsWith("/bluetooth", StringComparison.Ordinal) ? FakeHttp.Json("""{"quality":"high","busy":false}""") : null
             : refuse ? FakeHttp.Json("""{"error":"unavailable","message":"busy"}""", HttpStatusCode.ServiceUnavailable)
             : FakeHttp.Json("{\"client\":\"kitchen-1\",\"answer\":{\"bluetooth\":" + bluetooth + "}}"));
@@ -289,6 +289,16 @@ public sealed class ClientDetailTests
         await detail.ScanBluetoothCommand.ExecuteAsync(null); Assert.True(detail.IsBluetoothScanning);
         bluetooth = idle; await detail.PollBluetoothAsync();
         Assert.False(detail.IsBluetoothScanning); Assert.Single(detail.BluetoothDevices);
+
+        // An open pairing counts down and can be closed, but only on a client that says how long it is open.
+        bluetooth = """{"pairing":true,"scanning":false,"devices":[],"busy":false}"""; await detail.PollBluetoothAsync();
+        Assert.False(detail.CanClosePairing); Assert.Equal("Pairing is open: a phone can connect now", detail.BluetoothState);
+        bluetooth = """{"pairing":true,"pairingSeconds":95,"scanning":false,"devices":[],"busy":false}"""; await detail.PollBluetoothAsync();
+        Assert.True(detail.CanClosePairing); Assert.Equal("Pairing is open for 1:35: a phone can connect now", detail.BluetoothState);
+        bluetooth = idle; await detail.ClosePairingCommand.ExecuteAsync(null);
+        Assert.Equal("POST /api/v1/rooms/kitchen-1/control {\"command\":\"pairBluetooth\",\"params\":{\"open\":false}}", sent[^1]);
+        Assert.False(detail.CanClosePairing); Assert.Equal("Pairing is closed", detail.BluetoothState);
+
         bluetooth = """{"adapter":false}"""; await detail.PollBluetoothAsync();
         Assert.False(detail.HasBluetoothHeadphones);
         detail.Section = null; // Stops its polling.

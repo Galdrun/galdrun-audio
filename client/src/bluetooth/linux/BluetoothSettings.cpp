@@ -41,12 +41,16 @@ bool adapterPresent()
 json::Value status()
 {
     json::Value out = json::Value::makeObject();
-    out["pairing"] = json::Value(exists("/run/bluetooth-pairing"));
+    const long now = static_cast<long>(std::time(nullptr));
+    // The helper writes when the pairing window ends (an epoch) while it is open.
+    const char* pairing = "/run/bluetooth-pairing";
+    out["pairing"] = json::Value(exists(pairing));
+    const long pairingUntil = std::atol(firstLine(pairing).c_str());
+    out["pairingSeconds"] = json::Value(static_cast<int64_t>(pairingUntil > now ? pairingUntil - now : 0));
     // The helper writes when its search ends (an epoch) while it searches.
     const char* search = "/run/bluetooth-headphones-search";
     out["scanning"] = json::Value(exists(search));
     const long until = std::atol(firstLine(search).c_str());
-    const long now = static_cast<long>(std::time(nullptr));
     out["scanSeconds"] = json::Value(static_cast<int64_t>(until > now ? until - now : 0));
     // The headphones' SBC quality; the helper starts bluealsa with it.
     const std::string state = stateDirectory();
