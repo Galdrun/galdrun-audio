@@ -1,0 +1,4 @@
+<!-- As the app: its language settings, its warnings and the one Avalonia version. -->
+<Project>
+  <Import Project="../mobile-gui/Directory.Build.props" />
+</Project>

@@ -10,6 +10,7 @@
 | [`client/`](../client/README.md) | The client (C++) that turns a device into a room: Windows, Linux, Raspberry Pi, [ESP32](../client/esp32/README.md). |
 | [`hardware/buildroot/`](../hardware/buildroot/README.md) | Firmware that turns a Raumfeld Connector 2 into a Galdrun client. |
 | [`mobile-gui/`](../mobile-gui/README.md) | A remote-control app (Avalonia) for desktop, Android and iOS. Early work. |
+| [`migration/`](../migration/README.md) | A desktop app that copies playlists and favourites from a Teufel Raumfeld system. |
 | [`shared/`](../shared) | Code and web assets shared by the C++ parts: protocol, discovery, JSON, branding. |
 | [`docs/`](.) | [MATP](protocol/MATP-AudioTransferProtocol.md), the protocol between core and clients; hardware port notes. |
 

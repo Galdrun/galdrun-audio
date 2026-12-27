@@ -1,0 +1,90 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Galdrun.Migration.App" RequestedThemeVariant="Dark">
+  <!-- The mobile app's look (docs/agents/mobile-gui.md, "Design"): its colours, buttons, rows and check box, as in its
+       App.axaml and SettingsStyles.axaml. -->
+  <Application.Resources>
+    <SolidColorBrush x:Key="TextControlBackground" Color="#1B2123" />
+    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#1B2123" />
+    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1B2123" />
+    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#2E3638" />
+    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#2E3638" />
+    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#CBEC97" />
+    <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5A6462" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes><ColorPaletteResources x:Key="Dark" Accent="#CBEC97" /></FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="Window"><Setter Property="Background" Value="#101315" /></Style>
+    <Style Selector="TextBlock"><Setter Property="Foreground" Value="#EEF1ED" /></Style>
+    <Style Selector="TextBlock.title"><Setter Property="FontSize" Value="22" /><Setter Property="FontWeight" Value="Bold" /></Style>
+    <Style Selector="TextBlock.section"><Setter Property="FontSize" Value="20" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="TextBlock.name"><Setter Property="FontSize" Value="16" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="TextBlock.note"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="12" /></Style>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="#9BA6A3" /><Setter Property="FontSize" Value="13" /></Style>
+    <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="#EBCB8B" /></Style>
+    <Style Selector="TextBlock.danger"><Setter Property="Foreground" Value="#F4BA9D" /></Style>
+    <Style Selector="TextBox"><Setter Property="MinHeight" Value="44" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="CornerRadius" Value="0" /></Style>
+    <Style Selector="ProgressBar"><Setter Property="Height" Value="3" /><Setter Property="MinHeight" Value="3" /><Setter Property="Background" Value="#2E3638" /></Style>
+    <Style Selector="Path.icon">
+      <Setter Property="Stroke" Value="#CBEC97" /><Setter Property="StrokeThickness" Value="1.6" /><Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" /><Setter Property="Width" Value="24" /><Setter Property="Height" Value="24" />
+    </Style>
+    <!-- A row of a list or a setting: a line below it, no panel. -->
+    <Style Selector="Border.row"><Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="Padding" Value="4,12" /></Style>
+    <!-- Where an item comes from. -->
+    <Style Selector="Border.source"><Setter Property="Background" Value="#2C372F" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="6,2" /></Style>
+    <Style Selector="Border.source TextBlock"><Setter Property="Foreground" Value="#CBEC97" /><Setter Property="FontSize" Value="11" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+
+    <Style Selector="Button.galdrun">
+      <Setter Property="Background" Value="#2C372F" /><Setter Property="Foreground" Value="#CBEC97" />
+      <Setter Property="BorderThickness" Value="0" /><Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Height" Value="48" /><Setter Property="Padding" Value="20,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="FontSize" Value="16" /><Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.galdrun:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.galdrun:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#2C372F" /><Setter Property="Foreground" Value="#CBEC97" />
+    </Style>
+    <Style Selector="Button.galdrun:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#1B2123" /><Setter Property="Foreground" Value="#5A6462" />
+    </Style>
+    <Style Selector="Button.action">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="#CBEC97" />
+      <Setter Property="BorderBrush" Value="#5E7048" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Height" Value="44" /><Setter Property="Padding" Value="16,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.action:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.action:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#5E7048" /><Setter Property="Foreground" Value="#CBEC97" />
+    </Style>
+    <Style Selector="Button.action:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="#2E3638" /><Setter Property="Foreground" Value="#5A6462" />
+    </Style>
+    <Style Selector="Button.galdrun:pressed, Button.action:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
+
+    <!-- The queue's check box: 22 px, rounded, accent when ticked; a dash where only some of a section are. -->
+    <Style Selector="CheckBox">
+      <Setter Property="Padding" Value="0" /><Setter Property="MinWidth" Value="0" /><Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Template"><ControlTemplate>
+        <Border Background="Transparent" Padding="11">
+          <Border x:Name="Box" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" BorderBrush="#50575A">
+            <Panel>
+              <Path x:Name="Tick" IsVisible="False" Data="M 4,9.5 L 8,13.5 L 15.5,6" Stroke="#101315" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" />
+              <Path x:Name="Dash" IsVisible="False" Data="M 5,9.5 L 14,9.5" Stroke="#101315" StrokeThickness="2" StrokeLineCap="Round" />
+            </Panel>
+          </Border>
+        </Border>
+      </ControlTemplate></Setter>
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Border#Box, CheckBox:indeterminate /template/ Border#Box"><Setter Property="Background" Value="#CBEC97" /><Setter Property="BorderBrush" Value="#CBEC97" /></Style>
+    <Style Selector="CheckBox:checked /template/ Path#Tick"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="CheckBox:indeterminate /template/ Path#Dash"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="CheckBox:focus-visible /template/ Border#Box"><Setter Property="BorderBrush" Value="#EEF1ED" /></Style>
+    <Style Selector="CheckBox:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
+
+    <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0" /><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+    <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#1F2A26" /></Style>
+  </Application.Styles>
+</Application>

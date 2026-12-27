@@ -49,6 +49,13 @@ Teufel's official reinstallation brings it back.
 
 Every download contains a README with the details.
 
+## Moving from Teufel Raumfeld
+
+The [migration app](migration/README.md) (Windows and Linux) copies your
+playlists and favourites from a Raumfeld system to Galdrun. You choose what to
+copy, and Raumfeld itself is only read. Run it, or save your lists to a file with
+it, **before** you replace the software on your Raumfeld devices.
+
 ## Tidal and Qobuz
 
 Both integrations are **unofficial** and can stop working at any time. You need

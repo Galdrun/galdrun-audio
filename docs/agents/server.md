@@ -319,7 +319,7 @@ Keep ownership straight when changing settings:
   them (running stores would write their state back), then the server
   restarts as after an update (not as a Windows service: `restart: manual`).
   Library references are translated on import to the target's ids
-  (`BackupReferences`, `server/library.json`): tracks by fingerprint, then
+  (`BackupReferences`, `library.json` in the zip's `server/`): tracks by fingerprint, then
   path; albums, artists and books by name.
   A new store table or data file belongs in `Backups.Definitions`, and in
   `Backups.LibraryParts` if it refers to the library.

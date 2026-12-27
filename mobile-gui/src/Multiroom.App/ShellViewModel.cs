@@ -55,9 +55,9 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(MenuShown))] private bool _menuDragging;
     public bool MenuShown => IsMenuOpen || MenuDragging;
     // On a page's sub-page (a section of Settings, Providers or a client, a client's page, an open playlist or
-    // folder) the hamburger is a back arrow: one step back, as the phone's back.
+    // folder, a Home shelf's "See all") the hamburger is a back arrow: one step back, as the phone's back.
     public bool ShowBack => IsClient || IsQueue || IsSearch || IsNowPlaying || IsZoneSetup
-        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsStations && (Stations.IsOpen || Stations.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsAssistant && Assistant.IsChatOpen || IsBrowser && !Browser.IsSources;
+        || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsStations && (Stations.IsOpen || Stations.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsAssistant && Assistant.IsChatOpen || IsBrowser && !Browser.IsSources || IsHome && Home.IsShelfOpen;
     // A page picked in the menu closes it (Settings → App), on by default.
     [ObservableProperty] private bool _closeMenuOnPick = true;
     partial void OnCloseMenuOnPickChanged(bool value) { if (value != (_stored?.CloseMenuOnPick ?? true)) _ = SavePreferencesAsync(); }
@@ -171,6 +171,7 @@ public partial class ShellViewModel : ObservableObject
         };
         Browser.SheetRequested += item => Home.OpenSheetCommand.Execute(item);
         Browser.MarksChanged += () => _ = Home.RefreshAsync();
+        Home.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(HomeViewModel.IsShelfOpen)) OnPropertyChanged(nameof(ShowBack)); };
         // Update zone closes Zone Setup.
         Playback.AutoFillSwitched += on => Notify(Loc.T(on ? "Shell.ProposalsOn" : "Shell.ProposalsOff"));
         Playback.MembershipSaved += () => { if (IsZoneSetup && !GoBack()) SelectedPage = "Home"; };

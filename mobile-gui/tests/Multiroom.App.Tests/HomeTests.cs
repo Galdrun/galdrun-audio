@@ -360,7 +360,12 @@ public sealed class HomeTests
             // A few covers keep their own height: rows are not spread over the page.
             var items = grid.Rows;
             Assert.Equal(items.DesiredSize.Height - items.Margin.Bottom, items.Bounds.Height, tolerance: 1.0);
-            // No back button: the system back closes the shelf.
+            // No back button of its own: the header's back arrow, in the hamburger's place, closes the shelf.
+            var back = view.FindControl<Button>("BackButton")!; var hamburger = view.FindControl<Button>("HamburgerButton")!;
+            Assert.True(back.IsEffectivelyVisible); Assert.False(hamburger.IsVisible);
+            back.Command!.Execute(null); Dispatcher.UIThread.RunJobs();
+            Assert.Null(model.Home.OpenShelf); Assert.False(back.IsVisible); Assert.True(hamburger.IsEffectivelyVisible);
+            model.Home.OpenShelf = model.Home.Favourites; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.DoesNotContain(home.GetVisualDescendants().OfType<Button>(), b => b.IsEffectivelyVisible && Equals(b.Content, "Back"));
             // No scrollbars anywhere on Home; swiping still scrolls.
             Assert.All(home.GetVisualDescendants().OfType<ScrollViewer>(), viewer =>

@@ -205,7 +205,7 @@ web interface.
   (Android's speech recognizer intent and `TextToSpeech`; the manifest's
   `<queries>` lets Android 11+ find them); null elsewhere, typing only.
 - Navigation: on a sub-page (a section of Settings, Providers or a client,
-  a client's page, an open playlist or folder, the queue, Search, Now
+  a client's page, an open playlist or folder, a Home shelf's "See all", the queue, Search, Now
   Playing, Zone Setup: `ShellViewModel.ShowBack`)
   the hamburger is a green back arrow, one step back as the phone's back
   (`GoBack`). A page picked in the menu closes it (Settings → App,

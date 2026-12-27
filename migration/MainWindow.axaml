@@ -1,0 +1,123 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:Galdrun.Migration"
+        x:Class="Galdrun.Migration.MainWindow" x:DataType="vm:MainViewModel"
+        Title="Galdrun Migration" Width="1080" Height="820" MinWidth="760" MinHeight="560">
+  <Grid Margin="24,20" RowDefinitions="Auto,Auto,*,Auto">
+    <StackPanel Spacing="2" Margin="4,0,4,8">
+      <TextBlock Classes="title" Text="Raumfeld to Galdrun" />
+      <TextBlock Classes="note" Text="Copies playlists and favourites. Raumfeld is only read, never changed." TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1">
+      <Border Classes="row">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Classes="name" Text="Raumfeld" />
+            <TextBlock Classes="note" Text="{Binding RaumfeldState}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="action" Content="Open file" Click="OpenFile" IsEnabled="{Binding !Copying}" ToolTip.Tip="Use an earlier export instead of the Raumfeld system" />
+          <Button Grid.Column="2" Classes="action" Content="Save to file" Click="SaveFile" IsEnabled="{Binding HasExport}" ToolTip.Tip="Keep what Raumfeld has, to copy it later" />
+        </Grid>
+      </Border>
+      <Border Classes="row">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Classes="name" Text="Galdrun" />
+            <TextBlock Classes="note" Text="{Binding ServerState}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="action" Content="Addresses" Command="{Binding ToggleAddressesCommand}" />
+          <Button Grid.Column="2" Classes="action" Content="Search again" Command="{Binding ConnectCommand}" />
+        </Grid>
+      </Border>
+      <Border Classes="row" IsVisible="{Binding ShowAddresses}">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="label" Text="Raumfeld address" />
+              <TextBox Text="{Binding RaumfeldAddress}" PlaceholderText="http://HOST:PORT/ID.xml" AutomationProperties.Name="Raumfeld address" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="6">
+              <TextBlock Classes="label" Text="Galdrun address" />
+              <TextBox Text="{Binding ServerAddress}" PlaceholderText="http://HOST:4725" AutomationProperties.Name="Galdrun address" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="6">
+              <TextBlock Classes="label" Text="Galdrun API token" />
+              <TextBox Text="{Binding Token}" PasswordChar="•" PlaceholderText="If it needs one" AutomationProperties.Name="Galdrun API token" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="note" Text="Only needed when a system is not found by itself. Then press Search again." TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <Grid Grid.Row="2" ColumnDefinitions="3*,Auto,2*">
+      <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Current}" Background="Transparent" Padding="0" Margin="0,0,12,0">
+        <ListBox.DataTemplates>
+          <DataTemplate DataType="vm:Section">
+            <Border Classes="row" Padding="4,16,4,4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="section" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <CheckBox Grid.Column="1" IsChecked="{Binding All}" IsEnabled="{Binding CanSelect}" Margin="0,0,8,0" AutomationProperties.Name="{Binding Title}" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+          <DataTemplate DataType="vm:Row">
+            <Border Classes="row" Padding="4,6">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Path Classes="icon" IsVisible="{Binding !Favorite}" Data="M 4,6 L 15,6 M 4,11 L 15,11 M 4,16 L 11,16 M 18,8 L 18,17 a 2,2 0 1,1 -2,-2 L 18,15" VerticalAlignment="Center" />
+                <Path Classes="icon" IsVisible="{Binding Favorite}" Data="M 12,20 C 4,14 3,10.5 3,8.5 C 3,6 5,4 7.5,4 C 9.5,4 11,5 12,7 C 13,5 14.5,4 16.5,4 C 19,4 21,6 21,8.5 C 21,10.5 20,14 12,20 Z" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="name" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                  <TextBlock Classes="note" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <CheckBox Grid.Column="2" IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}" Margin="0,0,8,0" AutomationProperties.Name="{Binding Name}" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.DataTemplates>
+      </ListBox>
+      <Border Grid.Column="1" Width="1" Background="#2E3638" />
+      <Panel Grid.Column="2" Margin="20,16,0,0">
+        <TextBlock Classes="note" Text="Select a playlist to see its songs." HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsVisible="{Binding CurrentRow, Converter={x:Static ObjectConverters.IsNull}}" />
+        <DockPanel IsVisible="{Binding CurrentRow, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,8">
+            <TextBlock Classes="title" Text="{Binding CurrentRow.Name, FallbackValue=''}" TextWrapping="Wrap" />
+            <TextBlock Classes="note" Text="{Binding CurrentRow.Status, FallbackValue=''}" />
+            <TextBlock Classes="note warn" Text="{Binding CurrentRow.Detail, FallbackValue=''}" TextWrapping="Wrap"
+                       IsVisible="{Binding CurrentRow.Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+          </StackPanel>
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding CurrentRow.Songs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:Song">
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,8,14,8">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Item.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Item.Title}" />
+                      <TextBlock Classes="note" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      <TextBlock Classes="note warn" Classes.danger="{Binding Missing}" Text="{Binding Note}" TextWrapping="Wrap"
+                                 IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="source" Margin="12,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Source}" />
+                    </Border>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Panel>
+    </Grid>
+
+    <Border Grid.Row="3" BorderBrush="#2E3638" BorderThickness="0,1,0,0" Padding="4,16,0,0">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel VerticalAlignment="Center" Spacing="8">
+          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+          <ProgressBar Value="{Binding Progress}" Maximum="{Binding ProgressMax}" IsIndeterminate="{Binding Searching}" IsVisible="{Binding Busy}" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="galdrun" Content="{Binding CopyText}" Command="{Binding CopyCommand}" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
