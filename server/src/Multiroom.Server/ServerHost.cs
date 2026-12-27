@@ -21,6 +21,7 @@ using Multiroom.Server.Mcp;
 using Multiroom.Server.Logging;
 using Multiroom.Server.Playback;
 using Multiroom.Server.Playback.Core;
+using Multiroom.Server.Playback.Upnp;
 using Multiroom.Server.Providers;
 using Multiroom.Server.Providers.AddIns;
 using Multiroom.Server.Providers.Covers;
@@ -257,6 +258,11 @@ public static partial class ServerHost
         builder.Services.AddSingleton<ProposalRunner>();
         builder.Services.AddSingleton<IProposals>(services => services.GetRequiredService<ProposalRunner>());
         builder.Services.AddHostedService(services => services.GetRequiredService<ProposalRunner>());
+        // UPnP speakers as rooms, a client process each. After CoreLink, which points them at the core.
+        builder.Services.AddSingleton(new UpnpRoomsOptions(Path.Combine(settings.DataDirectory, "upnp"),
+            Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "galdrun-client.exe" : "galdrun-client")));
+        builder.Services.AddSingleton<UpnpRooms>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<UpnpRooms>());
         // After CoreLink, which it reads status through, and before the API,
         // which answers what it sampled.
         builder.Services.AddSingleton(new SystemMonitorOptions(settings.DataDirectory));

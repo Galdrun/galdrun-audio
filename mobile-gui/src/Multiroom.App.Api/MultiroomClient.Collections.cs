@@ -90,6 +90,13 @@ public sealed partial class MultiroomClient
     // A room that is not connected, gone for good (server phase 39).
     public Task<JsonElement?> ForgetRoomAsync(string client, CancellationToken ct) =>
         SendAsync(HttpMethod.Delete, $"rooms/{Escape(client)}", null, ct);
+    // UPnP speakers as rooms, their clients run by the server: a search (about 3 s), the rooms, adding and removing one.
+    public Task<IReadOnlyList<UpnpSpeaker>> UpnpSpeakersAsync(CancellationToken ct) => GetAsync<IReadOnlyList<UpnpSpeaker>>("upnp/renderers", ct);
+    public Task<UpnpRooms> UpnpRoomsAsync(CancellationToken ct) => GetAsync<UpnpRooms>("upnp/rooms", ct);
+    public Task<JsonElement?> AddUpnpRoomAsync(string udn, string name, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "upnp/rooms", new { udn, name }, ct);
+    public Task<JsonElement?> RemoveUpnpRoomAsync(string client, CancellationToken ct) =>
+        SendAsync(HttpMethod.Delete, $"upnp/rooms/{Escape(client)}", null, ct);
     // A room's device settings through the core: key is network, leds, power, bluetooth or update (the client's
     // version and the newest package). Each answers JSON as the core or the update service gives it.
     public Task<JsonElement> RoomDeviceAsync(string client, string key, CancellationToken ct) =>

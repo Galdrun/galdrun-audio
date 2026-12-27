@@ -13,10 +13,16 @@ like any client ([server.md](server.md)).
   page, as the server GUI's: rooms from the session's snapshots joined by id
   with `GET clients/discovered`, read every 5 s only while the page shows
   (quietly: a failure shows only the rooms). Attach/detach and forget; a room's
-  volume and mute reuse `RoomVolume`. An LED right of the name, over the forget button (`ClientRow.ReachBrush`):
+  volume is on its own page only. An LED right of the name, over the forget button (`ClientRow.ReachBrush`):
   green connected here, amber heard (beacon) but not connected, grey not heard or inactive.
   A client switched off (`active: false`, `ClientRow.Inactive`) stays listed without attach; its page has only the
   Active switch (`ClientDetailViewModel.IsInactive`).
+  UPnP speakers that are no rooms yet are rows of the same list (`ClientRow.IsSpeaker`, id the UDN), attaching one adds its room (`AttachSpeakerAsync`, `upnp/*`):
+  searched when the page opens and every 30 s; their rooms can be removed while connected. UPnP rows differ only in a "UPnP" badge and come last;
+  `Listed` is what the page shows of `Clients` (filter All, Galdrun, UPnP);
+  a UPnP room's page (here and in server-gui) offers only volume, max volume, normalization, equalizer, listener and
+  diagnostics (`ClientDetailViewModel.IsUpnp`): its client is a hidden process on the server. Also,
+  Zone setup warns when one is ticked with another room (`PlaybackViewModel.GroupsUnsynchronized`).
   Snapshots come several times a second while a volume is dragged (every `room.*` event re-reads all rooms):
   a row sets its chips only when they changed, and the client page follows snapshots only while it shows
   (`DetailShown`) and sets its lists and equalizer curve only when they changed. Reason: both pages' sliders

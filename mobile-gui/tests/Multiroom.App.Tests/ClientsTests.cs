@@ -128,6 +128,88 @@ public sealed class ClientsTests
         Assert.Equal(1, calls); Assert.True(vm.IsEmpty);
     }
 
+    // The server searches and runs the speaker's client; its row differs only in its UPnP badge and is removed while connected.
+    [Fact]
+    public async Task A_upnp_speaker_is_a_row_attached_as_any_client_labelled_and_removed()
+    {
+        var sent = new List<string>(); var added = false;
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            if (r.Method == HttpMethod.Get)
+                return FakeHttp.Json(path switch
+                {
+                    "/api/v1/upnp/renderers" => $$"""[{"udn":"uuid:one","name":"Büro","model":"Raumfeld Stereo M","address":"10.0.0.7"},{"udn":"uuid:two","name":"Bad","address":"10.0.0.8"}]""",
+                    "/api/v1/upnp/rooms" => added ? """{"supported":true,"rooms":[{"client":"USB / DAC","udn":"uuid:one","name":"Büro"}]}""" : """{"supported":true,"rooms":[]}""",
+                    _ => added ? """{"clients":[{"client":"USB / DAC","address":"10.0.0.2","present":true,"connected":true,"server":"core","name":"Büro"}],"forgotten":0}"""
+                        : """{"clients":[],"forgotten":0}""",
+                });
+            sent.Add($"{r.Method} {path} {(r.Content is null ? "" : await r.Content.ReadAsStringAsync(ct))}");
+            added = r.Method == HttpMethod.Post;
+            return added ? FakeHttp.Json("{}", HttpStatusCode.Created) : new HttpResponseMessage(HttpStatusCode.NoContent);
+        }));
+        var vm = new ClientsViewModel(a => a(api, Ct), () => api);
+        await vm.SearchSpeakersAsync();
+        Assert.Equal(["Bad", "Büro"], vm.Clients.Select(c => c.Name));
+        var speaker = vm.Clients[1];
+        Assert.Equal(("Raumfeld Stereo M", "10.0.0.7", "Attach"), (speaker.Detail, speaker.Address, speaker.AttachLabel));
+        Assert.Equal(["UPnP", "unattached"], speaker.Chips.Select(c => c.Text)); Assert.True(speaker.CanAttach); Assert.False(speaker.CanForget);
+        await vm.SearchSpeakersAsync();
+        Assert.Same(speaker, vm.Clients[1]); // not rebuilt under the finger
+        await speaker.ToggleAttachCommand.ExecuteAsync(null);
+        Assert.StartsWith("POST /api/v1/upnp/rooms ", Assert.Single(sent), StringComparison.Ordinal);
+        Assert.Equal(["Bad", "Büro"], vm.Clients.Select(c => c.Name)); // the room's row in the speaker's place
+        Assert.Equal(("USB / DAC", true, false), (vm.Clients[1].Id, vm.Clients[1].Attached, vm.Clients[1].IsSpeaker));
+        await vm.SearchSpeakersAsync();
+        Assert.Equal(2, vm.Clients.Count);
+
+        var room = Room();
+        vm.Apply(new([], [room with { Actual = room.Actual! with { Capabilities = JsonSerializer.Deserialize<JsonElement>("{\"unsynchronized\":true}"),
+            Plan = room.Actual.Plan! with { BitPerfect = true } } }]));
+        var row = vm.Clients.Single(c => c.Id == "USB / DAC");
+        // Its page offers only what does something for a speaker.
+        vm.OpenDetail(row.Id); var detail = vm.Detail;
+        Assert.Equal([ClientDetailViewModel.Audio, ClientDetailViewModel.Equalizer, ClientDetailViewModel.Listening, ClientDetailViewModel.Diagnostics], detail.Sections.Select(s => s.Key));
+        Assert.True(detail.IsUpnp); Assert.Empty(detail.AudioDevices); Assert.Null(detail.SelectedVolumeControl);
+        Assert.False(detail.HasBuffer); Assert.False(detail.HasDriftCorrection);
+        Assert.Equal("UPnP", row.Chips[0].Text); Assert.Contains("not bit-perfect", row.Chips.Select(c => c.Text));
+        Assert.True(row.CanForget); // though connected
+        await row.ForgetCommand.ExecuteAsync(null); await row.ForgetCommand.ExecuteAsync(null);
+        Assert.Equal("DELETE /api/v1/upnp/rooms/USB%20%2F%20DAC ", sent[^1]);
+        vm.Apply(new([], []));
+        Assert.Equal(["uuid:two", "uuid:one"], vm.Clients.Select(c => c.Id)); // to be attached again
+    }
+
+    // UPnP devices come last whatever their name; the filter narrows the list only, and the spinner shows during the search.
+    [Fact]
+    public async Task The_list_has_upnp_devices_last_and_can_be_filtered()
+    {
+        var answer = new TaskCompletionSource<HttpResponseMessage>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => r.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/upnp/renderers" => answer.Task,
+            "/api/v1/upnp/rooms" => Task.FromResult(FakeHttp.Json("""{"supported":true,"rooms":[]}""")),
+            _ => Task.FromResult(FakeHttp.Json("""{"clients":[],"forgotten":0}""")),
+        }));
+        var vm = new ClientsViewModel(a => a(api, Ct), () => api);
+        vm.Filter = ClientsViewModel.Filters[2];
+        Assert.True(vm.IsEmpty); Assert.Equal("No UPnP device found.", vm.EmptyText);
+        var search = vm.SearchSpeakersAsync();
+        for (var i = 0; i < 100 && !vm.IsSearching; i++) await Task.Delay(10, Ct);
+        Assert.True(vm.ShowsSearching); Assert.False(vm.IsEmpty);
+        vm.Filter = ClientsViewModel.Filters[1];
+        Assert.False(vm.ShowsSearching);
+        vm.Filter = ClientsViewModel.Filters[0];
+        answer.SetResult(FakeHttp.Json("""[{"udn":"uuid:one","name":"Attic"}]""")); await search;
+        Assert.False(vm.ShowsSearching);
+        vm.Apply(new([], [Room() with { Name = "Kitchen" }]));
+        Assert.Equal(["Kitchen", "Attic"], vm.Listed.Select(c => c.Name));
+        vm.Filter = ClientsViewModel.Filters[1];
+        Assert.Equal(["Kitchen"], vm.Listed.Select(c => c.Name));
+        vm.Filter = ClientsViewModel.Filters[2];
+        Assert.Equal(["Attic"], vm.Listed.Select(c => c.Name)); Assert.Equal(2, vm.Clients.Count);
+    }
+
     [Fact]
     public async Task Taking_over_a_client_and_forgetting_need_a_second_tap()
     {

@@ -26,7 +26,7 @@ namespace multiroom {
 // its absence, or a scan that found no format on it. Returns false only when no
 // backend exists for this platform; an empty result is a valid outcome on a
 // machine without playback hardware.
-bool rescanAudioDevices(const std::string& cachePath, const I2sSettings& i2s,
+bool rescanAudioDevices(const std::string& cachePath, const ClientConfig& config,
                         AudioDeviceCacheData& cache, std::string& error,
                         const std::string& keepDeviceId = std::string());
 

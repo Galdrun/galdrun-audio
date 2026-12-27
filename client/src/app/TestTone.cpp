@@ -38,7 +38,7 @@ bool playTestTone(ClientRuntime& runtime, CommandQueue& queue, IControlHandler& 
     AudioRingBuffer ring;
     RingBufferSource ringSource(ring, kToneRingBufferMs);
 
-    AudioEngine engine(createPlatformAudioBackend(runtime.config->i2s));
+    AudioEngine engine(createPlatformAudioBackend(runtime.config->i2s, runtime.config->upnpRenderer));
     if (throughRingBuffer)
         engine.setSource(&ringSource);
     else

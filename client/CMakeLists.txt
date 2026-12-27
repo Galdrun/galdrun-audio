@@ -61,6 +61,9 @@ set(MULTIROOM_CORE_SOURCES ${MULTIROOM_CLIENT_COMMON_SOURCES} src/config/BoardCo
 
 # Exactly one platform backend is compiled in; the other is never seen by the
 # compiler, so a Linux-only or Windows-only header can never leak into a build.
+# Both desktop platforms can also play on a UPnP renderer (upnpRenderer).
+list(APPEND MULTIROOM_CORE_SOURCES src/audio/upnp/UpnpBackend.cpp
+                                src/audio/upnp/UpnpRenderer.cpp)
 if(WIN32)
     list(APPEND MULTIROOM_CORE_SOURCES src/audio/windows/WasapiBackend.cpp)
 elseif(UNIX AND NOT APPLE)

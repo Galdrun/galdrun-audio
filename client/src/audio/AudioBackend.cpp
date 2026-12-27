@@ -1,5 +1,8 @@
 #include "audio/AudioBackend.h"
 
+#if !defined(ESP_PLATFORM)
+#  include "audio/upnp/UpnpBackend.h"
+#endif
 #if defined(_WIN32)
 #  include "audio/windows/WasapiBackend.h"
 #elif defined(ESP_PLATFORM)
@@ -65,8 +68,25 @@ std::vector<AudioFormat> defaultI2sExternalFormats()
     return formats;
 }
 
-std::unique_ptr<IAudioBackend> createPlatformAudioBackend(const I2sSettings& i2s)
+bool isValidUpnpRenderer(const std::string& text)
 {
+#if defined(ESP_PLATFORM)
+    (void)text;
+    return false;
+#else
+    return upnp::isValidRendererSetting(text);
+#endif
+}
+
+std::unique_ptr<IAudioBackend> createPlatformAudioBackend(const I2sSettings& i2s,
+                                                          const std::string& upnpRenderer)
+{
+#if defined(ESP_PLATFORM)
+    (void)upnpRenderer;
+#else
+    if (!upnpRenderer.empty())
+        return std::unique_ptr<IAudioBackend>(new UpnpBackend(upnpRenderer));
+#endif
 #if defined(_WIN32)
     (void)i2s;
     return std::unique_ptr<IAudioBackend>(new WasapiBackend());

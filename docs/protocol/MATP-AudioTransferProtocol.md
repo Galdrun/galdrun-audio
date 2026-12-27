@@ -672,6 +672,12 @@ appliance's headphone room. The receiver's own buffering is not in the delay
 the client measures; the room's output latency setting covers it. The core
 reports it in the room's `capabilities`, the server in `actual.capabilities`.
 
+`unsynchronized: true` (optional, absent means false) says another device plays
+the audio at its own pace, e.g. a UPnP renderer: the room is heard later than
+the position its client reports, by an amount nobody measures. The room must not
+be shown as synchronized or bitperfect. It is reported like `bluetoothOutput`;
+the core plans and starts the room as any other.
+
 The client decides it from its own configuration and the device; the server
 cannot set it. It changes only when the client selects its device again
 (`SET_AUDIO_DEVICE`, `RESCAN_AUDIO`, section 56), and this message is sent

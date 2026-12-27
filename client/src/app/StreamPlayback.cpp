@@ -113,7 +113,7 @@ bool streamBufferFits(const AudioFormat& format, uint32_t bufferMs, std::string&
 StreamPlayback::StreamPlayback(ClientRuntime& runtime, matp::Identity identity,
                                uint32_t bufferMs)
     : StreamPlayback(runtime, std::move(identity), bufferMs,
-                     createPlatformAudioBackend(runtime.config->i2s))
+                     createPlatformAudioBackend(runtime.config->i2s, runtime.config->upnpRenderer))
 {
 }
 

@@ -175,6 +175,16 @@ MULTIROOM_TEST(commandline_parses_audio_mode)
     CHECK_EQ(config.audioDeviceId, std::string("file-device"));
 }
 
+MULTIROOM_TEST(commandline_stops_with_stdin_only_when_asked)
+{
+    CommandLineOptions options;
+    std::string error;
+    CHECK(parseArgs({"--log-level", "warn"}, options, error));
+    CHECK(!options.stopWithStdin);
+    CHECK(parseArgs({"--stop-with-stdin"}, options, error));
+    CHECK(options.stopWithStdin);
+}
+
 MULTIROOM_TEST(commandline_parses_the_control_port_and_the_log_file)
 {
     CommandLineOptions options;

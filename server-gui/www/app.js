@@ -416,7 +416,7 @@ function render(key, container, build) {
   for (const d of container.querySelectorAll('details[data-key]')) if (open.has(d.dataset.key)) d.open = true;
 }
 
-const renderers = { home: () => renderHome(), zones: () => renderZones(), playlistTree: () => renderPlaylistTree(), stationTree: () => stationTree.render(), player: () => renderPlayer(), rooms: () => renderRooms(), clients: () => renderClients(), clientStats: () => renderClientStats(), updates: () => renderUpdates(), updatesPage: () => renderUpdatesPage(), folders: () => renderFolders(), ai: () => renderAi() };
+const renderers = { home: () => renderHome(), zones: () => renderZones(), playlistTree: () => renderPlaylistTree(), stationTree: () => stationTree.render(), player: () => renderPlayer(), rooms: () => renderRooms(), clients: () => renderClients(), upnpFound: () => renderUpnpFound(), clientStats: () => renderClientStats(), updates: () => renderUpdates(), updatesPage: () => renderUpdatesPage(), folders: () => renderFolders(), ai: () => renderAi() };
 function flushDirty() {
   setTimeout(() => { for (const key of [...S.dirty]) renderers[key]?.(); }, 0);
 }
@@ -764,6 +764,8 @@ const roomName = (client) => S.rooms.find((r) => r.client === client)?.name ?? c
 // The zone's rooms that a phone plays on over Bluetooth instead (localSource).
 const bluetoothRooms = (z) => S.rooms.filter((r) => r.actual?.localSource === 'bluetooth' &&
   ((z.desired?.clients ?? []).includes(r.client) || (z.actual?.members ?? []).includes(r.client)));
+// Rooms another device plays at its own pace (a UPnP speaker): late by an amount nobody measures.
+const isUnsynchronized = (client) => Boolean(S.rooms.find((r) => r.client === client)?.actual?.capabilities?.unsynchronized);
 // The zone's rooms that are Bluetooth headphones or a speaker (bluetoothOutput).
 const headphoneRooms = (z) => S.rooms.filter((r) => r.actual?.capabilities?.bluetoothOutput &&
   ((z.desired?.clients ?? []).includes(r.client) || (z.actual?.members ?? []).includes(r.client)));
@@ -802,6 +804,7 @@ function roomTile(client, extra) {
     ? h('span', { class: 'room-bt', title: tv('localSource', 'bluetooth') }, icon('bluetooth'))
     : room?.actual?.capabilities?.bluetoothOutput &&
       h('span', { class: 'room-bt', title: tt('room.bluetoothOutput') }, icon('bluetoothHeadphones')),
+  isUnsynchronized(client) && h('span', { class: 'room-unsynced', title: tt('upnp.notInSyncHint') }, tt('upnp.notInSync')),
   h('span', { class: 'room-label' }, h('span', { class: 'dot' + (online ? ' on' : '') }), h('span', { class: 'room-name' }, roomName(client))),
   extra);
 }
@@ -2280,6 +2283,12 @@ async function moveRoom(client, zone) {
   if (!target || (zone == null && from.desired.clients.length < 2) || from?.zone === zone) return;
   const current = S.zones.find((z) => z.zone === target)?.desired?.clients ?? [];
   const clients = zone == null ? current.filter((c) => c !== client) : [...current, client];
+  const late = zone != null && current.length > 0 ? clients.filter(isUnsynchronized) : [];
+  if (late.length > 0 && !await confirmBox({ icon: 'alert', title: tt('upnp.groupTitle'),
+    text: tt('upnp.groupText', { name: late.map(roomName).join(', ') }), ok: tt('upnp.groupAnyway') })) {
+    refreshSoon(); // a select goes back to the zone it is in
+    return;
+  }
   await act(() => api('PUT', `zones/${enc(target)}/clients`, { clients }),
     zone == null ? tt('queue.hasZoneOf', { name: client }) : `${client} → ${zoneName(zone)}`);
 }
@@ -2346,12 +2355,14 @@ function bitPerfectOf(a) {
   const scaling = Boolean(a?.volumeControl?.normalization) || (a?.volumeControl?.effective === 'software' &&
     ((settings?.volume ?? 1) < 1 || settings?.muted));
   const shared = a?.capabilities?.accessMode === 'shared';
+  const unsynchronized = Boolean(a?.capabilities?.unsynchronized);
   return {
-    value: plan ? plan.bitPerfect && !scaling && !shared : null,
+    value: plan ? plan.bitPerfect && !scaling && !shared && !unsynchronized : null,
     reason: [
       plan?.bitPerfect === false && (plan.reason || tt('clients.serverIsResampling')),
       scaling && tt('clients.softwareVolumeOr'),
       shared && tt('clients.sharedAudioOutput'),
+      unsynchronized && tt('upnp.notBitPerfect'),
     ].filter(Boolean).join('; '),
   };
 }
@@ -2422,8 +2433,8 @@ function clientButtons({ c, r, a, id, state, attached }, iconOnly = false) {
     // A room that is away, or a client only remembered from its beacons that
     // is silent (a device reinstalled under a new id, one that is gone).
     h('button', {
-      class: 'icon-only danger', disabled: r ? Boolean(a?.connected) : !c || c.present,
-      title: tt(r ? (a?.connected ? 'clients.connectedRoomIs' : 'clients.forgetRoom')
+      class: 'icon-only danger', disabled: isUpnpRoom(id) ? false : r ? Boolean(a?.connected) : !c || c.present,
+      title: tt(isUpnpRoom(id) ? 'upnp.remove' : r ? (a?.connected ? 'clients.connectedRoomIs' : 'clients.forgetRoom')
         : c && !c.present ? 'clients.forgetClient' : 'clients.noRoomTo'),
       'aria-label': tt('clients.forgetName', { name: r?.name ?? c?.name ?? id }),
       onclick: () => forgetRoom(r ?? { client: id, name: c?.name }),
@@ -2498,7 +2509,8 @@ function clientRow(row) {
       'aria-label': tt('clients.settingsOf', { name: r.name ?? f.id }), onclick: () => openRoom(f.id) }, clientPicture(f)) : clientPicture(f)),
     h('td', { class: 'client-who' },
       h('div', { class: 'client-title' }, h('span', { class: 'client-name', title: r?.name ?? c?.name }, r?.name ?? c?.name ?? '—'),
-        f.state === 'inactive' && h('span', { class: 'pill' }, f.text), clientHealth(f)),
+        f.state === 'inactive' && h('span', { class: 'pill' }, f.text),
+        f.a?.capabilities?.unsynchronized && h('span', { class: 'pill warn', title: tt('upnp.notInSyncHint') }, tt('upnp.notInSync')), clientHealth(f)),
       h('div', { class: 'muted small', title: [f.device, f.id, c?.platform, m?.machineModel].filter(Boolean).join(' · ') }, f.device ?? '—', ' · ', h('span', { class: 'mono' }, f.id))),
     h('td', { class: 'icon-col' }, mark(f.state === 'unknown' ? 'linkUnknown' : 'link', f.cls, `${tt('clients.state')}: ${f.text}`)),
     h('td', { class: 'icon-col' }, mark('power', f.power[1], `${tt('clients.power')}: ${f.power[0]}${f.power[2] ? ` (${f.power[2]})` : ''}`)),
@@ -2527,6 +2539,13 @@ function roomVolumeRow(r) {
 
 // DELETE rooms/{client} (server phase 39), for a room that is not connected.
 async function forgetRoom(r) {
+  if (isUpnpRoom(r.client)) {
+    if (!await confirmDelete({ title: tt('upnp.remove'), what: r.name ?? r.client, action: tt('upnp.remove'), text: tt('upnp.removeText') })) return;
+    await act(() => api('DELETE', `upnp/rooms/${enc(r.client)}`), 'upnp.removed');
+    if (page === 'client') location.hash = '#/rooms';
+    await loadDiscovered();
+    return;
+  }
   // By its id too: two rooms can carry one name (a client that got a new id).
   if (await confirmDelete({ title: tt('clients.forgetRoom'), what: r.name && r.name !== r.client ? `${r.name} (${r.client})` : r.client, action: tt('clients.forget'),
     text: tt('clients.itsZoneVolume') })) {
@@ -2680,6 +2699,7 @@ function roomSettings(r) {
         zone?.queue?.transport === 'playing' && pill('good', tt('room.playing')),
         health && pill(a.health.state === 'unstable' ? 'bad' : 'warn', `⚠ ${tv('state', a.health.state)}`, healthText(a.health)),
         a?.localSource === 'bluetooth' && bluetoothPill(),
+        a?.capabilities?.unsynchronized && pill('warn', tt('upnp.notInSync'), tt('upnp.notInSyncHint')),
         a?.powerState && a.powerState !== 'on' && pill('warn', tt('room.powerState', { state: powerLabel(a.powerState) }))),
       title,
       zone && h('div', { class: 'room-hero-zone muted' }, zone.name ?? zone.zone),
@@ -2706,7 +2726,9 @@ function roomSettings(r) {
         h('div', { class: 'pick-popover', popover: 'auto', role: 'menu', ontoggle(e) { if (e.newState === 'open') placeUnderButton(this); } },
           h('button', { type: 'button', disabled: !own, onclick: () => act(() => api('DELETE', `${path}/image`), 'room.imageRemoved') }, icon('trash'), tt('room.removeImage')),
           d.zone && !alone && h('button', { type: 'button', onclick: () => moveRoom(r.client, null) }, icon('zones'), tt('room.takeOutOf')),
-          h('button', { type: 'button', class: 'danger', disabled: Boolean(a?.connected), title: a?.connected ? tt('room.connectedRoomIs') : '', onclick: () => forgetRoom(r) }, icon('trash'), tt('room.forgetRoom'))))));
+          isUpnpRoom(r.client)
+            ? h('button', { type: 'button', class: 'danger', onclick: () => forgetRoom(r) }, icon('trash'), tt('upnp.remove'))
+            : h('button', { type: 'button', class: 'danger', disabled: Boolean(a?.connected), title: a?.connected ? tt('room.connectedRoomIs') : '', onclick: () => forgetRoom(r) }, icon('trash'), tt('room.forgetRoom'))))));
 
   // A row: what it is on the left, its controls on the right.
   const row = (iconName, heading, about, ...content) => h('section', { class: 'room-row' },
@@ -2722,15 +2744,33 @@ function roomSettings(r) {
       onchange: (e) => act(() => setRoomListener(r.client, e.target.value), 'listeners.listenerSet'),
     }, h('option', { value: '' }, tt('room.household')), listenerNames(r.user).map((n) => h('option', { value: n }, n)))));
 
-  const audio = row('volume', 'room.audioDevice', 'room.outputDeviceIts',
+  // A UPnP speaker's client runs on the server and plays on one fixed output at
+  // its own pace: only what acts on the sound or the room is offered.
+  const upnp = isUpnpRoom(r.client) || Boolean(a?.capabilities?.unsynchronized);
+  const normalization = a?.volumeControl?.normalization != null && field('room.normalization',
+    live(normalizationEditor(a.volumeControl, d.audioControl ?? s?.audioControl, path)));
+  const limits = h('form', {
+    class: 'room-inline-form',
+    onsubmit(e) {
+      e.preventDefault();
+      const F = e.target.elements, body = {};
+      if (F.db.value !== '') body.maxVolumeDb = Number(F.db.value);
+      if (F.ms && F.ms.value !== '') body.outputLatencyMs = Number(F.ms.value);
+      if (Object.keys(body).length) patch(body);
+    },
+  },
+  h('label', {}, tt('room.maxVolumeDb'), h('input', { name: 'db', type: 'number', min: -60, max: 0, step: 1, class: 'w-num', value: String(d.maxVolumeDb ?? 0) })),
+  !upnp && h('label', {}, tt('room.outputLatencyMs'), h('input', { name: 'ms', type: 'number', min: 0, class: 'w-num', value: String(d.outputLatencyMs ?? s?.outputLatencyMs ?? '') })),
+  h('button', { class: 'primary' }, tt('room.apply')));
+
+  const audio = upnp ? row('volume', 'room.volume', 'upnp.volumeAbout', normalization, limits) : row('volume', 'room.audioDevice', 'room.outputDeviceIts',
     bluetoothOutput ? field('room.output', h('span', { class: 'room-controls' }, tt('room.bluetoothOutput'),
       h('span', { class: 'muted small' }, tt('room.outputFixedBluetooth'))))
       : (a?.audioDevices || offline) && field('room.output', live(a?.audioDevices ? audioDevicePicker(a.audioDevices, patch, path) : unknown())),
     (a?.bufferMs != null || offline) && field('room.bufferSizeMs', live(a?.bufferMs != null ? bufferEditor(a.bufferMs, path) : unknown())),
     (a?.volumeControl || offline) && field('room.volumeControl', live(a?.volumeControl
       ? volumeControlEditor(a.volumeControl, d.audioControl ?? s?.audioControl, a.capabilities?.hardwareVolume, path) : unknown())),
-    a?.volumeControl?.normalization != null && field('room.normalization',
-      live(normalizationEditor(a.volumeControl, d.audioControl ?? s?.audioControl, path))),
+    normalization,
     (a?.driftCorrection?.mode || offline) && field('room.driftCorrection', live(a?.driftCorrection?.mode ? driftCorrectionEditor(a.driftCorrection, path) : unknown())),
     field('room.audioControl',
       h('select', { value: d.audioControl ?? s?.audioControl ?? 'auto', 'aria-label': tt('room.audioControl'), onchange: (e) => patch({ audioControl: e.target.value }) },
@@ -2752,7 +2792,7 @@ function roomSettings(r) {
   const bufferPct = a?.bufferMs && a?.bufferedMs != null ? Math.min(100, (a.bufferedMs / a.bufferMs) * 100) : null;
   const clock = hardwareClockOf(a);
   const clockError = a?.driftCorrection?.hardwareClock?.error;
-  const syncRow = row('clock', 'room.syncBuffer', 'room.synchronisationAndBuffering',
+  const syncRow = !upnp && row('clock', 'room.syncBuffer', 'room.synchronisationAndBuffering',
     a?.connected ? h('div', { class: 'room-stats' },
       tile(plan && !plan.driftCorrected ? 'room.driftNotCorrected' : 'room.drift', `${fmtNum(sync?.driftPpm, 1)} ppm`, graph('driftPpm', 3)),
       tile('room.offsetTarget', `${fmtNum(sync?.offsetUs, 0)} µs`, graph('offsetUs', 1)),
@@ -2766,22 +2806,10 @@ function roomSettings(r) {
       tile('room.buffer', a.bufferedMs != null ? `${fmtNum(a.bufferedMs / 1000, 1)} s` : '—', graph('bufferedMs', 0),
         { title: bufferPct != null ? tt('room.ofSBuffer', { pct: Math.round(bufferPct), size: fmtNum(a.bufferMs / 1000, 1) }) : '' }),
       tile('room.underrunsRejoins', `${a.playback?.underruns ?? '—'} / ${a.rejoins ?? '—'}`)) : h('p', { class: 'muted small' }, tt('room.measuredWhileRoom')),
-    h('form', {
-      class: 'room-inline-form',
-      onsubmit(e) {
-        e.preventDefault();
-        const F = e.target.elements, body = {};
-        if (F.db.value !== '') body.maxVolumeDb = Number(F.db.value);
-        if (F.ms.value !== '') body.outputLatencyMs = Number(F.ms.value);
-        if (Object.keys(body).length) patch(body);
-      },
-    },
-    h('label', {}, tt('room.maxVolumeDb'), h('input', { name: 'db', type: 'number', min: -60, max: 0, step: 1, class: 'w-num', value: String(d.maxVolumeDb ?? 0) })),
-    h('label', {}, tt('room.outputLatencyMs'), h('input', { name: 'ms', type: 'number', min: 0, class: 'w-num', value: String(d.outputLatencyMs ?? s?.outputLatencyMs ?? '') })),
-    h('button', { class: 'primary' }, tt('room.apply'))));
+    limits);
 
   // The device's own settings: its network link, LEDs and power.
-  const device = !bluetoothOutput && row('device', 'room.device', 'room.networkLinkLeds',
+  const device = !bluetoothOutput && !upnp && row('device', 'room.device', 'room.networkLinkLeds',
     offline ? h('p', { class: 'muted small' }, `${why}: ${tt('room.itsEthernetSpeed')}`)
       : deviceSettingsEditor(r.client, path));
 
@@ -2796,7 +2824,7 @@ function roomSettings(r) {
       inputsEditor(r.client, a.inputs, path, a.deepSleep)]));
 
   const caps = a?.capabilities;
-  const capabilities = caps && row('chip', 'room.capabilities', 'room.formatsAndControls',
+  const capabilities = caps && !upnp && row('chip', 'room.capabilities', 'room.formatsAndControls',
     caps.accessMode && field('room.accessMode', caps.accessMode),
     caps.hardwareVolume && field('room.hardwareVolume', fmtHardwareVolume(caps.hardwareVolume)),
     caps.hardwareClock && field('room.hardwareClock', caps.hardwareClock.available
@@ -6121,7 +6149,56 @@ function attachment(c) {
   return ['elsewhere', 'muted', tt('clients.attachedTo', { server: c.server })];
 }
 
+// --- UPnP speakers (server upnp/*) ------------------------------------------------
+// The rooms whose client the server runs itself: removable while connected.
+let upnpRooms = [];
+const isUpnpRoom = (client) => upnpRooms.some((r) => r.client === client);
+async function loadUpnpRooms() {
+  try { upnpRooms = (await api('GET', 'upnp/rooms', undefined, { quiet: true })).rooms; } catch { /* as they were */ }
+}
+
+// The speakers on the network that are no rooms yet, listed under the clients. The server searches (about 3 s)
+// when the Clients page opens and every 30 s while it shows.
+let upnpFound = [], upnpSearching = false;
+async function searchUpnpSpeakers() {
+  if (upnpSearching) return;
+  upnpSearching = true;
+  try {
+    const view = await api('GET', 'upnp/rooms', undefined, { quiet: true });
+    upnpFound = view.supported ? await api('GET', 'upnp/renderers', undefined, { quiet: true }) : [];
+    renderUpnpFound();
+  } catch { /* as they were */ } finally { upnpSearching = false; }
+}
+function renderUpnpFound() {
+  const rows = upnpFound.filter((r) => !upnpRooms.some((room) => room.udn.toLowerCase() === r.udn.toLowerCase()));
+  render('upnpFound', $('#upnpFound'), () => (rows.length ? [
+    h('h2', {}, tt('upnp.found')), h('p', { class: 'muted small' }, tt('upnp.about')),
+    h('div', { class: 'upnp-list' }, rows.map((r) => {
+      const add = h('button', { type: 'button', 'aria-label': tt('upnp.addName', { name: r.name }),
+        async onclick(e) {
+          const button = e.currentTarget;
+          button.disabled = true;
+          if (await act(() => api('POST', 'upnp/rooms', { udn: r.udn, name: upnpRoomName(r.name) }), tt('upnp.added', { name: r.name }))) await loadDiscovered();
+          else button.disabled = false;
+        } }, icon('plus'), tt('upnp.add'));
+      return h('div', { class: 'upnp-row' },
+        h('div', { class: 'upnp-who' }, h('strong', {}, r.name), h('span', { class: 'muted small' }, [r.model, r.address].filter(Boolean).join(' · '))), add);
+    })),
+  ] : []));
+}
+// A room's name: at most 64 bytes of UTF-8 (MATP section 60).
+function upnpRoomName(name) {
+  let out = '', bytes = 0;
+  for (const ch of name.trim()) {
+    bytes += new TextEncoder().encode(ch).length;
+    if (bytes > 64) break;
+    out += ch;
+  }
+  return out.trim();
+}
+
 async function loadDiscovered() {
+  await loadUpnpRooms();
   try {
     discovered = await api('GET', 'clients/discovered', undefined, { quiet: true });
     discoveredError = '';
@@ -6131,6 +6208,7 @@ async function loadDiscovered() {
   }
   if (Date.now() - clientUpdatesAt > 60000) loadClientUpdates();
   renderClients();
+  renderUpnpFound();
 }
 async function loadClientUpdates() {
   clientUpdatesAt = Date.now();
@@ -6531,6 +6609,7 @@ $('#backupExport').addEventListener('click', exportBackup);
 $('#backupImport').addEventListener('click', importBackup);
 // "seen" stays current while the page is open.
 setInterval(() => { if ((page === 'rooms' || page === 'clientStats') && !document.hidden) loadDiscovered(); }, 5000);
+setInterval(() => { if (page === 'rooms' && !document.hidden) searchUpnpSpeakers(); }, 30000);
 // The clients an attach or detach is under way for: their button spins until
 // the core reports the client where it was pointed -- a session here after an
 // attach, a beacon naming no core of ours after a detach -- or POINT_WAIT_MS
@@ -7892,7 +7971,7 @@ const onShow = {
   // Places the track on the picked zone, which may have changed elsewhere.
   zones: () => renderZoneTabs(),
   client: () => renderRooms(),
-  rooms: () => { act(loadDiscovered); if (!S.system) api('GET', 'system', undefined, { quiet: true }).then(onSystem, () => {}); },
+  rooms: () => { act(loadDiscovered); searchUpnpSpeakers(); if (!S.system) api('GET', 'system', undefined, { quiet: true }).then(onSystem, () => {}); },
   clientStats: () => { renderClientStats(); act(loadDiscovered); },
   folders: () => { act(loadFolders); act(loadFound); },
   listeners: () => act(loadUsers),
@@ -8029,6 +8108,7 @@ renderIndexLog();
 connectEvents();
 connectLogs();
 loadServerUpdate();
+loadUpnpRooms().then(renderRooms);
 loadClientUpdates();
 
 // A control that has done its job gives focus back, so the panel re-renders.

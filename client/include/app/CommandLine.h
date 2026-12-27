@@ -46,6 +46,11 @@ struct CommandLineOptions
     // headphones) passes an empty one, so it claims none of the board's features.
     std::string boardFile;
 
+    // --stop-with-stdin: ends when its standard input closes. The server runs
+    // its UPnP rooms' clients so: they stop cleanly with it on every platform,
+    // and also when it is killed.
+    bool stopWithStdin = false;
+
     // Seconds of test tone to play before exiting; 0 means no playback. The
     // bring-up path until the server delivers audio.
     uint32_t testToneSeconds = 0;

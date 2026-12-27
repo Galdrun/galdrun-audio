@@ -18,7 +18,7 @@
   <Style Selector="Border.check"><Setter Property="BorderBrush" Value="#50575A" /><Setter Property="Background" Value="Transparent" /></Style>
   <Style Selector="ToggleButton.room:checked Border.check"><Setter Property="BorderBrush" Value="#CBEC97" /><Setter Property="Background" Value="#CBEC97" /></Style>
  </UserControl.Styles>
- <Grid RowDefinitions="Auto,*,Auto" MaxWidth="760">
+ <Grid RowDefinitions="Auto,*,Auto,Auto" MaxWidth="760">
   <StackPanel Spacing="2" Margin="0,0,0,8">
    <TextBlock x:Name="ZoneSetupName" Text="{Binding ZoneName}" FontSize="22" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
    <TextBlock Text="{vm:Tr ZoneSetup.TheRoomsThatPlayTogetherIn}" Classes="note" />
@@ -33,7 +33,10 @@
         <Border Width="40" Height="40" CornerRadius="8" ClipToBounds="True" Background="#252D30">
          <Image Source="{Binding Picture}" Stretch="UniformToFill" />
         </Border>
-        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" Margin="16,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="1" Margin="16,0,8,0" Spacing="2" VerticalAlignment="Center">
+         <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+         <TextBlock Text="{vm:Tr Upnp.NotInSync}" Classes="note warn" IsVisible="{Binding Unsynchronized}" />
+        </StackPanel>
         <Border Grid.Column="2" Classes="check" Width="22" Height="22" CornerRadius="6" BorderThickness="1.5" VerticalAlignment="Center" Margin="0,0,4,0">
          <Path Data="M 5,11 L 9,15 L 17,7" Stroke="#101315" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"
           IsVisible="{Binding Assigned}" Width="22" Height="22" />
@@ -44,7 +47,9 @@
     </ItemsControl>
    </StackPanel>
   </ScrollViewer>
-  <Button x:Name="UpdateZoneButton" Grid.Row="2" Classes="galdrun" Command="{Binding SaveMembershipCommand}" IsEnabled="{Binding HasZone}"
+  <TextBlock x:Name="UnsynchronizedWarning" Grid.Row="2" Text="{vm:Tr Upnp.GroupWarning}" Classes="note warn" TextWrapping="Wrap" Margin="0,12,0,0"
+   IsVisible="{Binding GroupsUnsynchronized}" />
+  <Button x:Name="UpdateZoneButton" Grid.Row="3" Classes="galdrun" Command="{Binding SaveMembershipCommand}" IsEnabled="{Binding HasZone}"
    Margin="0,16,0,0" HorizontalAlignment="Stretch" Content="{vm:Tr ZoneSetup.UpdateZone}" />
  </Grid>
 </UserControl>

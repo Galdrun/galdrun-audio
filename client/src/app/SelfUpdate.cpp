@@ -221,8 +221,19 @@ const char* releaseImage()
 #endif
 }
 
+namespace {
+bool g_managed = false; // set before any thread that reads it starts
+}
+
+void setManaged()
+{
+    g_managed = true;
+}
+
 std::string unsupportedReason()
 {
+    if (g_managed)
+        return "the Galdrun server runs this client and updates it together with itself";
 #if defined(ESP_PLATFORM)
     if (esp_ota_get_next_update_partition(nullptr) == nullptr)
         return "this board's flash has no second app slot; flash it once by USB";

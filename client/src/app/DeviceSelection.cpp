@@ -104,11 +104,11 @@ void logDeviceSummary(const AudioDeviceCacheData& cache)
     }
 }
 
-bool rescanAudioDevices(const std::string& cachePath, const I2sSettings& i2s,
+bool rescanAudioDevices(const std::string& cachePath, const ClientConfig& config,
                         AudioDeviceCacheData& cache, std::string& error,
                         const std::string& keepDeviceId)
 {
-    std::unique_ptr<IAudioBackend> backend = createPlatformAudioBackend(i2s);
+    std::unique_ptr<IAudioBackend> backend = createPlatformAudioBackend(config.i2s, config.upnpRenderer);
     if (!backend)
     {
         error = "no audio backend compiled in for this platform";
@@ -304,6 +304,8 @@ bool currentCapabilities(const ClientRuntime& runtime, matp::CapabilityReport& r
     // The Bluetooth headphone room's own board file says so.
     report.bluetoothOutput = board_config::enabled(board_config::current(), "bluetoothOutput");
 #endif
+
+    report.unsynchronized = !runtime.config->upnpRenderer.empty();
 
     // What the scan found. The control can still fail to open, and the room
     // then plays in software; SET_VOLUME is the same message either way.

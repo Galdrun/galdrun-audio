@@ -513,6 +513,9 @@ public:
     // What connect() reports of the device's access mode; unsaid when empty.
     std::string accessMode;
 
+    // What connect() reports: another device plays at its own pace.
+    bool unsynchronized = false;
+
     // The Audio Control the last SESSION_CONFIG named; empty where none.
     std::optional<matp::AudioControl> announcedAudioControl() const
     {
@@ -559,6 +562,7 @@ public:
         report.deviceName = id_ + " device";
         report.formats = formats_;
         report.accessMode = accessMode;
+        report.unsynchronized = unsynchronized;
         if (hardwareVolume)
         {
             report.hasHardwareVolume = true;
@@ -3520,6 +3524,7 @@ MULTIROOM_TEST(control_api_reports_the_room_hardware_volume)
     said.hardwareVolume->maxDb = 4.0;
     said.hardwareVolume->hasMute = true;
     said.accessMode = "exclusive";
+    said.unsynchronized = true;
     said.connect();
     Room unsaid(rig, "roomB", {formatOf(kRate)}, 2);
     unsaid.connect();
@@ -3528,6 +3533,7 @@ MULTIROOM_TEST(control_api_reports_the_room_hardware_volume)
     const json::Value* roomA = entry(clients, "clients", "clientId", "roomA");
     CHECK(roomA != nullptr);
     CHECK_EQ(text(*roomA->find("capabilities"), "accessMode"), std::string("exclusive"));
+    CHECK(flag(*roomA->find("capabilities"), "unsynchronized"));
     const json::Value* volume = roomA->find("capabilities")->find("hardwareVolume");
     CHECK(volume != nullptr);
     CHECK(flag(*volume, "available"));
@@ -3541,6 +3547,7 @@ MULTIROOM_TEST(control_api_reports_the_room_hardware_volume)
     CHECK(roomB != nullptr);
     CHECK(roomB->find("capabilities")->find("hardwareVolume") == nullptr);
     CHECK(roomB->find("capabilities")->find("accessMode") == nullptr);
+    CHECK(roomB->find("capabilities")->find("unsynchronized") == nullptr);
 }
 
 MULTIROOM_TEST(control_api_names_the_audio_control_and_relays_the_volume_control)
@@ -3828,6 +3835,12 @@ MULTIROOM_TEST(control_api_forgets_a_room_that_is_away_and_refuses_one_that_is_h
     json::Value clients = caller.request(R"({"command":"clients"})");
     CHECK(entry(clients, "clients", "clientId", "ESP-AUDIO-A1S") != nullptr);
 
+    // Heard a moment ago, as a client just stopped: that goes too.
+    matp::ClientBeacon beacon;
+    beacon.clientId = "ESP-AUDIO-A1S";
+    beacon.controlPort = 4720;
+    rig.discovered.onBeacon(beacon, "10.0.0.7", rig.clock.monotonicNowNs());
+
     const json::Value answer = caller.request(forget);
     CHECK(isOk(answer));
     CHECK_EQ(text(answer, "zone"), std::string("office"));
@@ -3840,6 +3853,7 @@ MULTIROOM_TEST(control_api_forgets_a_room_that_is_away_and_refuses_one_that_is_h
 
     clients = caller.request(R"({"command":"clients"})");
     CHECK(entry(clients, "clients", "clientId", "ESP-AUDIO-A1S") == nullptr);
+    CHECK(!rig.discovered.find(ClientId("ESP-AUDIO-A1S")).has_value());
     CHECK_EQ(errorOf(caller.request(forget)), std::string("notFound"));
 }
 

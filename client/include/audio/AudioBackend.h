@@ -55,8 +55,17 @@ struct I2sSettings
 // works through IAudioBackend and never sees WASAPI, COM, snd_pcm_t or the
 // ESP-IDF I2S driver.
 //
+// `upnpRenderer` (ClientConfig::upnpRenderer) selects a UPnP media renderer on
+// the network instead of a sound card; empty for the platform's own. The ESP32
+// ignores it.
+//
 // Returns nullptr when no backend is compiled in for this platform.
-std::unique_ptr<IAudioBackend> createPlatformAudioBackend(const I2sSettings& i2s);
+std::unique_ptr<IAudioBackend> createPlatformAudioBackend(
+    const I2sSettings& i2s, const std::string& upnpRenderer = std::string());
+
+// Whether `text` names a renderer: "uuid:..." (its UDN, which it keeps) or the
+// http:// address of its device description. Always false on the ESP32.
+bool isValidUpnpRenderer(const std::string& text);
 
 // "wasapi" | "alsa" | "i2s" | "none"
 const char* platformAudioBackendName();

@@ -95,6 +95,17 @@ public sealed class PlaybackTests
     }
 
     [Fact]
+    public void Grouping_a_upnp_speaker_with_another_room_warns()
+    {
+        var late = new RoomActual("roomB", true, false, Capabilities: JsonSerializer.Deserialize<JsonElement>("{\"unsynchronized\":true}"));
+        var vm = new PlaybackViewModel(_ => Task.CompletedTask);
+        vm.Apply(Snapshot() with { Rooms = [new("roomA", new(Zone: "living")), new("roomB", new(), late)] });
+        Assert.True(vm.Membership[1].Unsynchronized); Assert.False(vm.GroupsUnsynchronized);
+        vm.Membership[1].Assigned = true; Assert.True(vm.GroupsUnsynchronized);
+        vm.Membership[0].Assigned = false; Assert.False(vm.GroupsUnsynchronized); // alone it may play
+    }
+
+    [Fact]
     public async Task Membership_edits_survive_refresh_and_send_the_full_set()
     {
         using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (request, ct) =>

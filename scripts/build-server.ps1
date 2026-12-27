@@ -53,6 +53,18 @@ try {
         & dotnet.exe publish 'src\Multiroom.Server\Multiroom.Server.csproj' -c Release -r $rids[$name] `
             --self-contained true -o (Join-Path $root "releases\server\$name")
         Invoke-Checked "Publishing $name"
+        # The client that plays on UPnP speakers, run by the server (UpnpRooms.cs), beside it.
+        $client = Join-Path $root "releases\client\$name"
+        if (Test-Path "$client\galdrun-client*") {
+            $release = Join-Path $root "releases\server\$name"
+            Copy-Item "$client\galdrun-client*", "$client\*.dll" $release
+            foreach ($part in @{ 'lib' = 'client-lib'; 'licenses' = 'licenses\galdrun-client' }.GetEnumerator()) {
+                if (-not (Test-Path "$client\$($part.Key)")) { continue }
+                New-Item -ItemType Directory -Force "$release\$($part.Value)" | Out-Null
+                Copy-Item "$client\$($part.Key)\*" "$release\$($part.Value)" -Recurse -Force
+            }
+        }
+        else { Write-Warning "releases\client\$name has no client: this server release cannot play on UPnP speakers" }
     }
 }
 finally { Pop-Location }

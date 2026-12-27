@@ -93,6 +93,9 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     public event Action? Closed;
     private RoomView? _room;
     private bool _applying;
+    // A UPnP speaker: its client runs on the server and plays on one fixed output at its own pace. Only what acts on
+    // the sound or on the room is offered; the client's own output, timing and device settings do nothing for it.
+    public bool IsUpnp => Row?.PlaysUpnp == true;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading))] private ClientRow? _row;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading), nameof(SectionIcon), nameof(IsOverview), nameof(IsAudio), nameof(IsEqualizer), nameof(IsSync),
@@ -121,7 +124,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     {
         Section = key;
         if (key == Device) _ = Loading(LoadDeviceAsync(), ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getCpu", "getSsh", "getActive", "getLeds")));
-        if (key == Audio) _ = Loading(ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getDac", "getAudioProfile")));
+        if (key == Audio && !IsUpnp) _ = Loading(ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getDac", "getAudioProfile")));
         if (key == Network) _ = OpenNetworkAsync();
         if (key == Bluetooth) _ = Loading(LoadDeviceAsync(), ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getBluetooth")));
         if (key == Listening) _ = Loading(LoadListenersAsync());
@@ -166,8 +169,9 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
     {
         if (_room is null) { Sections = []; return; }
         // Buttons & encoders only for a client that has any: the rows made anew when that changes.
-        if (Sections.Count == 0 || Sections.Any(s => s.Key == Buttons) != HasInputs)
-            Sections =
+        if (Sections.Count == 0 || Sections.Any(s => s.Key == Buttons) != HasInputs || Sections.Any(s => s.Key == Device) == IsUpnp)
+        {
+            ClientSection[] all =
             [
                 new(Audio, "ClientDetail.Section.Audio", "M 3,9 L 7,9 L 12,4 L 12,20 L 7,15 L 3,15 Z M 16,8.5 Q 19,12 16,15.5"),
                 new(Equalizer, "ClientDetail.Section.Equalizer", "M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 20,18 M 9,4 L 9,8 M 15,10 L 15,14 M 7,16 L 7,20"),
@@ -182,10 +186,14 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
                 new(Capabilities, "ClientDetail.Section.Capabilities", "M 7,7 L 17,7 L 17,17 L 7,17 Z M 10,3 L 10,7 M 14,3 L 14,7 M 10,17 L 10,21 M 14,17 L 14,21 M 3,10 L 7,10 M 3,14 L 7,14 M 17,10 L 21,10 M 17,14 L 21,14"),
                 new(Diagnostics, "ClientDetail.Section.Diagnostics", "M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12"),
             ];
+            Sections = IsUpnp ? [.. all.Where(s => s.Key is Audio or Equalizer or Buttons or Listening or Diagnostics)] : all;
+            if (Section is { } open && Sections.All(s => s.Key != open)) Section = null;
+        }
         var a = _room.Actual;
         foreach (var section in Sections)
             section.Summary = section.Key switch
             {
+                Audio when IsUpnp => $"{Loc.T("ClientDetail.MaxVolume")}: {MaxVolumeText}",
                 Audio => string.Join(" · ", new[] { SelectedAudioDevice?.Label, BitPerfectNote }.Where(t => !string.IsNullOrEmpty(t))),
                 Equalizer => Loc.T(Eq.Enabled ? "Common.On" : "Common.Off"),
                 Sync => Figures.Count > 0 ? $"{Figures[0].Value} · {Figures.First(f => f.Label == Loc.T("Fig.Buffer")).Value}" : Loc.T("ClientDetail.MeasuredWhileConnected"),
@@ -234,11 +242,11 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         _applying = true;
         try
         {
-            CanWake = a?.PowerState == "sleep"; CanForget = room is not null && !Connected;
+            CanWake = a?.PowerState == "sleep"; CanForget = room is not null && (!Connected || row?.IsUpnp == true);
             if (!CanForget) ConfirmForget = false;
 
             // Audio.
-            var devices = ClientRow.Property(a?.AudioDevices, "devices");
+            var devices = IsUpnp ? null : ClientRow.Property(a?.AudioDevices, "devices");
             _audioDevicesSeen = a?.AudioDevices?.GetRawText() ?? "";
             var configured = ClientRow.Text(a?.AudioDevices, "configured") ?? "";
             var selected = ClientRow.Text(a?.AudioDevices, "selected");
@@ -257,16 +265,16 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             AudioDeviceNote = devices is null ? "" : configured != "" && selected != configured
                 ? Loc.T("ClientDetail.DeviceMissing", selected is { Length: > 0 } ? NameOf(selected) : Loc.T("ClientDetail.Nothing"))
                 : string.IsNullOrEmpty(selected) ? Loc.T("ClientDetail.NoOutputDevice") : "";
-            HasBuffer = a?.BufferMs is not null;
+            HasBuffer = !IsUpnp && a?.BufferMs is not null;
             if (!Pending("buffer")) BufferMs = a?.BufferMs ?? 0;
             var vc = a?.VolumeControl;
-            if (!Pending("volumeControl")) SelectedVolumeControl = VolumeControls.FirstOrDefault(o => o.Value == ClientRow.Text(vc, "configured"));
+            if (!Pending("volumeControl")) SelectedVolumeControl = IsUpnp ? null : VolumeControls.FirstOrDefault(o => o.Value == ClientRow.Text(vc, "configured"));
             VolumeControlNote = ClientRow.Text(vc, "effective") is { } effective
                 ? $"→ {Label(VolumeControls, effective)}" + (ClientRow.Text(vc, "reason") is { } why ? $" ({why})" : "") : "";
             HasNormalization = ClientRow.Flag(vc, "normalization") is not null;
             if (!Pending("normalization")) Normalization = ClientRow.Flag(vc, "normalization") == true;
             var dc = a?.DriftCorrection;
-            HasDriftCorrection = ClientRow.Text(dc, "mode") is not null;
+            HasDriftCorrection = !IsUpnp && ClientRow.Text(dc, "mode") is not null;
             if (!Pending("driftCorrection")) SelectedDriftCorrection = DriftCorrections.FirstOrDefault(o => o.Value == ClientRow.Text(dc, "mode"));
             DriftCorrectionNote = "→ " + (ClientRow.Text(dc, "actuator") switch { "hardwareClock" => Loc.T("ClientDetail.DriftHardwareClock"), "resampling" => Loc.T("ClientDetail.DriftResampling"), _ => Loc.T("ClientDetail.DriftNone") })
                 + (ClientRow.Text(dc, "disabledBy") is { } off && ClientRow.Flag(dc, "requested") == true && ClientRow.Flag(dc, "active") != true ? $": {off}" : "");
@@ -275,6 +283,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             var bitPerfect = ClientRow.BitPerfect(a);
             BitPerfectNote = a?.Plan is not { } plan ? "" : bitPerfect == true
                 ? Loc.T(plan.DriftActuator == "hardwareClock" ? "ClientDetail.BitPerfectClock" : "ClientDetail.BitPerfect")
+                : ClientRow.Unsynchronized(a) ? Loc.T("Upnp.NotBitPerfect")
                 : audioControl == "bitPerfect" ? Loc.T("Option.ForceBitPerfect") : plan.BitPerfect ? Loc.T("ClientDetail.NotBitPerfectVolume") : Loc.T("ClientDetail.Resampled", plan.Reason);
             IsStrict = audioControl == "bitPerfect";
 
@@ -297,7 +306,7 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
             UpdateSummaries();
         }
         finally { _applying = false; }
-        foreach (var property in new[] { nameof(HasRoom), nameof(Connected), nameof(OfflineNote), nameof(HasOfflineNote) }) OnPropertyChanged(property);
+        foreach (var property in new[] { nameof(IsUpnp), nameof(HasRoom), nameof(Connected), nameof(OfflineNote), nameof(HasOfflineNote) }) OnPropertyChanged(property);
     }
     // A list is set anew only when its content changed: a new list rebuilds its controls, and snapshots come several
     // times a second while the room's volume is dragged.
@@ -367,8 +376,8 @@ public sealed partial class ClientDetailViewModel(Func<Func<MultiroomClient, Can
         if (!CanForget) return;
         if (!ConfirmForget) { ConfirmForget = true; return; }
         ConfirmForget = false;
-        var forgotten = false;
-        await Change(async (api, c, ct) => { await api.ForgetRoomAsync(c, ct); forgotten = c == Client; });
+        var forgotten = false; var upnp = Row?.IsUpnp == true;
+        await Change(async (api, c, ct) => { await (upnp ? api.RemoveUpnpRoomAsync(c, ct) : api.ForgetRoomAsync(c, ct)); forgotten = c == Client; });
         if (forgotten) Closed?.Invoke();
     }
     // The room's own picture: set from a file the view picked, or removed for its art again.

@@ -54,7 +54,8 @@ ClientOutput -> processor -> OutputClock/OutputPacketizer -> bounded queue -> IP
 - `client.forget` removes a room that is away, and since 2026-11-08 also a
   client known only from its beacons (`DiscoveredClients::remove`) while it is
   silent (not present); a present one is refused, it would come straight
-  back. A forgotten room's beacon entry goes too when silent. The .NET
+  back. A forgotten room's beacon entry goes too, silent or not: a UPnP room's
+  client has only just been stopped, and one still there announces itself again. The .NET
   `ZoneKeeper.ForgetAsync` passes ids it has no room for to the core, and
   ServerGui's clients list enables the trash for such silent entries (a
   device reinstalled under a new id).

@@ -742,6 +742,8 @@ json::Value makeAudioCapabilities(const CapabilityReport& report)
         root["accessMode"] = json::Value(report.accessMode);
     if (report.bluetoothOutput)
         root["bluetoothOutput"] = json::Value(true);
+    if (report.unsynchronized)
+        root["unsynchronized"] = json::Value(true);
     if (report.hasHardwareVolume)
         root["hardwareVolume"] = makeHardwareVolume(report.hardwareVolume);
     if (report.driftFeedback)
@@ -828,6 +830,12 @@ bool parseAudioCapabilities(const json::Value& payload, CapabilityReport& out,
         !json::getBool(payload, "bluetoothOutput", report.bluetoothOutput))
     {
         error = "bluetoothOutput must be a boolean";
+        return false;
+    }
+    if (payload.find("unsynchronized") != nullptr &&
+        !json::getBool(payload, "unsynchronized", report.unsynchronized))
+    {
+        error = "unsynchronized must be a boolean";
         return false;
     }
     if (!report.accessMode.empty() && report.accessMode != "exclusive" &&

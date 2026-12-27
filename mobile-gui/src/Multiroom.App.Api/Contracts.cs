@@ -117,6 +117,10 @@ public sealed record DiscoveredClient(string Client, string Address, bool Presen
     string? ClientVersion = null, string? Platform = null, string? Server = null, bool AttachedHere = false,
     string? Name = null, string? Host = null, bool Active = true);
 public sealed record DiscoveredClients(IReadOnlyList<DiscoveredClient> Clients, ulong Forgotten);
+// A UPnP speaker found on the network; Client is the room it already is.
+public sealed record UpnpSpeaker(string Udn, string Name, string? Manufacturer = null, string? Model = null, string? Address = null, string? Client = null);
+public sealed record UpnpRoom(string Client, string Udn, string Name);
+public sealed record UpnpRooms(bool Supported, IReadOnlyList<UpnpRoom> Rooms, string? Reason = null);
 public sealed record NodeReference(string Provider, string Id);
 public sealed record AddItems(IReadOnlyList<Track>? Tracks = null, RadioStation? Station = null,
     long? Playlist = null, long? Favorite = null, NodeReference? Node = null, int? Index = null,

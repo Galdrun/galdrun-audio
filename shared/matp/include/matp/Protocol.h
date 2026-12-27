@@ -320,6 +320,10 @@ struct CapabilityReport
     // over the air (it may be late by the receiver's own buffering).
     bool bluetoothOutput = false;
 
+    // Another device plays the audio at its own pace (a UPnP renderer): the
+    // room is heard later than its reported position, by an unknown amount.
+    bool unsynchronized = false;
+
     // False when the client did not say, which a client from before the field
     // existed does not: unknown rather than "none".
     bool hasHardwareVolume = false;

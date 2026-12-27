@@ -193,6 +193,10 @@ int argc, const char* const argv[], CommandLineOptions& out,
             if (!readValue(options.boardFile))
                 return false;
         }
+        else if (argument == "--stop-with-stdin")
+        {
+            options.stopWithStdin = true;
+        }
         else if (matchOption(argument, "log-level", hasInlineValue, inlineValue))
         {
             std::string value;
@@ -276,6 +280,7 @@ const char* usageText()
            "  --log-level <level>      error | warn | info | debug | trace\n"
            "  --log-file <path>        append the log to this file as well as stderr\n"
            "  --board-file <path>      read this board file instead of the image's\n"
+           "  --stop-with-stdin        stop when the standard input is closed\n"
            "  --version                print version and exit\n"
            "  --help                   print this help and exit\n"
            "\n"

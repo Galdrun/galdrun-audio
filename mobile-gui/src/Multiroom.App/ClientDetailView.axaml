@@ -3,6 +3,24 @@
  <!-- One client's page (ClientDetailViewModel): its header and its sections as rows, each opened as a page of its own:
       the section's icon and name, then its settings with a line between each (as the web interface's room rows), a
       muted label above a control and a note below where it says more. -->
+ <UserControl.Resources>
+  <!-- In Sync & buffer, and in Audio for a UPnP room, which has no such section. -->
+  <DataTemplate x:Key="MaxVolume" x:DataType="vm:ClientDetailViewModel">
+   <Border Classes="setting"><StackPanel Classes="field">
+    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="{vm:Tr ClientDetail.MaxVolume}" /><TextBlock Grid.Column="1" Text="{Binding MaxVolumeText}" FontWeight="SemiBold" /></Grid>
+    <Grid ColumnDefinitions="Auto,*,Auto">
+     <Button Classes="mute" Command="{Binding MaxVolumeStepCommand}" CommandParameter="-1" AutomationProperties.Name="{vm:Tr ClientDetail.OneDBLess}">
+      <Path Classes="speaker" Data="M 5,10 L 15,10" />
+     </Button>
+     <Slider x:Name="MaxVolumeSlider" Grid.Column="1" Margin="10,-8" Minimum="-60" Maximum="0" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3"
+      Value="{Binding MaxVolumeDb}" AutomationProperties.Name="{vm:Tr ClientDetail.MaxVolume}" />
+     <Button Grid.Column="2" Classes="mute" Command="{Binding MaxVolumeStepCommand}" CommandParameter="1" AutomationProperties.Name="{vm:Tr ClientDetail.OneDBMore}">
+      <Path Classes="speaker" Data="M 5,10 L 15,10 M 10,5 L 10,15" />
+     </Button>
+    </Grid>
+   </StackPanel></Border>
+  </DataTemplate>
+ </UserControl.Resources>
  <UserControl.Styles><StyleInclude Source="/SettingsStyles.axaml" /></UserControl.Styles>
  <UserControl.DataTemplates>
   <!-- An update line of the Updates section: what it is and runs, its state, Update at the right (greyed without one;
@@ -150,7 +168,7 @@
      <Button Classes="action" Margin="0,4,0,0" Content="{vm:Tr ClientDetail.Rescan}" Command="{Binding RescanCommand}" HorizontalAlignment="Left" />
      <TextBlock Text="{Binding AudioDeviceNote}" Classes="note warn" IsVisible="{Binding AudioDeviceNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel></Border>
-    <Border Classes="setting"><StackPanel Classes="field">
+    <Border Classes="setting" IsVisible="{Binding !IsUpnp}"><StackPanel Classes="field">
      <TextBlock Classes="label" Text="{vm:Tr ClientDetail.AudioControl}" />
      <ListBox Classes="segments" ItemsSource="{x:Static vm:ClientDetailViewModel.AudioControls}" SelectedItem="{Binding SelectedAudioControl}" AutomationProperties.Name="{vm:Tr ClientDetail.AudioControl}" />
      <TextBlock Text="{Binding BitPerfectNote}" Classes="note" />
@@ -174,6 +192,7 @@
       <ToggleSwitch Grid.Column="1" IsChecked="{Binding Normalization}" IsEnabled="{Binding !IsStrict}" OnContent="" OffContent="" Margin="12,0,0,0" AutomationProperties.Name="{vm:Tr ClientDetail.Normalization}" />
      </Grid>
     </Border>
+    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MaxVolume}" IsVisible="{Binding IsUpnp}" />
     <Border Classes="setting" IsVisible="{Binding HasBuffer}"><StackPanel Classes="field">
      <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="{vm:Tr ClientDetail.BufferSize}" /><TextBlock Grid.Column="1" Text="{Binding BufferText}" FontWeight="SemiBold" /></Grid>
      <Slider x:Name="BufferSlider" Minimum="1000" Maximum="11000" TickFrequency="500" IsSnapToTickEnabled="True" SmallChange="500" LargeChange="1000"
@@ -308,19 +327,7 @@
      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
 
     </ItemsControl>
-    <Border Classes="setting"><StackPanel Classes="field">
-     <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="{vm:Tr ClientDetail.MaxVolume}" /><TextBlock Grid.Column="1" Text="{Binding MaxVolumeText}" FontWeight="SemiBold" /></Grid>
-     <Grid ColumnDefinitions="Auto,*,Auto">
-      <Button Classes="mute" Command="{Binding MaxVolumeStepCommand}" CommandParameter="-1" AutomationProperties.Name="{vm:Tr ClientDetail.OneDBLess}">
-       <Path Classes="speaker" Data="M 5,10 L 15,10" />
-      </Button>
-      <Slider x:Name="MaxVolumeSlider" Grid.Column="1" Margin="10,-8" Minimum="-60" Maximum="0" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="3"
-       Value="{Binding MaxVolumeDb}" AutomationProperties.Name="{vm:Tr ClientDetail.MaxVolume}" />
-      <Button Grid.Column="2" Classes="mute" Command="{Binding MaxVolumeStepCommand}" CommandParameter="1" AutomationProperties.Name="{vm:Tr ClientDetail.OneDBMore}">
-       <Path Classes="speaker" Data="M 5,10 L 15,10 M 10,5 L 10,15" />
-      </Button>
-     </Grid>
-    </StackPanel></Border>
+    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource MaxVolume}" />
     <Border Classes="setting"><StackPanel Classes="field">
      <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="label" Text="{vm:Tr ClientDetail.OutputLatency}" /><TextBlock Grid.Column="1" Text="{Binding LatencyText}" FontWeight="SemiBold" /></Grid>
      <!-- The slider for the rough value, - and + a millisecond each. -->

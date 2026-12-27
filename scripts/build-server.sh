@@ -59,6 +59,18 @@ for target in "${targets[@]}"; do
     echo "== $target"
     dotnet publish src/Multiroom.Server/Multiroom.Server.csproj -c Release -r "${rids[$target]}" \
         --self-contained true -o "$root/releases/server/$target"
+    # The client that plays on UPnP speakers, run by the server (UpnpRooms.cs), beside it.
+    if compgen -G "$root/releases/client/$target/galdrun-client*" >/dev/null; then
+        find "$root/releases/client/$target" -maxdepth 1 \( -name 'galdrun-client*' -o -name '*.dll' \) \
+            -exec cp {} "$root/releases/server/$target/" \;
+        for part in lib:client-lib licenses:licenses/galdrun-client; do
+            [[ -d $root/releases/client/$target/${part%%:*} ]] || continue
+            mkdir -p "$root/releases/server/$target/${part#*:}"
+            cp -r "$root/releases/client/$target/${part%%:*}/." "$root/releases/server/$target/${part#*:}/"
+        done
+    else
+        echo "Warning: releases/client/$target has no client: this server release cannot play on UPnP speakers" >&2
+    fi
 done
 for board in "${images[@]}"; do
     echo "== $board"

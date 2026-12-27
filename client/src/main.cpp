@@ -35,6 +35,16 @@
 #include <cstdio>
 #include <string>
 
+#if defined(_WIN32)
+#include <windows.h>
+#elif !defined(ESP_PLATFORM)
+#include <cerrno>
+#include <unistd.h>
+#endif
+#if !defined(ESP_PLATFORM)
+#include <thread>
+#endif
+
 using namespace multiroom;
 
 namespace {
@@ -47,6 +57,28 @@ volatile std::sig_atomic_t g_shutdownRequested = 0;
 #if !defined(ESP_PLATFORM)
 extern "C" void handleTerminationSignal(int)
 {
+    g_shutdownRequested = 1;
+}
+#endif
+
+#if !defined(ESP_PLATFORM)
+// --stop-with-stdin. The system calls rather than stdio, whose lock on stdin
+// would be held here while the process exits for another reason.
+void stopWhenStdinCloses()
+{
+    char ignored[64];
+#if defined(_WIN32)
+    const HANDLE input = ::GetStdHandle(STD_INPUT_HANDLE);
+    DWORD count = 0;
+    while (::ReadFile(input, ignored, sizeof(ignored), &count, nullptr) && count > 0)
+    {
+    }
+#else
+    ssize_t count = 0;
+    do
+        count = ::read(STDIN_FILENO, ignored, sizeof(ignored));
+    while (count > 0 || (count < 0 && errno == EINTR));
+#endif
     g_shutdownRequested = 1;
 }
 #endif
@@ -175,6 +207,12 @@ int main(int argc, char** argv)
 #if !defined(ESP_PLATFORM)
     std::signal(SIGINT, handleTerminationSignal);
     std::signal(SIGTERM, handleTerminationSignal);
+    if (options.stopWithStdin)
+    {
+        // The server that started this client replaces its files.
+        self_update::setManaged();
+        std::thread(stopWhenStdinCloses).detach();
+    }
 #endif
 
     MULTIROOM_INFO(MULTIROOM_BRAND_SLUG "-client %s starting", versionString());
@@ -231,14 +269,22 @@ int main(int argc, char** argv)
     // The command line wins over the config file for this run.
     log::setLevel(options.hasLogLevel ? options.logLevel : config.logLevel);
 
-    const std::string cachePath =
+    std::string cachePath =
         options.audioCachePath.empty() ? device_cache::defaultPath() : options.audioCachePath;
+    // Never the list of this machine's sound cards, which another client may
+    // be using. "Scanning" costs a renderer nothing.
+    if (!config.upnpRenderer.empty())
+        cachePath += ".upnp";
 
     AudioDeviceCacheData cache;
-    bool rescanNeeded = options.rescanAudio;
+    bool rescanNeeded = options.rescanAudio || !config.upnpRenderer.empty();
     if (options.rescanAudio)
     {
         MULTIROOM_INFO("audio rescan requested on the command line");
+    }
+    else if (rescanNeeded)
+    {
+        MULTIROOM_INFO("playing on the UPnP renderer %s", config.upnpRenderer.c_str());
     }
     else
     {
@@ -274,7 +320,7 @@ int main(int argc, char** argv)
     if (rescanNeeded)
     {
         std::string scanError;
-        if (!rescanAudioDevices(cachePath, config.i2s, cache, scanError))
+        if (!rescanAudioDevices(cachePath, config, cache, scanError))
             return 1;
     }
 
@@ -316,7 +362,7 @@ int main(int argc, char** argv)
     runtime.updateTrial = trial == self_update::Trial::Running;
     const auto rescan = [&cachePath, &runtime](const std::string& keepDeviceId,
                                                std::string& scanError) {
-        if (!rescanAudioDevices(cachePath, runtime.config->i2s, *runtime.deviceCache, scanError,
+        if (!rescanAudioDevices(cachePath, *runtime.config, *runtime.deviceCache, scanError,
                                 keepDeviceId))
             return false;
         applyDeviceSelection(runtime);

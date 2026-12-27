@@ -349,6 +349,7 @@ Status<SessionError> ClientSession::handleCapabilities(const matp::Message& mess
     capabilities_.preferredSampleRate = report.preferredSampleRate;
     capabilities_.accessMode = report.accessMode;
     capabilities_.bluetoothOutput = report.bluetoothOutput;
+    capabilities_.unsynchronized = report.unsynchronized;
     deviceName_ = report.deviceName.empty() ? report.deviceId : report.deviceName;
     hasCapabilities_ = true;
     hasHardwareVolume_ = report.hasHardwareVolume;

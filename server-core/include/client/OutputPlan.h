@@ -154,6 +154,10 @@ struct ClientCapabilities
     // Bluetooth headphones or a speaker (AUDIO_CAPABILITIES bluetoothOutput).
     bool bluetoothOutput = false;
 
+    // Heard later than its position says, by an unknown amount
+    // (AUDIO_CAPABILITIES unsynchronized). Reported, never planned on.
+    bool unsynchronized = false;
+
     // The client reads DRIFT_FEEDBACK, and the trim its session selected and
     // the opened device confirmed -- available only then. A room with one is
     // corrected through it rather than by resampling.

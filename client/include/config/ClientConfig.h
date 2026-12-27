@@ -95,6 +95,12 @@ struct ClientConfig
 
     std::string audioDeviceId; // empty selects the system default device
 
+    // Plays on a UPnP media renderer instead of a sound card: its UDN
+    // ("uuid:...") or the http:// address of its device description. Empty, the
+    // default, for a sound card. Such a room lags by a second or two and is not
+    // in sync with others. Read at startup; only this file sets it.
+    std::string upnpRenderer;
+
     // Exclusive access by default: bit-perfect, and the hardware clock we
     // measure is the sound card's rather than the system mixer's.
     AudioAccessPreference audioAccessMode = AudioAccessPreference::PreferExclusive;

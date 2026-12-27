@@ -122,7 +122,7 @@ uint32_t BluetoothPlayback::VolumeSource::render(void* buffer, uint32_t frameCou
 }
 
 BluetoothPlayback::BluetoothPlayback(ClientRuntime& runtime)
-    : BluetoothPlayback(runtime, createPlatformAudioBackend(runtime.config->i2s), nullptr)
+    : BluetoothPlayback(runtime, createPlatformAudioBackend(runtime.config->i2s, runtime.config->upnpRenderer), nullptr)
 {
 }
 

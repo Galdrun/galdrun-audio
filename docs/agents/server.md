@@ -134,6 +134,28 @@ retaining their desired settings for reactivation. `GET clients/discovered`
 lists inactive clients with `active: false` (the GUIs offer only switching them
 on), client updates leave them out; an ordinary disconnected room remains visible.
 
+UPnP rooms (`Playback/Upnp/UpnpRooms.cs`, search in `UpnpSearch.cs`, REST in
+`ApiEndpoint.Upnp.cs`): the server runs one hidden `galdrun-client` per added
+speaker. The list is `<dataDirectory>/upnp/rooms.json`, each room's client files
+in `<dataDirectory>/upnp/<client>/`; neither is in the backup.
+
+- `GET upnp/renderers` searches (about 3 s; one found stays listed 100 s), `GET upnp/rooms` lists,
+  `POST upnp/rooms {udn, name}` adds, `DELETE upnp/rooms/{client}` stops the
+  client and forgets the room, connected or not.
+- The client executable is expected beside the server's; `scripts/build-server.*`
+  copy it from `releases/client/<target>`, so build the client first. Without it
+  `supported` is false and nothing starts.
+- The client is stopped by closing its stdin, restarted after 5 to 60 s when it
+  ends by itself, and pointed at the core with `ClientAttach` once per start.
+  That needs its beacon: it always goes to UDP 4721, so a core with another
+  `network.discoveryPort` never finds these clients.
+- Both GUIs search by themselves while their Clients page shows (every 30 s) and list
+  what is no room yet; nothing becomes a room unasked.
+- A Raumfeld system announces its rooms and the devices in them; only the rooms
+  are offered (`UpnpSearch.Choices`).
+- Windows Firewall: the speaker fetches from the client, so the copy beside the
+  server needs its own inbound rule (Windows asks at the first start).
+
 Keep ownership straight when changing settings:
 
 - `.NET DesiredState`: requested memberships, audio control, latency, EQ, room

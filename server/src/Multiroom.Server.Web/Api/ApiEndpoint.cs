@@ -16,6 +16,7 @@ using Multiroom.Server.Library;
 using Multiroom.Server.Mcp;
 using Multiroom.Server.Playback;
 using Multiroom.Server.Playback.Core;
+using Multiroom.Server.Playback.Upnp;
 using Multiroom.Server.Web.Updates;
 using Multiroom.Server.Providers;
 using Multiroom.Server.Providers.AddIns;
@@ -87,6 +88,7 @@ public sealed partial class ApiEndpoint(
     MultiroomAgent agent,
     AgentChatStore chats,
     ClientUpdates clientUpdates,
+    UpnpRooms upnpRooms,
     ServerUpdates serverUpdates,
     Backups backups,
     DiagnosticsExport diagnostics,
@@ -162,6 +164,7 @@ public sealed partial class ApiEndpoint(
             Json(await system.LatestAsync(c.RequestAborted).ConfigureAwait(false))));
         MapCatalog(app);
         MapZones(app);
+        MapUpnp(app);
         MapRooms(app);
         MapCores(app);
         MapCollections(app);

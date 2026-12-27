@@ -43,6 +43,9 @@ const char* releaseTarget();
 // archive ("galdrun-client.bin" on the ESP32), or empty.
 const char* releaseImage();
 
+// The program that started this client updates its files, not this client.
+void setManaged();
+
 // Why this install cannot update itself, empty when it can.
 std::string unsupportedReason();
 

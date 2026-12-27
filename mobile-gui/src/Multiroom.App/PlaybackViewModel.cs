@@ -242,9 +242,11 @@ public sealed partial class PlaybackViewModel : ObservableObject
             if (choice is null) Membership.Add(NewRoomChoice(room));
             else if (choice.Name != room.DisplayName) choice.Name = room.DisplayName;
             else if (!choice.Dirty) choice.Reset(room.Desired.Zone == SelectedZone);
+            Membership.First(c => c.Client == room.Client).Unsynchronized = ClientRow.Unsynchronized(room.Actual);
         }
         for (var i = Membership.Count - 1; i >= 0; i--)
             if (!_snapshot.Rooms.Any(r => r.Client == Membership[i].Client)) Membership.RemoveAt(i);
+        OnPropertyChanged(nameof(GroupsUnsynchronized));
         OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(HasZone));
         OnPropertyChanged(nameof(CurrentArtwork));
         OnPropertyChanged(nameof(CanSeekCurrent));
@@ -263,9 +265,12 @@ public sealed partial class PlaybackViewModel : ObservableObject
         foreach (var choice in Membership) choice.Reset(_snapshot.Rooms.Any(r => r.Client == choice.Client && r.Desired.Zone == SelectedZone));
     }
 
+    // A UPnP speaker ticked together with another room: they would be heard one after the other.
+    public bool GroupsUnsynchronized => Membership.Count(c => c.Assigned) > 1 && Membership.Any(c => c is { Assigned: true, Unsynchronized: true });
     private RoomChoice NewRoomChoice(RoomView room)
     {
         var choice = new RoomChoice(room.Client, room.Desired.Zone == SelectedZone) { Name = room.DisplayName };
+        choice.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(RoomChoice.Assigned)) OnPropertyChanged(nameof(GroupsUnsynchronized)); };
         if (Artwork is { } pictures) _ = choice.LoadPictureAsync(pictures);
         return choice;
     }
@@ -830,6 +835,8 @@ public sealed partial class RoomChoice(string client, bool assigned) : Observabl
     public string Client { get; } = client;
     [ObservableProperty] private string _name = client;
     public bool Dirty { get; set; }
+    // A UPnP speaker: 1 to 2 s behind the other rooms.
+    [ObservableProperty] private bool _unsynchronized;
     [ObservableProperty] private bool _assigned = assigned;
     partial void OnAssignedChanged(bool value) => Dirty = true;
     public void Reset(bool assigned) { Assigned = assigned; Dirty = false; }

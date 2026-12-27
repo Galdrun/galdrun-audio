@@ -41,6 +41,20 @@ MULTIROOM_TEST(matp_bluetooth_output_is_an_optional_capability)
     CHECK(!matp::parseAudioCapabilities(message, parsed, error));
 }
 
+MULTIROOM_TEST(matp_unsynchronized_is_an_optional_capability)
+{
+    matp::CapabilityReport report, parsed;
+    std::string error;
+    auto message = matp::makeAudioCapabilities(report);
+    CHECK(message.find("unsynchronized") == nullptr);
+    report.unsynchronized = true;
+    message = matp::makeAudioCapabilities(report);
+    CHECK(matp::parseAudioCapabilities(message, parsed, error));
+    CHECK(parsed.unsynchronized);
+    message["unsynchronized"] = json::Value("yes");
+    CHECK(!matp::parseAudioCapabilities(message, parsed, error));
+}
+
 MULTIROOM_TEST(matp_local_source_is_optional_bluetooth_and_only_when_not_ready)
 {
     matp::StreamReady ready, parsed;

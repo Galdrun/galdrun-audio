@@ -443,6 +443,8 @@ std::string serialize(const ClientConfig& config)
     root["clientId"] = json::Value(config.clientId);
     root["name"] = json::Value(config.name);
     root["audioDeviceId"] = json::Value(config.audioDeviceId);
+    if (!config.upnpRenderer.empty())
+        root["upnpRenderer"] = json::Value(config.upnpRenderer);
     root["audioAccessMode"] = json::Value(audioAccessPreferenceName(config.audioAccessMode));
     root["preferredSampleRate"] = json::Value(config.preferredSampleRate);
     root["i2sClockMode"] = json::Value(i2sClockModeName(config.i2s.clockMode));
@@ -508,6 +510,12 @@ bool deserialize(const std::string& text, ClientConfig& out, std::string& error)
         !json::getString(root, "audioDeviceId", config.audioDeviceId))
     {
         error = "audioDeviceId must be a string";
+        return false;
+    }
+    if (root.find("upnpRenderer") != nullptr &&
+        !json::getString(root, "upnpRenderer", config.upnpRenderer))
+    {
+        error = "upnpRenderer must be a string";
         return false;
     }
 
@@ -798,6 +806,12 @@ bool validate(const ClientConfig& config, std::string& error)
             error = "invalid server address";
             return false;
         }
+    }
+    if (!config.upnpRenderer.empty() && !isValidUpnpRenderer(config.upnpRenderer))
+    {
+        error = "upnpRenderer must be a renderer's \"uuid:...\" or the http:// address of its "
+                "description";
+        return false;
     }
     if (config.preferredSampleRate == 0)
     {

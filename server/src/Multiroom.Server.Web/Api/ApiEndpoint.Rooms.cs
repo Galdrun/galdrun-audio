@@ -252,6 +252,11 @@ public sealed partial class ApiEndpoint
         var forgot = await zones.ForgetAsync(client, context.RequestAborted).ConfigureAwait(false);
         if (!forgot.IsSuccess)
             return Error(forgot.Failure);
+        return RoomForgotten(client);
+    }
+
+    private IResult RoomForgotten(string client)
+    {
         if (profile.RemoveImage(ServerProfileStore.RoomOwner(client)) is { IsSuccess: false } removed)
             LogImageNotRemoved(_log, client, removed.Failure.Detail);
         events.Publish("room.forgotten", new { client });

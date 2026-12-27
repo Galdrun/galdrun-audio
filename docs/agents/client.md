@@ -41,6 +41,7 @@ device with silence; only the scheduled `START_AT` makes buffered PCM audible.
 | Device lifecycle/reopen | `src/audio/AudioEngine.cpp`, `PlaybackSupervisor.cpp` |
 | Volume/clock correction execution | `src/audio/VolumeControl.cpp`, `HardwareVolume.cpp`, `HardwareClock.cpp`, `DriftEstimator.cpp` |
 | Windows / Linux / ESP32 audio | `src/audio/windows/WasapiBackend.cpp`, `src/audio/linux/AlsaBackend.cpp`, `src/audio/esp32/I2sBackend.cpp` / `Es8388.cpp` |
+| UPnP renderer as output | `src/audio/upnp/UpnpBackend.cpp` (feeding, HTTP stream, watching), `UpnpRenderer.cpp` (SSDP, SOAP), `ReserveKeeper.h` (delay control); tests `tests/test_upnp_backend.cpp` |
 | Settings commands/status/device web UI | `src/app/ClientCommandHandler.cpp`, `src/control/ControlProtocol.cpp`, `ControlHttp.cpp`, `ControlServer.cpp`, `ClientStatus.cpp` |
 | Device restart / profile reboot | Local `restart` command and `getPower.restart` in `ClientCommandHandler.cpp`; Buildroot `board/common/overlay/usr/sbin/galdrun-restart`; ESP32 `WebUi.cpp` `/api/restart`. Pi `S41galdrun-audio-profile` invalidates the device cache before startup when the boot profile changes. |
 | Bluetooth receive (phone takeover) | `include/bluetooth/BluetoothReceiver.h` (per-platform interface), `src/bluetooth/linux/BluealsaReceiver.cpp`, `src/app/BluetoothPlayback.cpp`; `Session::setBluetooth` reports MATP `localSource: "bluetooth"` |
@@ -182,6 +183,37 @@ the 3 s silence, closes its card first and then calls
 exclusive device. Phone and card clocks are not locked: the 500 ms ring drops or
 underruns rarely. BlueZ, pairing and bluez-alsa are image services
 (Connector 3: `hardware/buildroot/board/connector3/ram/galdrun-bluetooth`).
+
+## UPnP renderer as output
+
+`upnpRenderer` in `client.json` (a renderer's UDN
+`uuid:...`, or the `http://` address of its description) makes
+`createPlatformAudioBackend` return `UpnpBackend` instead of WASAPI/ALSA (not on
+the ESP32). One client process per renderer, each with its own config and
+`controlPort`. The renderer fetches one endless 44.1 kHz/16-bit WAV stream over
+HTTP from the client; the core resamples to it.
+Normally the server creates and runs these clients (`docs/agents/server.md`, UPnP rooms)
+with `--stop-with-stdin`: the client ends when its stdin closes, so it never outlives
+the server, and never updates itself (`self_update::setManaged`). By hand works too.
+
+- Position: `TimelineSource::scheduleStart` refuses a start without a valid clock
+  snapshot, so the backend reports the monotonic clock it feeds by, as
+  `Estimated`. That is where the room is fed; it is heard 1 to 2 s later. The
+  core therefore plans it as a synchronized room; the capability `unsynchronized`
+  only tells people (GUI label "UPnP · not in sync", a warning before grouping, not bit-perfect).
+- `ReserveKeeper` holds that delay: samples "sent minus reported position"
+  (whole seconds, so only the minimum over a window counts) and has single frames
+  left out or added. The core's drift correction never sees the renderer's clock.
+- Invariant: the renderer is taken only when non-silent audio arrives, released
+  after 30 s of silence, and never taken back from somebody who played or stopped
+  something on it; the room's next beginning after a silence takes it again.
+- Invariant: its own volume is never touched. Volume is on the samples
+  (`hardwareVolume` is not offered), so the room cannot get louder than the
+  level set on the device.
+- The WAV header's length ends the stream after 3.4 h; a new one is started in a
+  silence before that, or with a gap of about a second.
+- Taking a renderer replaces what was loaded on it. A Raumfeld virtual renderer
+  starts playing on `SetAVTransportURI`, so nothing is put back.
 
 ## Log over HTTP
 

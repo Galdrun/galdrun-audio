@@ -363,7 +363,9 @@ public sealed record CoreAudioDevice(string Id, string Name, bool IsDefault);
 public sealed record CoreCapabilities(IReadOnlyList<AudioFormatInfo> Formats, uint? PreferredSampleRate = null,
     CoreHardwareVolume? HardwareVolume = null, string? AccessMode = null, CoreHardwareClock? HardwareClock = null,
     // Bluetooth headphones or a speaker the client plays to over the air.
-    bool? BluetoothOutput = null);
+    bool? BluetoothOutput = null,
+    // Another device plays at its own pace (a UPnP renderer): never in sync, never bitperfect.
+    bool? Unsynchronized = null);
 
 // The device's verified clock trim, in whole ppm around its nominal rate;
 // absent for a client without a drift-correction setting.

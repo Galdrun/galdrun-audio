@@ -177,6 +177,13 @@ a { color: var(--accent); }
 .pill.bluetooth svg, .home-zone-name .bluetooth svg { width: 13px; height: 13px; color: #1f6fd1; }
 .home-zone-name .bluetooth { display: inline-flex; }
 .room-tile > .room-bt { position: absolute; top: 4px; left: 4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #1f6fd1; box-shadow: 0 1px 3px #0004; }
+.room-tile > .room-unsynced { position: absolute; top: 4px; left: 4px; padding: 1px 6px; border-radius: 9px; background: var(--card); color: var(--warn); font-size: 10px; font-weight: 650; box-shadow: 0 1px 3px #0004; }
+#upnpFound { max-width: 760px; }
+#upnpFound h2 { margin: 28px 0 4px; }
+.upnp-list { display: grid; margin: 8px 0 14px; }
+.upnp-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.upnp-row:first-child { border-top: 0; }
+.upnp-who { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .room-tile > .room-bt svg { width: 13px; height: 13px; margin: 0; opacity: 1; color: white; }
 .radio-mark { margin-right: 5px; }
 .muted { color: var(--muted); }
@@ -1219,6 +1226,7 @@ body:has(#player:not([hidden])) { padding-bottom: var(--player-space); }
 .client-table td.client-who > div { max-width: clamp(140px, 24vw, 380px); }
 .client-table td.client-who > div, .client-table .client-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .client-table .client-spare { width: 100%; padding: 0; }
+@media (max-width: 760px) { .client-title { flex-wrap: wrap; } }
 .client-table .icon-col { text-align: center; }
 .client-table td.client-ip { font-size: 12px; }
 .client-table .client-tools .attach.icon-only { min-width: 32px; }

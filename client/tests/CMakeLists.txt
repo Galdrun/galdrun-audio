@@ -32,6 +32,7 @@ add_executable(multiroom_tests
     test_stream_playback.cpp
     test_text_util.cpp
     test_timeline_source.cpp
+    test_upnp_backend.cpp
     test_volume_control.cpp
     test_wifi_settings.cpp
     ../esp32/main/WifiSettings.cpp

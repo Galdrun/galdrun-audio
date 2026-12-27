@@ -110,6 +110,8 @@ json::Value capabilitiesJson(const ClientCapabilities& capabilities, bool hasHar
         out["accessMode"] = json::Value(capabilities.accessMode);
     if (capabilities.bluetoothOutput)
         out["bluetoothOutput"] = json::Value(true);
+    if (capabilities.unsynchronized)
+        out["unsynchronized"] = json::Value(true);
     if (hasHardwareVolume)
         out["hardwareVolume"] = matp::makeHardwareVolume(hardwareVolume);
     // The device's verified clock trim, whether or not it is in use.
@@ -2188,8 +2190,9 @@ ControlApi::Reply ControlApi::clientForget(const json::Value& params)
 
     releaseRoom(client, "forgotten");
     rooms_.forget(client);
-    if (silent)
-        discovered_.remove(client);
+    // Its beacons too, however recent: a client just stopped would stay listed
+    // for good, and one still there announces itself again.
+    discovered_.remove(client);
     MULTIROOM_INFO("control API: forgot room {}{}", name,
              room->zone.empty() ? std::string() : " of zone " + room->zone.str());
 
