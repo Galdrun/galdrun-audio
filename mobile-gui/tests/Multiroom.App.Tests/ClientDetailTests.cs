@@ -246,6 +246,54 @@ public sealed class ClientDetailTests
         Assert.Equal("PATCH /api/v1/rooms/kitchen-1/power {\"standbyAfterSeconds\":1800,\"deepSleepAfterSeconds\":3600}", sent[^1]);
     }
 
+    // Without a USB adapter plugged in the page says there is no Bluetooth instead of offering its buttons.
+    [Theory]
+    [InlineData("""{"adapter":false}""", false)]
+    [InlineData("""{"pairing":false,"scanning":false,"quality":"high","headphones":null,"devices":[],"busy":false}""", true)]
+    public async Task Bluetooth_shows_its_settings_only_with_an_adapter(string bluetooth, bool available)
+    {
+        var (clients, _, api) = Model(r => r.RequestUri!.AbsolutePath.EndsWith("/control", StringComparison.Ordinal)
+            ? FakeHttp.Json("{\"client\":\"kitchen-1\",\"answer\":{\"bluetooth\":" + bluetooth + "}}") : null);
+        using var _1 = api;
+        clients.OpenDetail("kitchen-1");
+        clients.Detail.OpenSectionCommand.Execute(ClientDetailViewModel.Bluetooth);
+        await Task.Delay(100, Ct);
+        Assert.False(clients.Detail.IsSectionLoading); Assert.Equal(available, clients.Detail.HasBluetoothHeadphones);
+        clients.Detail.Section = null; // Stops its polling.
+    }
+
+    // The page follows a USB adapter pulled out and plugged in, and its search shows until the client is done.
+    [Fact]
+    public async Task Bluetooth_follows_its_adapter_and_shows_its_search()
+    {
+        const string idle = """{"pairing":false,"scanning":false,"quality":"high","headphones":null,"devices":[{"address":"AA","name":"Buds"}],"busy":false}""";
+        var bluetooth = """{"adapter":false}"""; var refuse = false;
+        var (clients, _, api) = Model(r => !r.RequestUri!.AbsolutePath.EndsWith("/control", StringComparison.Ordinal)
+            ? r.RequestUri.AbsolutePath.EndsWith("/bluetooth", StringComparison.Ordinal) ? FakeHttp.Json("""{"quality":"high","busy":false}""") : null
+            : refuse ? FakeHttp.Json("""{"error":"unavailable","message":"busy"}""", HttpStatusCode.ServiceUnavailable)
+            : FakeHttp.Json("{\"client\":\"kitchen-1\",\"answer\":{\"bluetooth\":" + bluetooth + "}}"));
+        using var _1 = api;
+        clients.OpenDetail("kitchen-1");
+        var detail = clients.Detail;
+        detail.OpenSectionCommand.Execute(ClientDetailViewModel.Bluetooth);
+        await Task.Delay(100, Ct);
+        Assert.False(detail.HasBluetoothHeadphones);
+        bluetooth = idle; await detail.PollBluetoothAsync();
+        Assert.True(detail.HasBluetoothHeadphones); Assert.True(detail.HasBluetooth); Assert.False(detail.IsBluetoothScanning);
+        var devices = detail.BluetoothDevices;
+        await detail.PollBluetoothAsync(); Assert.Same(devices, detail.BluetoothDevices);
+        refuse = true; await detail.PollBluetoothAsync(); Assert.True(detail.HasBluetoothHeadphones); // Kept.
+        refuse = false;
+
+        bluetooth = """{"pairing":false,"scanning":true,"quality":"high","headphones":null,"devices":[],"busy":true}""";
+        await detail.ScanBluetoothCommand.ExecuteAsync(null); Assert.True(detail.IsBluetoothScanning);
+        bluetooth = idle; await detail.PollBluetoothAsync();
+        Assert.False(detail.IsBluetoothScanning); Assert.Single(detail.BluetoothDevices);
+        bluetooth = """{"adapter":false}"""; await detail.PollBluetoothAsync();
+        Assert.False(detail.HasBluetoothHeadphones);
+        detail.Section = null; // Stops its polling.
+    }
+
     // The settings only the client's own web page had, relayed by the server and the core (POST rooms/{client}/control).
     [Fact]
     public async Task The_clients_own_settings_are_read_and_sent_through_the_relay()

@@ -378,7 +378,9 @@ public sealed class ServersTests
             Assert.All(bases, uri => Assert.StartsWith("http://192.0.2.50:4725/api/v1/", uri.AbsoluteUri));
             var saved = await Preferences.LoadAsync(path, TestContext.Current.CancellationToken);
             Assert.Equal((server.Instance, "http://192.0.2.50:4725/api/v1/"), (saved!.ServerId, saved.Address));
+            Assert.True(vm.Servers.Current!.Is(server)); Assert.False(vm.Servers.Current.Is(Server("attic.local")));
             await vm.DisconnectAsync();
+            Assert.Null(vm.Servers.Current);
         }
         finally { await CleanupAsync(path); }
     }
@@ -587,6 +589,27 @@ public sealed class ServersTests
         Assert.True(done());
     }
 
+    // Opening a sheet must not recolour its buttons' text: on a phone it then stayed unpainted.
+    [AvaloniaFact]
+    public void The_sheets_buttons_keep_their_colours_while_closed()
+    {
+        var model = new ShellViewModel((_, _) => Feed(), Path.Combine(TempPath(), "settings.json"));
+        var view = new MainView(model, loadPreferences: false);
+        var window = new Window { Width = 390, Height = 844, Content = view };
+        try
+        {
+            window.Show(); model.SelectedPage = "Home"; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            var texts = new[] { "SheetActions", "DeleteSheetDelete" }.SelectMany(n => view.FindControl<Control>(n)!.GetVisualDescendants().OfType<TextBlock>()).ToArray();
+            string[] Colours() => [.. texts.Select(t => t.Foreground!.ToString()!)];
+            var closed = Colours();
+            Assert.NotEmpty(closed); Assert.All(texts, t => Assert.False(t.IsEffectivelyEnabled));
+            model.TimedPlays.AskDelete!("Alarm", "", () => Task.CompletedTask); model.Home.IsSheetOpen = true; Dispatcher.UIThread.RunJobs();
+            Assert.All(texts, t => Assert.True(t.IsEffectivelyEnabled));
+            Assert.Equal(closed, Colours());
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaTheory]
     [InlineData(390, 844)] [InlineData(900, 850)] [InlineData(1440, 950)]
     public void The_picker_is_a_plain_page_with_per_server_connect(int width, int height)
@@ -635,6 +658,17 @@ public sealed class ServersTests
             Assert.Equal(2, connect.Length);
             Assert.Contains(connect, b => b.Command == model.Servers.ConnectServerCommand && Equals(b.CommandParameter, studio));
             Assert.Contains(connect, b => b.Command == model.Servers.ConnectServerCommand && Equals(b.CommandParameter, attic));
+            // The connected one's is off and says so; the other keeps its Connect. By address when entered by hand.
+            foreach (var current in new ConnectedServer[] { new(studio.Instance, "http://192.0.2.4:1/"), new(null, studio.BaseUri.AbsoluteUri) })
+            {
+                model.Servers.Current = current; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var buttons = list.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToArray();
+                Assert.Equal(2, buttons.Length);
+                var connected = Assert.Single(buttons, b => !b.IsEffectivelyEnabled);
+                Assert.Equal(studio, connected.DataContext);
+                Assert.Contains(connected.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Connected");
+                Assert.Equal(attic, Assert.Single(buttons, b => Equals(b.Content, "Connect")).CommandParameter);
+            }
             Assert.Contains(visible.OfType<TextBlock>(), t => t.Text == "studio");
             Assert.Contains(visible.OfType<TextBlock>(), t => t.Text == "192.0.2.50:4725");
             Assert.True(list.Bounds.Height > 100);

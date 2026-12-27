@@ -87,7 +87,8 @@ web interface.
   `ChooserHost` by its width (a margin: a render shift cut the page's right
   side off); the rail's arrow slides the names (`MenuPanel`) out beside it.
   The Servers and manual pages have the plain GALDRUN chrome only before a
-  server is connected (`IsSetup`), the usual header and menu after.
+  server is connected (`IsSetup`), the usual header and menu after. The
+  connected server's row (`Servers.Current`) has a disabled "Connected" button.
   Its lists use a plain `StackPanel`: a virtualizing panel realized while the
   drawer was hidden kept only its first row until scrolled.
 - Settings (`SettingsView`/`SettingsViewModel`) and Providers
@@ -148,6 +149,7 @@ web interface.
   server/update`) and every online client (`GET clients/updates`,
   `POST rooms/{client}/update`) in one list, a group per device (`UpdatesViewModel.Groups`): its client's
   line and an appliance's kernel as its own line (`POST rooms/{client}/kernel-update`), each with its Update.
+  UPnP devices are never listed (`ClientsViewModel.PlaysUpnp`; the web page's `playsUpnp`).
   Rooms here the server could not ask (deep sleep, offline; `clients/updates` lists only those answering) show
   too, with the version from `clients/discovered`; one in deep sleep has Update anyway (`CanPress`, not
   counted in `Available`): `POST rooms/{client}/wake`, read again every `WakePoll` until it answers (`WakeWait`,
@@ -212,7 +214,7 @@ web interface.
   `<queries>` lets Android 11+ find them); null elsewhere, typing only.
 - Navigation: on a sub-page (a section of Settings, Providers or a client,
   a client's page, an open playlist or folder, a Home shelf's "See all", the queue, Search, Now
-  Playing, Zone Setup: `ShellViewModel.ShowBack`)
+  Playing, Volume, Zone Setup: `ShellViewModel.ShowBack`)
   the hamburger is a green back arrow, one step back as the phone's back
   (`GoBack`). A page picked in the menu closes it (Settings → App,
   `Preferences.CloseMenuOnPick`, on by default; the rail's arrow only

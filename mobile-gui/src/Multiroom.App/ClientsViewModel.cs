@@ -55,7 +55,7 @@ public sealed partial class ClientsViewModel : ObservableObject
     public bool DetailShown
     {
         get => _detailShown;
-        set { if (_detailShown == value) return; _detailShown = value; if (value) Update(); }
+        set { if (_detailShown == value) return; _detailShown = value; Detail.SetShown(value); if (value) Update(); }
     }
     public ArtworkCache? Artwork { get => Detail.Artwork; set => Detail.Artwork = value; }
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(5);
@@ -124,6 +124,8 @@ public sealed partial class ClientsViewModel : ObservableObject
     private UpnpRooms? _upnp;
     private bool _searching; // IsSearching: the search itself, on a server that can
     internal bool IsUpnp(string client) => _upnp?.Rooms.Any(r => r.Client == client) == true;
+    // Any UPnP device, whoever runs its client: never on the Updates page.
+    internal bool PlaysUpnp(string client) => IsUpnp(client) || Clients.Any(r => r.Id == client && r.PlaysUpnp);
     private IReadOnlyList<UpnpSpeaker> _speakers = [];
     public async Task ReadUpnpAsync()
     {

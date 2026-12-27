@@ -244,8 +244,10 @@
       <Border Classes="setting"><StackPanel Classes="field">
        <TextBlock Classes="label" Text="{vm:Tr Settings.Resampler}" />
        <ListBox Classes="segments" ItemsSource="{Binding Resamplers}" SelectedItem="{Binding SelectedResampler}" AutomationProperties.Name="{vm:Tr Settings.Resampler}" />
-       <TextBlock Text="{Binding ResamplerNote}" Classes="note" IsVisible="{Binding ResamplerNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-       <TextBlock Text="{vm:Tr Settings.HowTheCoreChangesAStreams}" Classes="note" />
+       <Grid x:Name="ResamplerWarning" ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding ResamplerLacksDrift}">
+        <Path Data="M 12,4 L 21.5,20 L 2.5,20 Z M 12,10 L 12,14.5 M 12,17.2 L 12,17.3" Stroke="#EBCB8B" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="24" Height="24" VerticalAlignment="Top" />
+        <TextBlock Grid.Column="1" Text="{vm:Tr Settings.NoVariableRatio}" Classes="note warn" TextWrapping="Wrap" VerticalAlignment="Center" />
+       </Grid>
       </StackPanel></Border>
      </StackPanel>
 

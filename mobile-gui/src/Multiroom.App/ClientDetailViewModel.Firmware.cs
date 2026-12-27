@@ -257,25 +257,64 @@ public sealed partial class ClientDetailViewModel
     private void ApplyBluetooth()
     {
         var b = ClientRow.Property(FirmwareOf("getBluetooth"), "bluetooth");
-        HasBluetoothHeadphones = b is not null;
+        // "adapter": false: made for a USB adapter, none plugged in.
+        HasBluetoothHeadphones = b is not null && ClientRow.Flag(b, "adapter") != false;
         BluetoothState = Loc.T(ClientRow.Flag(b, "pairing") == true ? "Fw.PairingOpen" : "Fw.PairingClosed");
         var h = ClientRow.Property(b, "headphones");
         HasHeadphones = h is not null;
         Headphones = h is not null ? Loc.T(ClientRow.Flag(h, "playing") == true ? "Fw.PlayingTo" : "Fw.ConnectingTo", ClientRow.Text(h, "name") ?? ClientRow.Text(h, "address"))
             : Loc.T(ClientRow.Flag(b, "scanning") == true ? "Fw.Searching" : "Fw.None");
         HeadphonesBusy = ClientRow.Flag(b, "busy") == true;
-        BluetoothDevices = ClientRow.Property(b, "devices") is { ValueKind: JsonValueKind.Array } devices
+        // The helper takes a moment to say that it searches.
+        IsBluetoothScanning = ClientRow.Flag(b, "scanning") == true || HeadphonesBusy && IsBluetoothScanning;
+        BluetoothDevice[] found = ClientRow.Property(b, "devices") is { ValueKind: JsonValueKind.Array } devices
             ? [.. devices.EnumerateArray().Select(d => new BluetoothDevice(ClientRow.Text(d, "address") ?? "", ClientRow.Text(d, "name") ?? ClientRow.Text(d, "address") ?? "",
                 ClientRow.Number(d, "rssi") is { } rssi ? $"{rssi:0} dBm" : ""))]
             : [];
-        // While it searches or connects, read again each second (only while its page shows).
-        if (IsBluetooth && (ClientRow.Flag(b, "busy") == true || ClientRow.Flag(b, "scanning") == true)) BluetoothPoll.Start(TimeSpan.FromSeconds(1));
-        else BluetoothPoll.Stop();
+        if (!found.SequenceEqual(BluetoothDevices)) BluetoothDevices = found; // A new list rebuilds the rows under a finger.
+        // Read again only while its page shows: each second while it searches or connects, else every few for a USB
+        // adapter plugged in or pulled out.
+        if (IsBluetooth && _shown && b is not null) BluetoothPoll.Start(TimeSpan.FromSeconds(HeadphonesBusy || IsBluetoothScanning ? 1 : 3));
+        else _bluetoothPollTimer?.Stop();
     }
-    private UiTimer BluetoothPoll => _bluetoothPollTimer ??= new UiTimer(() => _ = ReadAsync((api, client, ct) => ReadFirmwareAsync(api, client, ct, "getBluetooth")));
+    private bool _shown = true;
+    internal void SetShown(bool shown) { _shown = shown; if (IsBluetooth) ApplyBluetooth(); }
+    private UiTimer BluetoothPoll => _bluetoothPollTimer ??= new UiTimer(() => _ = PollBluetoothAsync());
     private UiTimer? _bluetoothPollTimer;
+    private bool _bluetoothPolling;
+    // Quietly: what is shown stays when a read fails.
+    public async Task PollBluetoothAsync()
+    {
+        if (_bluetoothPolling) return;
+        _bluetoothPolling = true;
+        try
+        {
+            var had = HasBluetoothHeadphones;
+            await ReadAsync(async (api, client, ct) =>
+            {
+                try
+                {
+                    var answer = await api.ClientControlAsync(client, "getBluetooth", null, ct);
+                    if (client != Client) return;
+                    _firmware["getBluetooth"] = answer;
+                }
+                catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException or JsonException) { return; }
+                ApplyBluetooth(); UpdateSummaries();
+            });
+            // The quality is the device's own read: for an adapter just plugged in, or once a new quality is in use.
+            if (IsBluetooth && HasBluetoothHeadphones && (!had || BluetoothBusy && !HeadphonesBusy)) await LoadDeviceAsync();
+        }
+        finally { _bluetoothPolling = false; }
+    }
     [RelayCommand] private Task PairBluetooth() => FirmwareAsync("pairBluetooth", null);
-    [RelayCommand] private Task ScanBluetooth() { BluetoothDevices = []; return FirmwareAsync("scanBluetooth", null); }
+    [ObservableProperty] private bool _isBluetoothScanning;
+    [RelayCommand] private async Task ScanBluetooth()
+    {
+        BluetoothDevices = []; IsBluetoothScanning = true;
+        var before = FirmwareOf("getBluetooth");
+        await FirmwareAsync("scanBluetooth", null);
+        if (Equals(FirmwareOf("getBluetooth"), before)) { IsBluetoothScanning = false; ApplyBluetooth(); } // Refused.
+    }
     [RelayCommand] private Task ConnectHeadphones(BluetoothDevice device) => FirmwareAsync("setBluetoothHeadphones", new { address = device.Address });
     [RelayCommand] private Task DisconnectHeadphones() => FirmwareAsync("setBluetoothHeadphones", new { address = (string?)null });
 

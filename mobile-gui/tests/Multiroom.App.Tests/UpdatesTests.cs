@@ -92,6 +92,24 @@ public sealed class UpdatesTests
         Assert.Equal(1, updates.Available); // The kernel only.
     }
 
+    // UPnP devices never show, whether their client answers or not.
+    [Fact]
+    public async Task Upnp_devices_are_not_listed()
+    {
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => Task.FromResult(r.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/clients/updates" => FakeHttp.Json("""[{"client":"c2","version":"0.2.0","supported":true,"available":false},{"client":"speaker","version":"0.1.0","supported":true,"latest":"v0.2.0","available":true}]"""),
+            "/api/v1/upnp/rooms" => FakeHttp.Json("""{"supported":true,"rooms":[{"client":"speaker","udn":"uuid:one","name":"Büro"},{"client":"USB / DAC","udn":"uuid:two","name":"Bad"}]}"""),
+            _ => FakeHttp.Json("""{"error":"notFound","message":"no"}""", HttpStatusCode.NotFound),
+        })));
+        var clients = new ClientsViewModel(a => a(api, Ct), () => api);
+        var silent = ClientsTests.Room();
+        clients.Apply(new([], [silent with { Actual = silent.Actual! with { Connected = false } }]));
+        var updates = new UpdatesViewModel(a => a(api, Ct), () => api, id => id, rooms: clients);
+        await updates.LoadAsync();
+        Assert.Equal("c2", Assert.Single(updates.Rows).Client); Assert.Equal(0, updates.Available);
+    }
+
     // Update on a device in deep sleep wakes it (the server can), reads again until it answers, then updates it.
     [Fact]
     public async Task Update_on_a_device_in_deep_sleep_wakes_it_and_then_updates_it()

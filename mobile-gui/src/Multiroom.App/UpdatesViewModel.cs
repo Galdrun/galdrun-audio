@@ -201,8 +201,10 @@ public sealed partial class UpdatesViewModel : ObservableObject
             row.Place = string.Join(" · ", new[] { serverName, api.BaseUri.Host }.Where(x => !string.IsNullOrEmpty(x)));
             rows.Add(row);
         }
+        // UPnP devices are not listed: their client is updated with the server that runs it.
+        if (clients is { ValueKind: JsonValueKind.Array } && _rooms is not null) await _rooms.ReadUpnpAsync();
         if (clients is { ValueKind: JsonValueKind.Array } list)
-            foreach (var c in list.EnumerateArray().OrderBy(c => _nameOf(ClientRow.Text(c, "client") ?? ""), StringComparer.CurrentCultureIgnoreCase))
+            foreach (var c in list.EnumerateArray().Where(c => _rooms?.PlaysUpnp(ClientRow.Text(c, "client") ?? "") != true).OrderBy(c => _nameOf(ClientRow.Text(c, "client") ?? ""), StringComparer.CurrentCultureIgnoreCase))
             {
                 var id = ClientRow.Text(c, "client") ?? "";
                 var row = Rows.FirstOrDefault(r => r.Client == id && !r.Kernel) ?? new UpdateRow(this, id, _nameOf(id), ClientIcon);
@@ -221,7 +223,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
         if (clients is { ValueKind: JsonValueKind.Array } && _rooms is not null)
             await _rooms.ReadDiscoveredAsync();
         if (clients is { ValueKind: JsonValueKind.Array } && _rooms is not null)
-            foreach (var room in _rooms.Clients.Where(r => r.HasRoom && rows.All(row => row.Client != r.Id)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
+            foreach (var room in _rooms.Clients.Where(r => r.HasRoom && !r.PlaysUpnp && rows.All(row => row.Client != r.Id)).OrderBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase))
             {
                 var row = Rows.FirstOrDefault(r => r.Client == room.Id && !r.Kernel) ?? new UpdateRow(this, room.Id, room.Name, ClientIcon);
                 row.ApplyUnreachable(room.Version, room.Asleep);

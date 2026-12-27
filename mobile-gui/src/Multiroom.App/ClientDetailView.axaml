@@ -532,7 +532,10 @@
       <TextBlock Classes="label" Text="{vm:Tr ClientDetail.Headphones}" />
       <TextBlock Text="{Binding Headphones}" FontWeight="SemiBold" />
       <WrapPanel Margin="0,4,0,0">
-       <Button Classes="action" Content="{vm:Tr Common.Search}" Command="{Binding ScanBluetoothCommand}" IsEnabled="{Binding !HeadphonesBusy}" />
+       <Grid Margin="0,0,8,8">
+        <Button Classes="action" Margin="0" Content="{vm:Tr Common.Search}" Command="{Binding ScanBluetoothCommand}" IsEnabled="{Binding !HeadphonesBusy}" />
+        <Arc Classes="busy" Width="24" Height="24" IsVisible="{Binding IsBluetoothScanning}" />
+       </Grid>
        <Button Classes="action danger" Content="{vm:Tr ClientDetail.Disconnect}" Command="{Binding DisconnectHeadphonesCommand}" IsVisible="{Binding HasHeadphones}" IsEnabled="{Binding !HeadphonesBusy}" />
       </WrapPanel>
       <ItemsControl ItemsSource="{Binding BluetoothDevices}">
@@ -548,7 +551,6 @@
       <TextBlock Classes="label" Text="{vm:Tr ClientDetail.Phone}" />
       <TextBlock Text="{Binding BluetoothState}" FontWeight="SemiBold" />
       <Button Classes="action" Content="{vm:Tr ClientDetail.OpenPairing}" Command="{Binding PairBluetoothCommand}" IsEnabled="{Binding !HeadphonesBusy}" HorizontalAlignment="Left" Margin="0,4,0,0" />
-      <TextBlock Text="{vm:Tr ClientDetail.APhoneThatPairsPlaysThrough}" Classes="note" />
      </StackPanel></Border>
     <Border Classes="setting" IsVisible="{Binding HasBluetooth}"><StackPanel Classes="field">
      <TextBlock Classes="label" Text="{vm:Tr ClientDetail.BluetoothQuality}" />

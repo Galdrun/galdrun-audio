@@ -123,8 +123,8 @@ public sealed class ZoneBarTests
             foreach (var page in new[] { "Volume", "Servers", "Server" })
             { model.SelectedPage = page; Assert.False(model.ShowZoneBar); }
             model.SelectedPage = "Search"; Assert.True(model.ShowZoneBar);
-            volume.Command!.Execute(null); Assert.Equal("Volume", model.SelectedPage);
-            model.CloseVolumeCommand.Execute(null); Assert.Equal("Search", model.SelectedPage);
+            volume.Command!.Execute(null); Assert.Equal("Volume", model.SelectedPage); Assert.True(model.ShowBack);
+            model.BackCommand.Execute(null); Assert.Equal("Search", model.SelectedPage);
             model.Playback.Apply(new([], [])); Assert.False(model.ShowZoneBar);
         }
         finally { window.Close(); }

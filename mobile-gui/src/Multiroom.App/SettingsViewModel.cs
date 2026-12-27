@@ -364,17 +364,15 @@ public sealed partial class SettingsViewModel : SectionedViewModel
 
     // --- Resampler ----------------------------------------------------------------------------------------------
     [ObservableProperty] private IReadOnlyList<SettingOption> _resamplers = [];
-    [ObservableProperty] private SettingOption? _selectedResampler;
-    [ObservableProperty] private string _resamplerNote = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ResamplerLacksDrift))] private SettingOption? _selectedResampler;
+    // r8brain has a fixed ratio: rooms without a hardware clock to trim are not drift corrected.
+    public bool ResamplerLacksDrift => SelectedResampler?.Value == "r8brain";
     partial void OnSelectedResamplerChanged(SettingOption? value)
     {
         if (_loading || value is null) return;
         _ = Execute(async (api, ct) =>
         {
-            var answer = await api.SendJsonAsync(HttpMethod.Put, "core/resampler", new { resampler = value.Value }, ct);
-            var renegotiated = ClientRow.Property(answer, "renegotiated") is { ValueKind: JsonValueKind.Array } rooms && rooms.GetArrayLength() > 0
-                ? Loc.T("Settings.Renegotiating", string.Join(", ", rooms.EnumerateArray().Select(x => x.GetString()))) : "";
-            ResamplerNote = (renegotiated + (ClientRow.Flag(answer, "variableRatio") == false ? Loc.T("Settings.NoVariableRatio") : "")).Trim();
+            await api.SendJsonAsync(HttpMethod.Put, "core/resampler", new { resampler = value.Value }, ct);
             UpdateSummaries();
         });
     }

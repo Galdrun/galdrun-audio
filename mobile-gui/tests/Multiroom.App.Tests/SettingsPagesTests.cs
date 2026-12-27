@@ -75,7 +75,9 @@ public sealed class SettingsPagesTests
         settings.GroupBooks = false;
         settings.SleepFade.UpCommand.Execute(null);
         settings.Timings[0].DownCommand.Execute(null);
+        Assert.False(settings.ResamplerLacksDrift);
         settings.SelectedResampler = settings.Resamplers[0];
+        Assert.True(settings.ResamplerLacksDrift); // r8brain: the page warns.
         settings.SelectedLogLevel = settings.LogLevels[2];
         await settings.UseCoreCommand.ExecuteAsync(settings.Cores[1]); // Asks first.
         Assert.Equal("Sure?", settings.Cores[1].UseLabel);

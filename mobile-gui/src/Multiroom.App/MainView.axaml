@@ -340,7 +340,17 @@
           <TextBlock Text="{Binding Endpoint}" Classes="note" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
           <TextBlock Text="{Binding Detail}" Classes="note" />
          </StackPanel>
-         <Button Grid.Column="2" Content="{vm:Tr Main.Connect}" Classes="action" Margin="0" VerticalAlignment="Center"
+         <!-- The connected server's button is off and says so. -->
+         <Button x:Name="ConnectedButton" Grid.Column="2" Classes="action" Margin="0" VerticalAlignment="Center" IsEnabled="False"
+          AutomationProperties.Name="{vm:Tr Shell.Connected}">
+          <Button.IsVisible><MultiBinding Converter="{x:Static vm:IsConnectedServer.Instance}">
+           <Binding /><Binding Path="$parent[vm:MainView].((vm:ShellViewModel)DataContext).Servers.Current" /></MultiBinding></Button.IsVisible>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+           <Path Data="M 3,8.5 L 6.5,12 L 13,4.5" Stroke="#CBEC97" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" Width="16" Height="16" VerticalAlignment="Center" />
+           <TextBlock Text="{vm:Tr Shell.Connected}" VerticalAlignment="Center" />
+          </StackPanel>
+         </Button>
+         <Button Grid.Column="2" Content="{vm:Tr Main.Connect}" Classes="action" Margin="0" VerticalAlignment="Center" IsVisible="{Binding !#ConnectedButton.IsVisible}"
           Command="{Binding $parent[vm:MainView].DataContext.Servers.ConnectServerCommand}" CommandParameter="{Binding}"
           AutomationProperties.Name="{vm:Tr Main.ConnectServer}" />
         </Grid>
@@ -496,6 +506,10 @@
        <Setter Property="MinHeight" Value="50" /><Setter Property="Padding" Value="18,8" /><Setter Property="Background" Value="#252D30" />
        <Setter Property="FontSize" Value="15" />
       </Style>
+      <!-- A closed sheet's buttons keep their colours: text recoloured as the sheet opened stayed unpainted on a phone. -->
+      <Style Selector="Border#SheetPanel Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+       <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" /><Setter Property="Background" Value="{Binding $parent[Button].Background}" />
+      </Style>
       <Style Selector="Border#SheetPanel Button.mark">
        <Setter Property="Background" Value="Transparent" /><Setter Property="CornerRadius" Value="24" /><Setter Property="Padding" Value="12" />
        <Setter Property="Width" Value="48" /><Setter Property="Height" Value="48" />
@@ -583,6 +597,10 @@
        <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut" /></Transitions></Setter>
       </Style>
       <Style Selector="Grid#DeleteSheet.open Border#DeleteSheetPanel"><Setter Property="RenderTransform" Value="translateY(0px)" /><Setter Property="IsEnabled" Value="True" /></Style>
+      <!-- A closed sheet's buttons keep their colours: text recoloured as the sheet opened stayed unpainted on a phone. -->
+      <Style Selector="Border#DeleteSheetPanel Button:disabled /template/ ContentPresenter#PART_ContentPresenter">
+       <Setter Property="Foreground" Value="{Binding $parent[Button].Foreground}" /><Setter Property="Background" Value="{Binding $parent[Button].Background}" />
+      </Style>
      </Grid.Styles>
      <Border x:Name="DeleteSheetScrim" Grid.RowSpan="2" Background="#A6000000" Tapped="DeleteSheetScrimTapped" />
      <Border x:Name="DeleteSheetPanel" Grid.Row="1" Background="#1B2123" CornerRadius="16,16,0,0" Padding="16,18,16,24" MaxWidth="640">

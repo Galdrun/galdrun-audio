@@ -56,7 +56,7 @@ public partial class ShellViewModel : ObservableObject
     public bool MenuShown => IsMenuOpen || MenuDragging;
     // On a page's sub-page (a section of Settings, Providers or a client, a client's page, an open playlist or
     // folder, a Home shelf's "See all") the hamburger is a back arrow: one step back, as the phone's back.
-    public bool ShowBack => IsClient || IsQueue || IsSearch || IsNowPlaying || IsZoneSetup
+    public bool ShowBack => IsClient || IsQueue || IsSearch || IsNowPlaying || IsVolume || IsZoneSetup
         || Sectioned?.Section is not null || IsPlaylists && (Playlists.IsOpen || Playlists.InFolder) || IsStations && (Stations.IsOpen || Stations.InFolder) || IsTimedPlays && TimedPlays.IsOpen || IsAssistant && Assistant.IsChatOpen || IsBrowser && !Browser.IsSources || IsHome && Home.IsShelfOpen;
     // A page picked in the menu closes it (Settings → App), on by default.
     [ObservableProperty] private bool _closeMenuOnPick = true;
@@ -192,6 +192,9 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private bool _isWide;
     [ObservableProperty] private bool _isCompact;
     [ObservableProperty] private bool _connected;
+    partial void OnConnectedChanged(bool value) => ShowConnectedServer();
+    private void ShowConnectedServer() =>
+        Servers.Current = Connected && _connectedAddress is { } address ? new(_connectedServerId, address) : null;
     [ObservableProperty] private IReadOnlyList<ProviderView> _providers = [];
     public string Heading => IsClient ? Clients.Detail.Heading : IsPlaylists ? Playlists.Heading : IsStations ? Stations.Heading : IsTimedPlays ? TimedPlays.PageHeading : IsAssistant && Assistant.IsChatOpen ? Assistant.Title : Sectioned?.Heading ?? Loc.T("Page." + SelectedPage);
     public bool IsHome => SelectedPage == "Home";
@@ -646,6 +649,7 @@ public partial class ShellViewModel : ObservableObject
             Providers = providers;
             Connection = Loc.T(status.Core.Connected ? "Shell.Connected" : "Shell.CoreOffline"); Connected = true;
             _connectedAddress = client.BaseUri.AbsoluteUri;
+            ShowConnectedServer();
             session.ConnectionChanged += online => Dispatch(session, () =>
             {
                 // The stream reports every failed retry; the search starts once, when the connection goes. The session

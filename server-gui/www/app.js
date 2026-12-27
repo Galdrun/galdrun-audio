@@ -6153,6 +6153,8 @@ function attachment(c) {
 // The rooms whose client the server runs itself: removable while connected.
 let upnpRooms = [];
 const isUpnpRoom = (client) => upnpRooms.some((r) => r.client === client);
+// Any UPnP device, whoever runs its client: never among the updates (its client is updated with the server).
+const playsUpnp = (client) => isUpnpRoom(client) || isUnsynchronized(client);
 async function loadUpnpRooms() {
   try { upnpRooms = (await api('GET', 'upnp/rooms', undefined, { quiet: true })).rooms; } catch { /* as they were */ }
 }
@@ -6233,7 +6235,7 @@ async function loadServerUpdate() {
   renderUpdatesPage();
 }
 function renderUpdates() {
-  const s = serverUpdate, clients = [...clientUpdates.values()].filter((u) => updateTitle(u)).length;
+  const s = serverUpdate, clients = [...clientUpdates.values()].filter((u) => updateTitle(u) && !playsUpnp(u.client)).length;
   render('updates', $('#updates'), () => [
     s?.updating ? h('span', { class: 'update-mark muted' }, icon('update'), h('span', null, tt('header.serverUpdating')))
       : s?.available && h('button', { type: 'button', class: s.supported ? 'update-mark' : 'update-mark muted',
@@ -6281,8 +6283,8 @@ const wakingForUpdate = new Set(); // clients woken for their update, until they
 function loadUpdatesPage() {
   updatesReading ??= (async () => {
     clientUpdatesAt = Date.now();
-    const [server, info, clients] = await Promise.allSettled(['server/update', 'server', 'clients/updates']
-      .map((path) => api('GET', path, undefined, { quiet: true })));
+    const [server, info, clients] = await Promise.allSettled([...['server/update', 'server', 'clients/updates']
+      .map((path) => api('GET', path, undefined, { quiet: true })), loadUpnpRooms()]);
     serverUpdate = server.status === 'fulfilled' ? server.value : null;
     serverName = info.status === 'fulfilled' ? info.value?.name ?? '' : serverName;
     clientsAnswered = clients.status === 'fulfilled';
@@ -6305,7 +6307,7 @@ async function checkUpdates() {
     try { await api('POST', 'updates/check', undefined, { quiet: true }); } catch { /* an older server: read as it is */ }
     await updatesReading;
     await loadUpdatesPage();
-    if (clientsAnswered) await wakeRooms(S.rooms.filter((r) => asleepForUpdate(r) && !clientUpdates.has(r.client)).map((r) => r.client));
+    if (clientsAnswered) await wakeRooms(S.rooms.filter((r) => asleepForUpdate(r) && !playsUpnp(r.client) && !clientUpdates.has(r.client)).map((r) => r.client));
   } finally { checkingUpdates = false; renderUpdatesPage(); }
 }
 
@@ -6381,7 +6383,7 @@ function renderUpdatesPage() {
           : s.available && !s.supported ? state(tt('header.serverUpdateManual', { version: s.latest, reason: s.reason }), 'warn')
             : s.available ? null : state(!s.supported && s.reason ? s.reason : tt('room.updateCurrent')))));
   }
-  const answered = [...clientUpdates.values()].sort((a, b) => clientName(a.client).localeCompare(clientName(b.client)));
+  const answered = [...clientUpdates.values()].filter((u) => !playsUpnp(u.client)).sort((a, b) => clientName(a.client).localeCompare(clientName(b.client)));
   for (const u of answered) {
     rows.push(row('device', clientName(u.client), placeOf(u.client), [
       roomField('updates.client', pill(u.version?.split('+')[0]),
@@ -6394,7 +6396,7 @@ function renderUpdatesPage() {
   }
   // The rooms the server could not ask: only beside an answered list.
   if (clientsAnswered) {
-    for (const r of S.rooms.filter((x) => !clientUpdates.has(x.client)).sort((a, b) => clientName(a.client).localeCompare(clientName(b.client)))) {
+    for (const r of S.rooms.filter((x) => !clientUpdates.has(x.client) && !playsUpnp(x.client)).sort((a, b) => clientName(a.client).localeCompare(clientName(b.client)))) {
       const asleep = asleepForUpdate(r), waking = wakingForUpdate.has(r.client);
       rows.push(row('device', clientName(r.client), placeOf(r.client), roomField('updates.client',
         pill(heard.find((c) => c.client === r.client)?.clientVersion),

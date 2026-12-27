@@ -6,6 +6,23 @@ using Multiroom.App.Api;
 
 namespace Multiroom.App;
 
+// The connected server: by its instance id, or by its address when it was entered by hand.
+public sealed record ConnectedServer(string? Id, string Address)
+{
+    public bool Is(DiscoveredServer server) => Id is not null
+        ? server.Instance.Equals(Id, StringComparison.OrdinalIgnoreCase)
+        : Uri.TryCreate(Address, UriKind.Absolute, out var uri) && uri.Port == server.Port
+            && (uri.Host == server.Address.ToString() || uri.Host.Equals(server.Host.TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
+}
+
+// True where a row's server (first) is the connected one (second).
+public sealed class IsConnectedServer : Avalonia.Data.Converters.IMultiValueConverter
+{
+    public static readonly IsConnectedServer Instance = new();
+    public object Convert(IList<object?> values, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        values is [DiscoveredServer server, ConnectedServer current] && current.Is(server);
+}
+
 // The mDNS picker behind the Servers page: one browse fills the list live
 // while it listens, a stored server id is looked for by the same browse just
 // ending at its match, and picking a server hands it to the shell to connect
@@ -21,6 +38,8 @@ public sealed partial class ServersViewModel(
     private CancellationTokenSource _scan = new();
 
     public ObservableCollection<DiscoveredServer> Servers { get; } = [];
+    // The server connected now (set by the shell, null while there is none): its row says so instead of Connect.
+    [ObservableProperty] private ConnectedServer? _current;
     [ObservableProperty] private bool _isScanning;
     [ObservableProperty] private string _scanState = "";
     [ObservableProperty] private string _warning = "";
