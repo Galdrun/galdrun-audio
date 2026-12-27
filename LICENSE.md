@@ -1,7 +1,7 @@
 Required Notice: Copyright 2026 ChriD
 
 This license covers the Galdrun code in this repository. Third-party components
-keep their own licenses; see "Third-party components" in README.md. The name
+keep their own licenses; see THIRD_PARTY.md. The name
 "Galdrun" and its logos and wordmark are not licensed under these terms; see
 TRADEMARK.md.
 

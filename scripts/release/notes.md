@@ -8,7 +8,7 @@ Galdrun is a self-hosted multiroom audio system: a server on your network plays 
 
 ## What's in it
 
-- **Music sources:** local folders and SMB shares, Tidal ([unofficial](https://github.com/Galdrun/galdrun-audio#tidal), bring your own client ID), TuneIn and your own stations (My stations), one search across all of them.
+- **Music sources:** local folders and SMB shares, Tidal ([unofficial](https://github.com/Galdrun/galdrun-audio/blob/main/docs/server/StreamingServices.md#tidal), bring your own client ID), TuneIn and your own stations (My stations), one search across all of them.
 - **Zones and rooms:** one queue per zone, per-room volume and equalizer.
 - **In sync:** each room's clock is measured and its drift corrected.
 - **Control:** browser UI, REST API, or an AI assistant via MCP.
@@ -51,6 +51,6 @@ Each `-rpi<N>.zip` contains one `.img.gz` SD card image: write it with Raspberry
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](https://github.com/Galdrun/galdrun-audio/blob/main/LICENSE.md): free for any noncommercial use. Third-party components keep their own licenses (see the [README](https://github.com/Galdrun/galdrun-audio#third-party-components)).
+[PolyForm Noncommercial 1.0.0](https://github.com/Galdrun/galdrun-audio/blob/main/LICENSE.md): free for any noncommercial use. Third-party components keep their own licenses (see the [list](https://github.com/Galdrun/galdrun-audio/blob/main/THIRD_PARTY.md)).
 
 Galdrun is not affiliated with Lautsprecher Teufel GmbH or TIDAL.
