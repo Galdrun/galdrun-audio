@@ -16,8 +16,26 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <ProjectReference Include="../mobile-gui/src/Multiroom.App.Api/Multiroom.App.Api.csproj" />
   </ItemGroup>
-  <!-- The one file only: no symbols of the native libraries (100 MB) next to it. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <None Include="README.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="THIRD-PARTY.txt" Link="licenses/THIRD-PARTY.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <!-- No symbols of the native libraries (100 MB) next to the one file. And which packages go into it. -->
   <Target Name="LeaveOutSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
-    <ItemGroup><ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" /></ItemGroup>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+      <_BundledPackage Include="%(ResolvedFileToPublish.NuGetPackageId)" Condition="'%(ResolvedFileToPublish.NuGetPackageId)' != ''">
+        <Folder>$(NuGetPackageRoot)$([System.String]::Copy('%(ResolvedFileToPublish.NuGetPackageId)').ToLowerInvariant())/%(ResolvedFileToPublish.NuGetPackageVersion)/</Folder>
+      </_BundledPackage>
+    </ItemGroup>
+  </Target>
+  <!-- The licenses of the packages in the one file, the .NET runtime among them. -->
+  <Target Name="WriteLicenses" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <_Notice Include="%(_BundledPackage.Folder)LICENSE*;%(_BundledPackage.Folder)*NOTICES*">
+        <Package>%(_BundledPackage.Identity)</Package>
+      </_Notice>
+    </ItemGroup>
+    <Copy SourceFiles="@(_Notice)" DestinationFolder="$(PublishDir)licenses/%(_Notice.Package)/" SkipUnchangedFiles="true" />
   </Target>
 </Project>

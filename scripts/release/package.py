@@ -14,7 +14,7 @@ root, version, out = sys.argv[1:4]
 rel = os.path.join(root, 'releases')
 bundle = os.path.join(root, 'scripts', 'release', 'bundle')
 extra = ['LICENSE.md', 'TRADEMARK.md']
-EXEC = {'galdrun-client', 'galdrun-update.sh', 'galdrun-core', 'galdrun-server', 'run.sh', 'start.sh', 'createdump'}
+EXEC = {'galdrun-client', 'galdrun-update.sh', 'galdrun-core', 'galdrun-server', 'galdrun-migration', 'run.sh', 'start.sh', 'createdump'}
 
 def tree(src, prefix='', skip=()):
     for d, dirs, names in os.walk(src):
@@ -25,7 +25,7 @@ def tree(src, prefix='', skip=()):
             yield p, prefix + os.path.relpath(p, src).replace(os.sep, '/')
 
 jobs = []  # (archive base name, [(file, name in archive)])
-for component in ('client', 'server-core', 'server'):
+for component in ('client', 'server-core', 'server', 'migration'):
     for target in sorted(os.listdir(os.path.join(rel, component))):
         src = os.path.join(rel, component, target)
         # One archive per device: connector2, connector3; rpi1, rpi3, rpi4, rpi5.

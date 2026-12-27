@@ -34,6 +34,8 @@ A minimal setup is **one server + one core** on the same machine, plus **one cli
 | | Raspberry Pi (ready SD card image, [below](#raspberry-pi-images)): Pi 1 / Zero / Zero W | `galdrun-client-{{TAG}}-rpi1.zip` |
 | | Pi 2 B / Pi 3 B, B+, A+ / Zero 2 W | `galdrun-client-{{TAG}}-rpi3.zip` |
 | | Pi 4 B / Pi 5 B | `galdrun-client-{{TAG}}-rpi4.zip` / `-rpi5.zip` |
+| **Migration app** (copies playlists and favourites from a Teufel Raumfeld system; run it before you replace the software on your Raumfeld devices) | Windows x64 / ARM64 | `galdrun-migration-{{TAG}}-windows-x64.zip` / `-windows-armv8.zip` |
+| | Linux x64 / ARMv8 (64-bit desktop) | `galdrun-migration-{{TAG}}-linux-x64.tar.gz` / `-linux-armv8.tar.gz` |
 
 Every archive has a `README.md` that says how to install and start it (Linux: `tar -xzf <file>`). The server builds are self-contained: no .NET install needed. 32-bit x86 Linux gets the client only: .NET has no runtime for it, so there is no server or core for it. The Windows ARM64 core is cross-compiled and not yet tested on an ARM64 device.
 

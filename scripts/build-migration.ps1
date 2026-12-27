@@ -1,0 +1,46 @@
+# build-migration.ps1 - Build the migration app (Raumfeld to Galdrun) for the selected
+# targets, installing the .NET SDK first when it is missing. .NET publishes every target
+# from any host, so this also builds the Linux targets; no WSL.
+#
+# Usage:
+#   powershell -ExecutionPolicy Bypass -File scripts\build-migration.ps1                    # all targets
+#   powershell -ExecutionPolicy Bypass -File scripts\build-migration.ps1 -Target windows-x64
+#
+# Targets (all self-contained, one file: nothing has to be installed on the PC):
+#   all (default)  windows and linux
+#   windows        windows-x64, windows-armv8
+#   linux          linux-x64, linux-armv8
+#
+# Installs when missing:
+#   .NET SDK  the version in mobile-gui\global.json, into %LOCALAPPDATA%\Microsoft\dotnet (dotnet-install)
+# Results go to releases\migration\<target>. Stops at the first failure.
+param(
+    [ValidateSet('all', 'windows', 'linux', 'windows-x64', 'windows-armv8', 'linux-x64', 'linux-armv8')]
+    [string[]] $Target = 'all'
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'setup\windows.ps1')
+$rids = @{ 'windows-x64' = 'win-x64'; 'windows-armv8' = 'win-arm64'; 'linux-x64' = 'linux-x64'; 'linux-armv8' = 'linux-arm64' }
+$selected = @($Target | ForEach-Object {
+        switch ($_) {
+            'all' { 'windows-x64', 'windows-armv8', 'linux-x64', 'linux-armv8' }
+            'windows' { 'windows-x64', 'windows-armv8' }
+            'linux' { 'linux-x64', 'linux-armv8' }
+            default { $_ }
+        }
+    } | Select-Object -Unique)
+
+# mobile-gui\global.json: it shares the app's API client and its SDK.
+Push-Location (Join-Path $root 'mobile-gui')
+try {
+    Initialize-DotNet
+    foreach ($name in $selected) {
+        Write-Host "== $name"
+        & dotnet.exe publish (Join-Path $root 'migration\Galdrun.Migration.csproj') -c Release -r $rids[$name] `
+            -nodeReuse:false -o (Join-Path $root "releases\migration\$name")
+        Invoke-Checked "Publishing $name"
+    }
+}
+finally { Pop-Location }
+Write-Host "Done. Results are in $(Join-Path $root 'releases\migration')"

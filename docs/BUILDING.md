@@ -29,6 +29,7 @@ and skips what is already there. Results go to `releases/<component>/<target>/`.
 | Core | `scripts/build-server-core.sh` | `powershell -ExecutionPolicy Bypass -File scripts\build-server-core.ps1` |
 | Client | `scripts/build-client.sh` | `powershell -ExecutionPolicy Bypass -File scripts\build-client.ps1` |
 | App | `scripts/build-mobile-gui.sh` | `powershell -ExecutionPolicy Bypass -File scripts\build-mobile-gui.ps1` |
+| Migration app | `dotnet publish` (see its README) | `powershell -ExecutionPolicy Bypass -File scripts\build-migration.ps1` |
 
 Every script takes targets, for example `scripts/build-client.sh connector2` or
 `scripts\build-server.ps1 -Target windows-x64`; the component READMEs list them.

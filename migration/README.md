@@ -6,7 +6,7 @@ any Windows or Linux desktop PC on the same network, with nothing to install.
 On Linux, make the file executable first (`chmod +x galdrun-migration`). It needs X11 or XWayland with `libICE` and
 `libSM`, which desktop installations have; on a bare one: `sudo apt install libice6 libsm6 libfontconfig1`.
 
-1. Start it. It finds both systems by itself and looks every song up in Galdrun. If one is not found, enter its
+1. Start `galdrun-migration.exe` (Linux: `./galdrun-migration`). It finds both systems by itself and looks every song up in Galdrun. If one is not found, enter its
    address under **Addresses**.
 2. Tick what to copy. Select a playlist to see its songs, and which of them Galdrun does not have.
 3. Press **Copy**.
@@ -26,11 +26,8 @@ the Raumfeld system.
 
 ## Build
 
-With the .NET SDK, one self-contained file per platform:
+`powershell -ExecutionPolicy Bypass -File scripts\build-migration.ps1` builds every target into `releases/migration/`;
+`-Target windows-x64` only one. On Linux, with the .NET SDK:
+`dotnet publish migration -r linux-x64 -o releases/migration/linux-x64`.
 
-```
-dotnet publish migration -r win-x64 -o releases/migration/windows-x64
-dotnet publish migration -r linux-x64 -o releases/migration/linux-x64
-```
-
-`win-arm64`, `linux-arm64` and `linux-arm` work the same way.
+The licenses of what the app contains are in `licenses/` of the download.
