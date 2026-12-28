@@ -32,6 +32,7 @@ of its zone.
 | `linux-armv8` | Raspberry Pi 3, 4, 5, Zero 2 W with a 64-bit OS |
 | `linux-armv9` | ARMv9 boards with a 64-bit OS (no current Pi needs this) |
 | `esp32-a1s` | ESP32-A1S audio kit (ES8388 codec) |
+| `esp32-s31-coreboard` | ESP32-S31-Function-CoreBoard-1 (ES8311 mono codec, Bluetooth from phones or to headphones) |
 | `connector2` | Teufel Raumfeld Connector 2, as a complete firmware |
 
 Pick a Linux target by the **installed OS**, not only the CPU: a 64-bit build
@@ -84,7 +85,7 @@ What the scripts install when it is missing:
 | WSL Ubuntu | Windows; asks you to create your Ubuntu user, then to run the script again | everything except `windows-x64` |
 | Compilers, CMake, Ninja and other packages | Ubuntu, via `apt` (`sudo`) | Linux, ESP32, Connector 2 |
 | ARM and x86 cross toolchains, ALSA per target | `~/.local/share/multiroom-linux` | Linux targets, Connector 2 |
-| ESP-IDF 5.5.1 | `~/esp/esp-idf-v5.5.1`, tools in `~/.espressif` | ESP32 |
+| ESP-IDF 5.5.1 (6.1.1 for the ESP32-S31) | `~/esp/esp-idf-v<version>`, tools in `~/.espressif` | ESP32 |
 | Buildroot, Linux kernel and package sources | `hardware/buildroot/downloads`, build tree in `~/.cache/raumfeld-buildroot` | Connector 2 |
 
 The Connector 2 firmware and its USB installer are built entirely from source.

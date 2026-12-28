@@ -26,6 +26,11 @@
 #include <cstring>
 #include <fstream>
 extern char** environ;
+#elif defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#if CONFIG_BT_A2DP_ENABLE
+#include "bluetooth/esp32/BluedroidReceiver.h"
+#endif
 #endif
 
 namespace multiroom {
@@ -174,6 +179,8 @@ bool bluetoothSupported()
     const json::Value& board = board_config::current();
     return board_config::enabled(board, "bluetooth") && ::access(kBluetoothHelper, X_OK) == 0 &&
            (!board_config::enabled(board, "bluetoothUsb") || bluetooth_settings::adapterPresent());
+#elif defined(ESP_PLATFORM) && CONFIG_BT_A2DP_ENABLE
+    return bluetooth_esp32::running();
 #else
     return false;
 #endif
@@ -502,6 +509,10 @@ bool ClientCommandHandler::dispatchInputAction(const matp::InputActionEvent& eve
         // Rec: phones may pair and play to this device. Play: headphones.
         return startBluetoothHelper(runtime_, action == InputAction::BtModeRec ? "pair" : "headphones",
                                     std::string(), error);
+#elif defined(ESP_PLATFORM) && CONFIG_BT_A2DP_ENABLE
+        return action == InputAction::BtModeRec
+                   ? bluetooth_esp32::setPairing(!bluetooth_esp32::pairing(), error)
+                   : bluetooth_esp32::toggleHeadphones(error);
 #else
         error = "Bluetooth is not supported on this platform";
         return false;
@@ -841,6 +852,8 @@ json::Value ClientCommandHandler::handle(const ControlRequest& request)
 #if defined(__linux__) && !defined(ESP_PLATFORM)
         supported = board_config::enabled(board_config::current(), "statusLeds");
         dimmable = supported && board_config::enabled(board_config::current(), "ledBrightness");
+#elif defined(ESP_PLATFORM) && CONFIG_MULTIROOM_STATUS_LED_GPIO >= 0
+        supported = dimmable = true;
 #endif
         response["supported"] = json::Value(supported);
         if (!supported)
@@ -1135,6 +1148,49 @@ json::Value ClientCommandHandler::handle(const ControlRequest& request)
             bluetooth["devices"] = json::Value::makeArray();
         }
         response["bluetooth"] = bluetooth;
+        return response;
+#elif defined(ESP_PLATFORM) && CONFIG_BT_A2DP_ENABLE
+        if (!bluetoothSupported())
+            return makeControlError(request, control_error::kUnavailable, "Bluetooth is not running");
+        std::string error;
+        bool done = true;
+        if (request.command == ControlCommand::PairBluetooth)
+        {
+            bool open = true;
+            if (!request.params.members().empty() &&
+                (request.params.members().size() != 1 || !json::getBool(request.params, "open", open)))
+                return makeControlError(request, control_error::kInvalidArgument,
+                                        "params must be {} or {\"open\": true | false}");
+            done = bluetooth_esp32::setPairing(open, error);
+        }
+        else if (request.command == ControlCommand::ScanBluetooth)
+            done = bluetooth_esp32::scan(error);
+        else if (request.command == ControlCommand::SetBluetoothQuality)
+        {
+            std::string quality;
+            if (request.params.members().size() != 1 || !json::getString(request.params, "quality", quality) ||
+                (quality != "high" && quality != "medium" && quality != "low"))
+                return makeControlError(request, control_error::kInvalidArgument,
+                                        "params must be {\"quality\": \"high\" | \"medium\" | \"low\"}");
+            done = bluetooth_esp32::setQuality(quality, error);
+        }
+        else if (request.command == ControlCommand::SetBluetoothHeadphones)
+        {
+            const json::Value* address = request.params.find("address");
+            std::string text;
+            if (address == nullptr || request.params.members().size() != 1 ||
+                (!address->isNull() && !json::getString(request.params, "address", text)))
+                return makeControlError(request, control_error::kInvalidArgument,
+                                        "params must be {\"address\": \"AA:BB:CC:DD:EE:FF\"} or {\"address\": null}");
+            if (address->isNull())
+                bluetooth_esp32::stopHeadphones();
+            else
+                done = bluetooth_esp32::playTo(text, error);
+        }
+        if (!done)
+            return makeControlError(request, control_error::kFailed, error);
+        json::Value response = makeControlSuccess(request);
+        response["bluetooth"] = bluetooth_esp32::status();
         return response;
 #else
         return makeControlError(request, control_error::kUnavailable, "this client has no Bluetooth");

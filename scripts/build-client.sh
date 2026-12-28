@@ -12,7 +12,7 @@
 # Targets:
 #   all (default)  linux, esp32, connector2, rpi1, rpi3, rpi4 and rpi5
 #   linux          linux-x86 linux-x64 linux-armv6 linux-armv7 linux-armv8 linux-armv9
-#   esp32          esp32-a1s esp32-s3-devkitc
+#   esp32          esp32-a1s esp32-s3-devkitc esp32-s31-coreboard
 #   connector2     Raumfeld Connector 2 firmware with the linux-armv6 client
 #   connector3     Raumfeld Connector 3 / Teufel Streamer firmware with the linux-armv7
 #                  client; not in "all": needs hardware/buildroot/private/connector3.
@@ -25,16 +25,15 @@
 #   apt packages (via sudo)            system-wide
 #   cross toolchains and target ALSA   ~/.local/share/multiroom-linux
 #   ESP-IDF v5.5.1                     ~/esp/esp-idf-v5.5.1, its tools in ~/.espressif
+#   ESP-IDF v6.1.1                     the same way, for the esp32-s31 boards only
 #   Buildroot and package sources      hardware/buildroot/downloads, build tree in ~/.cache/raumfeld-buildroot
 # Results go to releases/client/<target>, the Connector USB images to
 # releases/client/raumfeld/connector2 and .../connector3. Stops at the first failure.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 . "$root/scripts/setup/linux.sh"
-idf_version=v5.5.1
-idf="$HOME/esp/esp-idf-$idf_version"
 linux_targets=(linux-x86 linux-x64 linux-armv6 linux-armv7 linux-armv8 linux-armv9)
-esp32_targets=(esp32-a1s esp32-s3-devkitc)
+esp32_targets=(esp32-a1s esp32-s3-devkitc esp32-s31-coreboard)
 
 packages_only=false
 if [[ ${1:-} == --packages-only ]]; then packages_only=true; shift; fi
@@ -45,7 +44,7 @@ for name in "$@"; do
         all) targets+=("${linux_targets[@]}" "${esp32_targets[@]}" connector2 rpi1 rpi3 rpi4 rpi5) ;;
         linux) targets+=("${linux_targets[@]}") ;;
         esp32) targets+=("${esp32_targets[@]}") ;;
-        linux-x86|linux-x64|linux-armv[6-9]|esp32-a1s|esp32-s3-devkitc|connector2|connector3|rpi1|rpi3|rpi4|rpi5) targets+=("$name") ;;
+        linux-x86|linux-x64|linux-armv[6-9]|esp32-a1s|esp32-s3-devkitc|esp32-s31-coreboard|connector2|connector3|rpi1|rpi3|rpi4|rpi5) targets+=("$name") ;;
         windows|windows-x64) die "$name needs Windows: run scripts\build-client.ps1 there." ;;
         *) die "Unknown target: $name (see the top of $0)" ;;
     esac
@@ -75,16 +74,23 @@ require_build_user
 if has 'linux-*' || has 'connector*' || has 'rpi*'; then
     bash "$root/client/scripts/install-linux-tools.sh"
 fi
-if has 'esp32-*' && [[ ! -f $idf/.installed ]]; then
+# v6.1 is the first ESP-IDF for the ESP32-S31; the other boards stay on the one
+# they are tested with.
+idf_version() { case $1 in esp32-s31-*) echo v6.1.1 ;; *) echo v5.5.1 ;; esac; }
+install_idf() {
+    local version=$1 chips=$2 idf="$HOME/esp/esp-idf-$1"
+    [[ ! -f $idf/.installed ]] || return 0
     if [[ ! -d $idf ]]; then
         rm -rf "$idf.part"
-        git clone --branch "$idf_version" --depth 1 --recursive --shallow-submodules \
+        git clone --branch "$version" --depth 1 --recursive --shallow-submodules \
             https://github.com/espressif/esp-idf.git "$idf.part"
         mv "$idf.part" "$idf"
     fi
-    "$idf/install.sh" esp32,esp32s3
+    "$idf/install.sh" "$chips"
     touch "$idf/.installed"
-fi
+}
+if has 'esp32-a1s' || has 'esp32-s3-*'; then install_idf v5.5.1 esp32,esp32s3; fi
+if has 'esp32-s31-*'; then install_idf v6.1.1 esp32s31; fi
 
 # --- build
 jobs=$(nproc)
@@ -98,8 +104,8 @@ build_linux() {
 build_esp32() {
     (
         set +eu
-        export IDF_PATH=$idf
-        . "$idf/export.sh" >/dev/null
+        export IDF_PATH="$HOME/esp/esp-idf-$(idf_version "$1")"
+        . "$IDF_PATH/export.sh" >/dev/null
         set -eu
         idf.py -C "$root/client/esp32" -B "$root/client/esp32/build-$1" "-DMULTIROOM_BOARD=$1" build
     )

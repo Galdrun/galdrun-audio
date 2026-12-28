@@ -39,8 +39,8 @@ ports=(/dev/ttyUSB* /dev/ttyACM*)
 [[ -n $port && -e $port ]] || { echo "Give --port. Available: ${ports[*]:-none}" >&2; exit 2; }
 chip=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["extra_esptool_args"]["chip"])' "$release/flasher_args.json")
 
-# Standalone esptool, no Python packages needed. v4 matches the flash_args ESP-IDF 5.5 writes.
-version=v4.12.0
+# Standalone esptool, no Python packages needed. v5 knows the ESP32-S31 and still takes v4's names.
+version=v5.7.0
 dir="$HOME/.cache/galdrun/esptool-$version"
 esptool="$dir/esptool-linux-amd64/esptool"
 if [[ ! -x $esptool ]]; then
@@ -50,7 +50,7 @@ if [[ ! -x $esptool ]]; then
     echo "Downloading esptool $version ..."
     curl --fail --location --retry 3 -o "$archive" \
         "https://github.com/espressif/esptool/releases/download/$version/esptool-$version-linux-amd64.tar.gz"
-    echo "fd92bfde850baa20c4090457b317c767df22878600a567237b092f9b151a5161  $archive" | sha256sum -c --quiet -
+    echo "f35ac7ab299b1fcdcf2a583ef447705dcc2409c48ecf34178bb30587253b042b  $archive" | sha256sum -c --quiet -
     mkdir -p "$dir"
     tar -xzf "$archive" -C "$dir"
 fi

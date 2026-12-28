@@ -1,8 +1,9 @@
-# ESP32 build (ESP32-A1S, ESP32-S3, ...)
+# ESP32 build (ESP32-A1S, ESP32-S3, ESP32-S31, ...)
 
 The same client, built with ESP-IDF for ESP32 boards with PSRAM. Everything
 above the audio backend is the desktop code; the ESP32-specific parts are
-`../src/audio/esp32/` (the I2S backend and the ES8388 driver) and `main/`:
+`../src/audio/esp32/` (the I2S backend, the ES8388 and ES8311 drivers), on the
+ESP32-S31 `../src/bluetooth/esp32/` and `../src/app/esp32/` (status LED), and `main/`:
 `app_main.cpp` (NVS, the file system, Wi-Fi, then the client's own `main`) and
 the settings page (`WebUi`, `CaptiveDns`, `WifiSettings`).
 
@@ -23,6 +24,7 @@ Each board is a file in `boards/`, and each build is for one board:
 | --- | --- | --- |
 | `esp32-a1s` | ESP32 | AI-Thinker ESP32 Audio Kit v2.2: ES8388, KEY1 and KEY3-KEY6 (KEY2, GPIO 13, shares its line with the SD card's DIP switches). An external DAC's default pins are KEY4-KEY6's. |
 | `esp32-s3-devkitc` | ESP32-S3 | DevKitC-1, N8R8/N16R8 (octal PSRAM), a codec or DAC on free pins; BOOT is the setup button and plays/pauses. |
+| `esp32-s31-coreboard` | ESP32-S31 | ESP32-S31-Function-CoreBoard-1 (16 MB flash, 16 MB octal PSRAM): ES8311 mono codec with a speaker amplifier, RGB status LED, Bluetooth; BOOT is the setup button, plays/pauses, and held opens or closes Bluetooth pairing. An external DAC goes to BCLK 47, WS 45, data 43. |
 
 A new board is a copy of the closest `.defaults` (and `.inputs.json`) under a
 new name, with its pins. Mind the chip: on the ESP32, MCLK can only be GPIO 0,
@@ -34,11 +36,11 @@ wrong one stops at boot.
 
 ## Build and flash
 
-ESP-IDF 5.5.1. From the repository root, which installs it when missing
+ESP-IDF 5.5.1, and 6.1.1 for the `esp32-s31` boards, which 5.5 does not know. From the repository root, which installs it when missing
 (on Windows inside WSL Ubuntu):
 
 ```
-scripts/build-client.sh esp32                                    # Linux; or esp32-a1s, esp32-s3-devkitc
+scripts/build-client.sh esp32                                    # Linux; or esp32-a1s, esp32-s3-devkitc, esp32-s31-coreboard
 powershell -ExecutionPolicy Bypass -File scripts\build-client.ps1 -Target esp32   # Windows
 ```
 
@@ -75,19 +77,57 @@ session within 180 s.
 1.7 MB) and a 192 KB `storage` at its end. A board flashed before the slots
 existed has its `storage` elsewhere: one USB flash of the full image set moves
 it to the new layout, and the board starts in setup mode with no settings.
+Boards with 16 MB flash use `partitions-16mb.csv` (4 MB slots).
 
 ## Bluetooth
 
-None of the ESP32 boards has Bluetooth. On the ESP32-A1S, Classic Bluetooth
+The ESP32-S31 either lets phones play here or plays to Bluetooth headphones
+(SBC, Bluedroid): the stack runs one A2DP role at a time, so turning one on
+turns the other off. The choice survives a restart.
+
+Receiving: BOOT held for two seconds, or *Allow pairing* on the settings page,
+makes the board visible for 120 s; doing it again closes that early, and in
+headphone mode it ends that mode first. A paired phone connects at any time. A
+playing phone takes the output over from the server's stream, as on the
+Raumfeld connectors, and its volume keys set the room's volume (AVRCP).
+
+Headphones: put them into pairing mode, *Search* on the settings page, and tap
+them. They take the place of the board's own output, which stays silent while
+the mode is on, connected or not (`../src/audio/esp32/A2dpBackend.h`); the
+board tries to connect every ten seconds. An input bound to *Bluetooth play*
+switches the mode with the last headphones. The latency is what the headphones
+report, else an assumed 150 ms, so they may be slightly off the other rooms.
+
+Bluetooth shares the 2.4 GHz radio with Wi-Fi, which therefore runs with modem
+sleep on this board.
+
+The other ESP32 boards have no Bluetooth. On the ESP32-A1S, Classic Bluetooth
 (A2DP) would fit an 8 MB flash, but not its internal RAM: tried on hardware
 (2026-12-17), the controller and Bluedroid left about 13 KB of internal RAM
 next to Wi-Fi and the I2S DMA, before a phone even connected, and only with
 half the Wi-Fi transmit buffers. The ESP32-S3 has no Classic Bluetooth at all.
 
+## Status LED
+
+The RGB LED of the ESP32-S31 board shows the Connector 2's patterns
+(`../src/app/esp32/StatusLed.h`):
+
+| LED | Meaning |
+| --- | --- |
+| White, slow blink | Starting |
+| Yellow, slow blink | Joining Wi-Fi, or waiting for a server |
+| Magenta, double blink | Setup mode: the board's access point is open |
+| Green | Ready |
+| Blue, slow blink | Bluetooth pairing open, or searching for headphones |
+| Blue | A phone is connected |
+| Blue, off for one second in four | Headphones are connected |
+| Red, fast blink | Error |
+| Off | Standby, or switched off on the settings page |
+
 ## Wi-Fi and the settings page
 
 A board without `/data/wifi.json` starts in setup mode: it opens an access
-point `Galdrun-<board>-<id>` (`Galdrun-ESP32A1S-…`, `Galdrun-ESP32S3-…`; open, no password; `<id>` is the last three bytes
+point `Galdrun-<board>-<id>` (`Galdrun-ESP32A1S-…`, `Galdrun-ESP32S3-…`, `Galdrun-ESP32S31-…`; open, no password; `<id>` is the last three bytes
 of the station MAC, as in the device's other default names). Join it with a phone and the
 settings page opens by itself (captive portal); otherwise browse to
 `http://192.168.4.1/`. Pick the network, enter its password, optionally the
@@ -119,7 +159,7 @@ changes the stored credentials unless explicitly requested.
 Setup mode also starts when
 
 - the board's setup button (KEY1 on the `esp32-a1s`, BOOT on the
-  `esp32-s3-devkitc`) is held during reset, or
+  others) is held during reset, or
 - the saved network cannot be joined for 60 s. The board keeps retrying it
   every 15 s with the access point up, and continues normally once it gets in.
 
@@ -149,7 +189,7 @@ writes the keys below):
 | Key | Meaning |
 | --- | --- |
 | `clientId` | The room's name at the server (see `../README.md`); empty: a generated id. |
-| `audioDeviceId` | `"es8388"` (on-board codec), `"i2s"` (external DAC), or `""`: the codec when it answers on I2C, else the external DAC. The server can switch it (`SET_AUDIO_DEVICE`). |
+| `audioDeviceId` | `"es8388"` or `"es8311"` (on-board codec), `"i2s"` (external DAC), or `""`: the codec when it answers on I2C, else the external DAC. The server can switch it (`SET_AUDIO_DEVICE`). |
 | `i2sClockMode` | `"master"`: the ESP32 drives MCLK/BCLK/WS from its 160 MHz PLL (see *Clock*). `"slave"`: an external clock drives them. |
 | `i2sSlaveSampleRate` | Slave mode only: the rate the external clock runs at, and the only rate offered to the server. |
 | `i2sExternalFormats` | What the external DAC plays: rate and `int16`/`int32` pairs, ticked in a table on the page; every `int32` pair also offers 24-in-32. Default: 44.1 to 192 kHz in both. |
@@ -163,6 +203,7 @@ with the next `AUDIO_CAPABILITIES`.
 | Device | Master | Slave |
 | --- | --- | --- |
 | `es8388` | 8 / 11.025 / 12 / 16 / 22.05 / 24 / 32 / 44.1 / 48 kHz (single speed, MCLK 256 fs) and 88.2 / 96 kHz (double speed, MCLK 128 fs), 16, 24-in-32 and 32 bit | `i2sSlaveSampleRate` if it is one of the single speed rates, same bit depths |
+| `es8311` | the ES8388's rates and depths, both channels mixed into its one DAC | nothing |
 | `i2s` | the pairs in `i2sExternalFormats`, plus 24-in-32 wherever `int32` is declared | those of them at `i2sSlaveSampleRate` |
 
 Always stereo. 24-in-32 (`s24le`) is left-justified as it leaves the ring
@@ -204,6 +245,9 @@ up to about 30 to 65 ppm (96, 176.4, 192 kHz), and a fractional divide moves
 MCLK edges by one 6.25 ns PLL cycle. The client measures the rate like any
 other clock and the server corrects it, so the room stays in sync. For a
 high-end DAC, use slave mode with the DAC's own oscillator as the clock.
+
+The ESP32-S31's I2S has no such PLL tap, only the 40 MHz crystal (25 ns edges)
+or the APLL: it runs from the APLL.
 
 The device position is counted in the I2S DMA interrupt, one descriptor at a
 time, and timestamped there with `esp_timer` -- the base `monotonicNowNs()`

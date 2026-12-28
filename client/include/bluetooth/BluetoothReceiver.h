@@ -2,8 +2,7 @@
 
 // A phone (or any other A2DP source) sending audio to this device over
 // Bluetooth. One implementation per platform: bluez-alsa's capture PCM on
-// Linux; an ESP32 with Classic Bluetooth (ESP32-S31) would feed its A2DP sink
-// callback through the same interface.
+// Linux, Bluedroid's A2DP sink on an ESP32 with room for it (ESP32-S31).
 //
 // The receiver runs on its own thread and only delivers decoded PCM. Whether
 // that audio takes over the room's output is decided on the owner thread by

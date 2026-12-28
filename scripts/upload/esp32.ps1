@@ -33,8 +33,8 @@ if ($ports -notcontains $Port) { throw "Give -Port. Available: $($ports -join ',
 $chip = (Get-Content -LiteralPath (Join-Path $release 'flasher_args.json') -Encoding UTF8 | ConvertFrom-Json).extra_esptool_args.chip
 if (-not $chip) { throw 'flasher_args.json names no chip; flash this release manually with esptool.' }
 
-# Standalone esptool, no Python needed. v4 matches the flash_args ESP-IDF 5.5 writes.
-$esptoolVersion = 'v4.12.0'
+# Standalone esptool, no Python needed. v5 knows the ESP32-S31 and still takes v4's names.
+$esptoolVersion = 'v5.7.0'
 $esptoolDir = Join-Path $env:LOCALAPPDATA "galdrun\esptool-$esptoolVersion"
 $esptool = Join-Path $esptoolDir 'esptool-windows-amd64\esptool.exe'
 if (-not (Test-Path -LiteralPath $esptool)) {
@@ -42,7 +42,7 @@ if (-not (Test-Path -LiteralPath $esptool)) {
     Write-Host "Downloading esptool $esptoolVersion ..."
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     (New-Object System.Net.WebClient).DownloadFile("https://github.com/espressif/esptool/releases/download/$esptoolVersion/esptool-$esptoolVersion-windows-amd64.zip", $zip)
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne '42FDDC5E6A05716868AD77FB43ACBF53BE041F97ABED87FF850DF1DC88140889') {
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne 'C97911246149141EAB535B3A6DD5367CD3C16BA17098BCE27AC6AF780708C9E9') {
         Remove-Item -LiteralPath $zip
         throw 'Downloaded esptool does not match its expected SHA256.'
     }

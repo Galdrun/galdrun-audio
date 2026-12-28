@@ -30,6 +30,9 @@
 #include "freertos/task.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
+#if CONFIG_MULTIROOM_STATUS_LED_GPIO >= 0
+#include "app/esp32/StatusLed.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -66,6 +69,17 @@ esp_netif_t* g_accessPoint = nullptr;
 std::atomic<bool> g_stationEnabled(false);
 std::atomic<bool> g_setupActive(false);
 esp_timer_handle_t g_retryTimer = nullptr;
+
+#if CONFIG_MULTIROOM_STATUS_LED_GPIO >= 0
+using LedState = multiroom::status_led::State;
+void showLed(LedState state)
+{
+    multiroom::status_led::set(state);
+}
+#else
+enum class LedState { Connecting, Setup, Error };
+void showLed(LedState) {}
+#endif
 
 void connectStation()
 {
@@ -285,10 +299,10 @@ void startWifi(const WifiSettings& settings)
         esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &onWifiEvent, nullptr));
 
     wifi_config_t config = {};
-    std::strncpy(reinterpret_cast<char*>(config.sta.ssid), settings.ssid.c_str(),
-                 sizeof(config.sta.ssid));
-    std::strncpy(reinterpret_cast<char*>(config.sta.password), settings.password.c_str(),
-                 sizeof(config.sta.password));
+    // Unterminated at full length, as the driver takes them.
+    settings.ssid.copy(reinterpret_cast<char*>(config.sta.ssid), sizeof(config.sta.ssid));
+    settings.password.copy(reinterpret_cast<char*>(config.sta.password),
+                           sizeof(config.sta.password));
     // The strongest access point with this name, not the first one a fast scan
     // finds: with several, that was one at -86 dBm beside one at -66 dBm.
     config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
@@ -312,8 +326,13 @@ void startWifi(const WifiSettings& settings)
     ESP_ERROR_CHECK(esp_wifi_start());
     // Modem sleep holds packets back for up to a beacon interval, which is
     // exactly the jitter the clock exchange measures and the audio stream
-    // has to buffer against.
+    // has to buffer against. Next to Bluetooth, which shares the radio in the
+    // gaps, ESP-IDF insists on it.
+#if CONFIG_BT_ENABLED
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));
+#else
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+#endif
 }
 
 // Station and access point together: the station keeps looking for the saved
@@ -334,6 +353,7 @@ void startSetupAccessPoint()
     // reachable while setup mode lasts.
     config.ap.authmode = WIFI_AUTH_OPEN;
 
+    showLed(LedState::Setup);
     g_setupActive.store(true);
     web_ui::setSetupMode(true);
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
@@ -351,6 +371,7 @@ void stopSetupAccessPoint()
     captive_dns::stop();
     esp_wifi_set_mode(WIFI_MODE_STA);
     g_setupActive.store(false);
+    showLed(LedState::Connecting);
     web_ui::setSetupMode(false);
 }
 
@@ -364,10 +385,22 @@ bool waitForNetwork(TickType_t timeout)
 
 extern "C" void app_main()
 {
+#if CONFIG_MULTIROOM_STATUS_LED_GPIO >= 0
+    multiroom::status_led::start();
+#endif
     if (!initStorage())
         return;
     ESP_LOGI(kTag, "board %s", MULTIROOM_BOARD);
     seedClientConfig();
+#if CONFIG_MULTIROOM_STATUS_LED_GPIO >= 0
+    {
+        multiroom::ClientConfig config;
+        std::string ignored;
+        if (multiroom::client_config::load(web_ui::kClientConfigPath, config, ignored) ==
+            multiroom::client_config::LoadResult::Ok)
+            multiroom::status_led::setPreferences(config.ledsOff, config.ledBrightness);
+    }
+#endif
 
     WifiSettings wifi;
     std::string error;
@@ -393,6 +426,7 @@ extern "C" void app_main()
     }
 
     ESP_LOGI(kTag, "joining Wi-Fi \"%s\"", wifi.ssid.c_str());
+    showLed(LedState::Connecting);
     if (!waitForNetwork(kConnectTimeout))
     {
         ESP_LOGW(kTag, "cannot join \"%s\"; still trying, with the setup page up",
@@ -421,6 +455,7 @@ extern "C" void app_main()
     const auto run = [](void* argument) -> void* {
         const int exitCode = clientMain(4, static_cast<char**>(argument));
         ESP_LOGE(kTag, "client exited with %d", exitCode);
+        showLed(LedState::Error);
         return nullptr;
     };
     // Named, so the `diagnostics` task report can tell it from the others.

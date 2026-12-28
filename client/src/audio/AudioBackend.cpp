@@ -6,7 +6,12 @@
 #if defined(_WIN32)
 #  include "audio/windows/WasapiBackend.h"
 #elif defined(ESP_PLATFORM)
-#  include "audio/esp32/I2sBackend.h"
+#  include "sdkconfig.h"
+#  if CONFIG_BT_A2DP_ENABLE
+#    include "audio/esp32/A2dpBackend.h"
+#  else
+#    include "audio/esp32/I2sBackend.h"
+#  endif
 #  include "esp_heap_caps.h"
 #elif defined(__linux__)
 #  include "audio/linux/AlsaBackend.h"
@@ -91,7 +96,11 @@ std::unique_ptr<IAudioBackend> createPlatformAudioBackend(const I2sSettings& i2s
     (void)i2s;
     return std::unique_ptr<IAudioBackend>(new WasapiBackend());
 #elif defined(ESP_PLATFORM)
+#  if CONFIG_BT_A2DP_ENABLE
+    return std::unique_ptr<IAudioBackend>(new A2dpBackend(i2s));
+#  else
     return std::unique_ptr<IAudioBackend>(new I2sBackend(i2s));
+#  endif
 #elif defined(__linux__)
     (void)i2s;
     return std::unique_ptr<IAudioBackend>(new AlsaBackend());

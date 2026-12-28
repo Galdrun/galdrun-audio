@@ -1,12 +1,16 @@
 #include "audio/esp32/I2sBackend.h"
 
+#include "sdkconfig.h"
+#ifdef CONFIG_MULTIROOM_CODEC_ES8311
+#include "audio/esp32/Es8311.h"
+#else
 #include "audio/esp32/Es8388.h"
+#endif
 #include "util/Logger.h"
 
 #include "esp_attr.h"
 #include "esp_pthread.h"
 #include "esp_timer.h"
-#include "sdkconfig.h"
 #include "soc/soc_caps.h"
 
 #include <algorithm>
@@ -16,10 +20,23 @@
 namespace multiroom {
 namespace {
 
+// The board's codec (Kconfig): both drivers have the same calls.
+#ifdef CONFIG_MULTIROOM_CODEC_ES8311
+namespace codec_chip = es8311;
+const char* const kCodecDeviceId = "es8311";
+const char* const kCodecName = "ES8311";
+const bool kCodecMono = true;
+const bool kCodecCanMaster = false;
+#else
+namespace codec_chip = es8388;
 const char* const kCodecDeviceId = "es8388";
+const char* const kCodecName = "ES8388";
+const bool kCodecMono = false;
+const bool kCodecCanMaster = true;
+#endif
 const char* const kExternalDeviceId = "i2s";
 
-// The codec is run single speed at MCLK = 256 fs (Es8388.cpp), which is its
+// The codec is run single speed at MCLK = 256 fs (Es8388.cpp, Es8311.cpp), which is its
 // 8 to 48 kHz range. Which of these a stream can actually use is also a
 // question of memory: the ring buffer is sized against the PSRAM budget in
 // DeviceSelection, not here.
@@ -49,22 +66,22 @@ const int kWriteTimeoutMs = 500;
 const uint32_t kCodecSettleMs = 50;
 
 // The codec's DAC volume as audio/HardwareVolume.h describes a control. A raw
-// step counts up with the level, the register counts down: step = 192 - reg.
+// step counts up with the level, the attenuation counts down.
 HardwareVolumeInfo codecVolumeInfo()
 {
     HardwareVolumeInfo info;
     info.available = true;
-    info.control = "ES8388 DAC";
+    info.control = std::string(kCodecName) + " DAC";
     info.minStep = 0;
-    info.maxStep = es8388::kMaxAttenuation;
+    info.maxStep = codec_chip::kMaxAttenuation;
     info.hasDecibels = true;
-    info.minDb = -96.0;
+    info.minDb = -0.5 * codec_chip::kMaxAttenuation;
     info.maxDb = 0.0;
     info.hasMute = true;
     return info;
 }
 
-class Es8388Volume final : public IHardwareVolume
+class CodecVolume final : public IHardwareVolume
 {
 public:
     bool set(double gain, bool muted, std::string& error) override
@@ -73,10 +90,10 @@ public:
         const double db = hardware_volume::decibelsForGain(info_, gain);
         const double steps = std::ceil(-db * 2.0);
         const uint8_t attenuation = static_cast<uint8_t>(
-            steps < es8388::kMaxAttenuation ? steps : es8388::kMaxAttenuation);
-        if (es8388::setVolume(attenuation, muted))
+            steps < codec_chip::kMaxAttenuation ? steps : codec_chip::kMaxAttenuation);
+        if (codec_chip::setVolume(attenuation, muted))
             return true;
-        error = "es8388: the volume register write failed";
+        error = std::string(kCodecDeviceId) + ": the volume register write failed";
         return false;
     }
 
@@ -84,10 +101,10 @@ public:
     {
         uint8_t attenuation = 0;
         bool wasMuted = false;
-        es8388::volume(attenuation, wasMuted);
-        if (es8388::setVolume(attenuation, muted))
+        codec_chip::volume(attenuation, wasMuted);
+        if (codec_chip::setVolume(attenuation, muted))
             return true;
-        error = "es8388: the mute register write failed";
+        error = std::string(kCodecDeviceId) + ": the mute register write failed";
         return false;
     }
 
@@ -95,9 +112,9 @@ public:
     {
         uint8_t attenuation = 0;
         bool muted = false;
-        if (!es8388::volume(attenuation, muted))
+        if (!codec_chip::volume(attenuation, muted))
         {
-            error = "es8388: a failed write left the DAC's volume unknown";
+            error = std::string(kCodecDeviceId) + ": a failed write left the DAC's volume unknown";
             return false;
         }
         out = HardwareVolumeState();
@@ -178,9 +195,29 @@ void addFormats(AudioDeviceInfo& device, const uint32_t* rates, size_t rateCount
     }
 }
 
+// A codec with one DAC plays the left slot only: give it both channels. Halved
+// before the sum, which so cannot overflow.
+template <typename Sample>
+void mixToMono(void* buffer, uint32_t frames)
+{
+    Sample* samples = static_cast<Sample*>(buffer);
+    for (uint32_t i = 0; i < frames; ++i, samples += 2)
+        samples[0] = samples[1] = static_cast<Sample>(samples[0] / 2 + samples[1] / 2);
+}
+
+void mixForCodec(void* buffer, uint32_t frames, const AudioFormat& format)
+{
+    if (!kCodecMono)
+        return;
+    if (format.sampleType == AudioFormat::SampleType::Int16)
+        mixToMono<int16_t>(buffer, frames);
+    else
+        mixToMono<int32_t>(buffer, frames);
+}
+
 } // namespace
 
-std::vector<AudioFormat> es8388Formats(const I2sSettings& settings)
+std::vector<AudioFormat> codecFormats(const I2sSettings& settings)
 {
     AudioDeviceInfo device;
     // As clock master the codec divides the ESP32's MCLK itself. The driver's
@@ -191,7 +228,7 @@ std::vector<AudioFormat> es8388Formats(const I2sSettings& settings)
         const uint32_t slaveRate[] = {settings.slaveSampleRate};
         const bool supported = std::find(std::begin(kCodecRates), std::end(kCodecRates),
                                          settings.slaveSampleRate) != std::end(kCodecRates);
-        if (supported)
+        if (supported && kCodecCanMaster)
             addFormats(device, slaveRate, 1);
     }
     else
@@ -219,9 +256,9 @@ I2sBackend::~I2sBackend()
 std::unique_ptr<IHardwareVolume> I2sBackend::openHardwareVolume(
     const AudioDeviceInfo& device) const
 {
-    if (device.id != kCodecDeviceId || es8388::detect() != es8388::Detection::Present)
+    if (device.id != kCodecDeviceId || codec_chip::detect() != codec_chip::Detection::Present)
         return std::unique_ptr<IHardwareVolume>();
-    return std::unique_ptr<IHardwareVolume>(new Es8388Volume());
+    return std::unique_ptr<IHardwareVolume>(new CodecVolume());
 }
 
 std::vector<AudioDeviceInfo> I2sBackend::enumeratePlaybackDevices(CapabilityScan)
@@ -232,19 +269,21 @@ std::vector<AudioDeviceInfo> I2sBackend::enumeratePlaybackDevices(CapabilityScan
     std::vector<AudioDeviceInfo> devices;
     const bool slave = settings_.clockMode == I2sClockMode::Slave;
 
-    const es8388::Detection codec = es8388::detect();
+    const codec_chip::Detection codec = codec_chip::detect();
+#ifndef CONFIG_MULTIROOM_CODEC_ES8311
     if (codec == es8388::Detection::Ac101)
         lastError_ = "an AC101 codec answers on I2C; only the ES8388 is supported";
+#endif
 
-    if (codec == es8388::Detection::Present)
+    if (codec == codec_chip::Detection::Present && (!slave || kCodecCanMaster))
     {
         AudioDeviceInfo device;
         device.id = kCodecDeviceId;
-        device.name = "ES8388 (on board)";
-        device.description = std::string("ESP32-A1S codec, I2S ") +
+        device.name = std::string(kCodecName) + " (on board)";
+        device.description = std::string(CONFIG_MULTIROOM_DEVICE_NAME " codec, I2S ") +
                              i2sClockModeName(settings_.clockMode);
         device.isDefault = true;
-        device.exclusiveFormats = es8388Formats(settings_);
+        device.exclusiveFormats = codecFormats(settings_);
         // The external DAC has no control interface, so it gets none.
         device.hardwareVolume = codecVolumeInfo();
         devices.push_back(device);
@@ -305,7 +344,7 @@ bool I2sBackend::open(const AudioBackendConfig& config)
     }
 
     const bool codec = config.deviceId.empty()
-                           ? es8388::detect() == es8388::Detection::Present
+                           ? codec_chip::detect() == codec_chip::Detection::Present
                            : config.deviceId == kCodecDeviceId;
     if (!config.deviceId.empty() && !codec && config.deviceId != kExternalDeviceId)
     {
@@ -350,7 +389,13 @@ bool I2sBackend::open(const AudioBackendConfig& config)
     // closer: the ES8388 has no PLL of its own and runs its DAC from MCLK,
     // and the APLL's jitter came out of an A1S as a rustle that rose with the
     // signal (phase 25). The server corrects the divider's few ppm as drift.
+#if CONFIG_IDF_TARGET_ESP32S31
+    // No PLL tap here: the 40 MHz crystal, whose fractional divider moves the
+    // MCLK's edges by 25 ns, or the APLL.
+    std.clk_cfg.clk_src = I2S_CLK_SRC_APLL;
+#else
     std.clk_cfg.clk_src = I2S_CLK_SRC_PLL_160M;
+#endif
     std.clk_cfg.mclk_multiple = codec && isCodecDoubleSpeed(config.format.sampleRate)
                                     ? I2S_MCLK_MULTIPLE_128
                                     : I2S_MCLK_MULTIPLE_256;
@@ -385,7 +430,7 @@ bool I2sBackend::open(const AudioBackendConfig& config)
     if (codec)
     {
         std::string codecError;
-        if (!es8388::start(config.format, slave, codecError))
+        if (!codec_chip::start(config.format, slave, codecError))
         {
             lastError_ = codecError;
             closeChannel();
@@ -421,7 +466,7 @@ bool I2sBackend::start()
 
     if (codec_ && codecStopped_)
     {
-        if (!es8388::start(format_, settings_.clockMode == I2sClockMode::Slave, lastError_))
+        if (!codec_chip::start(format_, settings_.clockMode == I2sClockMode::Slave, lastError_))
             return false;
         codecStopped_ = false;
     }
@@ -450,6 +495,8 @@ bool I2sBackend::start()
         if (filled < periodFrames_)
             std::memset(staging_.data() + static_cast<size_t>(filled) * format_.bytesPerFrame(), 0,
                         static_cast<size_t>(periodFrames_ - filled) * format_.bytesPerFrame());
+        if (codec_)
+            mixForCodec(staging_.data(), periodFrames_, format_);
         size_t loaded = 0;
         const esp_err_t result =
             i2s_channel_preload_data(channel_, staging_.data(), periodBytes, &loaded);
@@ -507,7 +554,7 @@ bool I2sBackend::start()
             stop();
             return false;
         }
-        if (!es8388::enableOutput(lastError_))
+        if (!codec_chip::enableOutput(lastError_))
         {
             stop();
             return false;
@@ -531,6 +578,8 @@ void I2sBackend::renderPeriod()
                     static_cast<size_t>(periodFrames_ - filled) * frameBytes);
         underruns_.fetch_add(1, std::memory_order_relaxed);
     }
+    if (codec_)
+        mixForCodec(staging_.data(), periodFrames_, format_);
 }
 
 void I2sBackend::renderLoop()
@@ -625,7 +674,7 @@ void I2sBackend::stop()
     // start() restores the codec and the user's volume/mute on a restart.
     if (codec_)
     {
-        es8388::stop();
+        codec_chip::stop();
         codecStopped_ = true;
     }
     if (channel_ != nullptr)
@@ -649,7 +698,7 @@ void I2sBackend::closeChannel()
 {
     if (codec_)
     {
-        es8388::stop();
+        codec_chip::stop();
         codec_ = false;
         codecStopped_ = false;
     }

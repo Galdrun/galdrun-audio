@@ -261,7 +261,12 @@ esp_err_t handleGetSettings(httpd_req_t* request)
     // As I2S master; the page says what slave mode leaves of it.
     I2sSettings master = config.i2s;
     master.clockMode = I2sClockMode::Master;
-    body["es8388Formats"] = client_config::i2sFormatsToJson(es8388Formats(master));
+    body["codecFormats"] = client_config::i2sFormatsToJson(codecFormats(master));
+#ifdef CONFIG_MULTIROOM_CODEC_ES8311
+    body["codec"] = json::Value("es8311");
+#else
+    body["codec"] = json::Value("es8388");
+#endif
     return sendJson(request, "200 OK", body);
 }
 
@@ -610,6 +615,30 @@ esp_err_t handlePostInputs(httpd_req_t* request)
     return sendError(request, "500 Internal Server Error", "the input disappeared");
 }
 
+// The control commands behind the page's LED and Bluetooth cards, passed on to
+// the client as they are; the rest of its API stays on its own port.
+esp_err_t handleCommand(httpd_req_t* request)
+{
+    json::Value root;
+    esp_err_t result = ESP_OK;
+    if (!readJsonBody(request, root, result))
+        return result;
+    std::string command;
+    const char* const allowed[] = {"getLeds",      "setLeds",       "getBluetooth",
+                                   "pairBluetooth", "scanBluetooth", "setBluetoothHeadphones",
+                                   "setBluetoothQuality"};
+    if (!json::getString(root, "command", command) ||
+        std::find(std::begin(allowed), std::end(allowed), command) == std::end(allowed))
+        return sendError(request, "400 Bad Request", "unknown command");
+    std::string answer;
+    std::string error;
+    if (!askClient(json::serialize(root).c_str(), answer, error))
+        return sendError(request, "503 Service Unavailable", error);
+    httpd_resp_set_type(request, "application/json");
+    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    return httpd_resp_send(request, answer.data(), static_cast<ssize_t>(answer.size()));
+}
+
 esp_err_t handleNetworks(httpd_req_t* request)
 {
     esp_err_t refused = ESP_OK;
@@ -680,6 +709,7 @@ bool start()
     // One browser needs two or three; the rest of the socket budget belongs
     // to the client (sdkconfig.defaults, CONFIG_LWIP_MAX_SOCKETS).
     config.max_open_sockets = 3;
+    config.max_uri_handlers = 12;
 
     httpd_handle_t server = nullptr;
     const esp_err_t result = httpd_start(&server, &config);
@@ -701,6 +731,7 @@ bool start()
         {"/api/restart", HTTP_POST, handleRestart},
         {"/api/networks", HTTP_GET, handleNetworks},
         {"/api/status", HTTP_GET, handleStatus},
+        {"/api", HTTP_POST, handleCommand},
         {"/api/inputs", HTTP_GET, handleInputs},
         {"/api/inputs", HTTP_POST, handlePostInputs},
     };

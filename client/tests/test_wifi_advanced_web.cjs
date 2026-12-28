@@ -24,7 +24,7 @@ const browser = launchEdge(9347, path.resolve('client/build/web-preview/edge-wif
             deviceName:'',defaultDeviceName:'esp32-test',bssid:'',ipMode:'dhcp',ip:'',netmask:'255.255.255.0',gateway:'',dns:'',
             name:'Test board',clientId:'esp32-test',server:'10.0.0.6:4711',active:true,audioDeviceId:'i2s',
             i2sClockMode:'master',i2sSlaveSampleRate:48000,bufferMs:2500,i2sRates:[44100,48000],
-            i2sExternalFormats:formats,es8388Formats:formats});
+            i2sExternalFormats:formats,codec:'es8388',codecFormats:formats});
         }
         if(route==='/api/inputs') return answer({ok:true,inputs:[]});
         if(route==='/api/networks') return answer([]);

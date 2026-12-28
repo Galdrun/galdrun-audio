@@ -18,15 +18,15 @@
 
 namespace multiroom {
 
-// What the on-board ES8388 plays in this clock mode: 8 to 48 kHz in both
-// layouts as I2S master, only the external clock's rate in 16 bits as slave.
+// What the on-board codec plays in this clock mode: every rate it has as I2S
+// master, only the external clock's rate as slave (the ES8311: nothing).
 // The settings page shows the same list the backend offers.
-std::vector<AudioFormat> es8388Formats(const I2sSettings& settings);
+std::vector<AudioFormat> codecFormats(const I2sSettings& settings);
 
 // ESP32 I2S backend. Internal to the audio layer: reach it through
 // createPlatformAudioBackend() in audio/AudioBackend.h.
 //
-// Two devices: "es8388", the codec on the ESP32-A1S, offered when it answers
+// Two devices: "es8388" or "es8311", the board's codec, offered when it answers
 // on I2C; and "i2s", a plain external DAC on its own pins (menuconfig) with no
 // control interface. Both are exclusive -- there is no mixer on this platform.
 //
@@ -62,7 +62,7 @@ public:
     uint64_t underrunCount() const override;
     std::string lastError() const override;
 
-    // The ES8388's DAC volume; the external DAC has none.
+    // The codec's DAC volume; the external DAC has none.
     std::unique_ptr<IHardwareVolume> openHardwareVolume(
         const AudioDeviceInfo& device) const override;
 

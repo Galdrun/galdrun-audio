@@ -304,6 +304,8 @@ i18n.add('en-US', {
   'bluetooth.searchingFor': 'Searching… {seconds} s',
   'bluetooth.none': 'None',
   'bluetooth.playingTo': 'Playing to {name} (own room)',
+  'bluetooth.playingToOnly': 'Playing to {name}',
+  'bluetooth.exclusiveHint': 'Put the headphones or speaker into pairing mode, search, then tap it. This board plays to headphones or lets phones play here, not both: allowing pairing ends headphone mode. Its own speaker is silent meanwhile.',
   'bluetooth.connectingTo': 'Connecting {name}…',
   'bluetooth.searchHint': 'Put the headphones or speaker into pairing mode, search, then tap it. A long press on the BT button does the same with the nearest one.',
   'bluetooth.quality': 'Headphone audio quality',

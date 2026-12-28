@@ -1,0 +1,5 @@
+[
+  {"id": "boot", "kind": "button", "pin": 61,
+   "bindings": {"click": {"action": "togglePause"}, "doubleClick": {"action": "next"},
+                "longPress": {"action": "btModeRec"}}}
+]

@@ -26,6 +26,11 @@ endforeach()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${SDKCONFIG_DEFAULTS})
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+# The ESP32-S31 needs a newer ESP-IDF than the other boards, which the lock file
+# records: its own keeps the two from rewriting each other's.
+if(MULTIROOM_BOARD MATCHES "^esp32-s31")
+    idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_CURRENT_LIST_DIR}/dependencies.esp32s31.lock")
+endif()
 
 # Embedded under one fixed name whatever the board, so the symbols app_main
 # reads do not depend on it; a board without buttons embeds an empty list.

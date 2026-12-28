@@ -13,6 +13,14 @@
 #include "config/ClientConfig.h"
 #if !defined(ESP_PLATFORM)
 #include "config/BoardConfig.h"
+#else
+#include "sdkconfig.h"
+#if CONFIG_MULTIROOM_STATUS_LED_GPIO >= 0
+#include "app/esp32/StatusLed.h"
+#endif
+#if CONFIG_BT_A2DP_ENABLE
+#include "bluetooth/esp32/BluedroidReceiver.h"
+#endif
 #endif
 #if defined(__linux__) && !defined(ESP_PLATFORM)
 #include "config/CpuSettings.h"
@@ -513,6 +521,14 @@ int main(int argc, char** argv)
                 playback.poll();
                 bluetooth.poll(nowNs);
                 handler.pollPower(nowNs);
+#if defined(ESP_PLATFORM) && CONFIG_BT_A2DP_ENABLE
+                std::string scanError;
+                if (bluetooth_esp32::poll() && !runtime.rescanAudio(scanError))
+                    MULTIROOM_WARN("%s", scanError.c_str());
+#endif
+#if defined(ESP_PLATFORM) && CONFIG_MULTIROOM_STATUS_LED_GPIO >= 0
+                status_led::update(runtime);
+#endif
                 step(LoopTiming::Playback);
                 beaconInfo.clientId = config.clientId; // setClientId changes it
                 beaconInfo.name = config.name;         // setName this

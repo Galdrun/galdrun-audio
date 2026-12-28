@@ -29,6 +29,7 @@ A minimal setup is **one server + one core** on the same machine, plus **one cli
 | **Client** (a room) | Windows x64 | `galdrun-client-{{TAG}}-windows-x64.zip` |
 | | Linux x86 / x64 / ARMv6 (Pi 1, Zero) / ARMv7 / ARMv8 / ARMv9 | `galdrun-client-{{TAG}}-linux-<arch>.tar.gz` |
 | | ESP32 audio boards (ESP32-A1S, ESP32-S3-DevKitC; no Bluetooth) | `galdrun-client-{{TAG}}-esp32-a1s.zip` / `-esp32-s3-devkitc.zip` |
+| | ESP32-S31-Function-CoreBoard (plays from phones or to headphones over Bluetooth) | `galdrun-client-{{TAG}}-esp32-s31-coreboard.zip` |
 | | Teufel Raumfeld Connector 2 | `galdrun-client-{{TAG}}-connector2.zip` |
 | | Raumfeld Connector 3 / Teufel Streamer | `galdrun-client-{{TAG}}-connector3.zip` |
 | | Raspberry Pi (ready SD card image, [below](#raspberry-pi-images)): Pi 1 / Zero / Zero W | `galdrun-client-{{TAG}}-rpi1.zip` |

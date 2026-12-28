@@ -9,7 +9,13 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "esp_idf_version.h"
+// ESP-IDF 6 has Mbed TLS 4, whose only hashing API is PSA.
+#if ESP_IDF_VERSION_MAJOR >= 6
+#include "psa/crypto.h"
+#else
 #include "mbedtls/sha256.h"
+#endif
 #include <cstring>
 #elif defined(_WIN32)
 #include <windows.h>
@@ -81,6 +87,39 @@ std::string& trialOwner()
 }
 #endif
 
+#if defined(ESP_PLATFORM)
+struct Sha256
+{
+#if ESP_IDF_VERSION_MAJOR >= 6
+    psa_hash_operation_t state = PSA_HASH_OPERATION_INIT;
+    void start() { psa_hash_setup(&state, PSA_ALG_SHA_256); }
+    void update(const unsigned char* data, size_t size) { psa_hash_update(&state, data, size); }
+    // A failure on the way leaves the digest zero, which matches no image.
+    void finish(unsigned char (&digest)[32])
+    {
+        size_t size = 0;
+        psa_hash_finish(&state, digest, sizeof(digest), &size);
+        free();
+    }
+    void free() { psa_hash_abort(&state); }
+#else
+    mbedtls_sha256_context state;
+    void start()
+    {
+        mbedtls_sha256_init(&state);
+        mbedtls_sha256_starts(&state, 0);
+    }
+    void update(const unsigned char* data, size_t size) { mbedtls_sha256_update(&state, data, size); }
+    void finish(unsigned char (&digest)[32])
+    {
+        mbedtls_sha256_finish(&state, digest);
+        free();
+    }
+    void free() { mbedtls_sha256_free(&state); }
+#endif
+};
+#endif
+
 // The upload being received, written by the control server's thread; the
 // update command and the hand-over read what it left from the main loop.
 struct Upload
@@ -89,7 +128,7 @@ struct Upload
 #if defined(ESP_PLATFORM)
     esp_ota_handle_t handle = 0;
     const esp_partition_t* slot = nullptr;
-    mbedtls_sha256_context sha;
+    Sha256 sha;
     std::string expected;
 #else
     std::FILE* file = nullptr;
@@ -133,7 +172,7 @@ void dropUpload()
         return;
 #if defined(ESP_PLATFORM)
     esp_ota_abort(g_upload.handle);
-    mbedtls_sha256_free(&g_upload.sha);
+    g_upload.sha.free();
 #else
     std::fclose(g_upload.file);
     fileutil::removeFile(packagePath() + ".part");
@@ -309,8 +348,7 @@ unsigned beginPackage(size_t size, const std::string& sha256, std::string& error
     }
     g_upload.slot = slot;
     g_upload.expected = sha256;
-    mbedtls_sha256_init(&g_upload.sha);
-    mbedtls_sha256_starts(&g_upload.sha, 0);
+    g_upload.sha.start();
 #else
     (void)size;
     (void)sha256; // the updater script checks it
@@ -349,7 +387,7 @@ bool writePackagePart(unsigned package, const char* data, size_t size, std::stri
         dropUpload();
         return false;
     }
-    mbedtls_sha256_update(&g_upload.sha, reinterpret_cast<const unsigned char*>(data), size);
+    g_upload.sha.update(reinterpret_cast<const unsigned char*>(data), size);
 #else
     if (std::fwrite(data, 1, size, g_upload.file) != size)
     {
@@ -370,9 +408,8 @@ bool finishPackage(unsigned package, std::string& error)
         return false;
     }
 #if defined(ESP_PLATFORM)
-    unsigned char digest[32];
-    mbedtls_sha256_finish(&g_upload.sha, digest);
-    mbedtls_sha256_free(&g_upload.sha);
+    unsigned char digest[32] = {};
+    g_upload.sha.finish(digest);
     const std::string actual = hex(digest, sizeof(digest));
     const esp_partition_t* slot = g_upload.slot;
     const std::string expected = g_upload.expected;

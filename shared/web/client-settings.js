@@ -427,10 +427,13 @@ function renderBluetooth(b) {
   if (!adapter) { clearTimeout(bluetoothTimer); bluetoothTimer = 0; return; }
   $('btPairingState').textContent = tt(b.pairing ? 'bluetooth.pairingOpen' : 'bluetooth.pairingClosed');
   const h = b.headphones;
-  $('btHeadphones').textContent = h ? tt(h.playing ? 'bluetooth.playingTo' : 'bluetooth.connectingTo', {name: h.name || h.address})
+  $('btHeadphones').textContent = h ? tt(h.playing ? (b.exclusive ? 'bluetooth.playingToOnly' : 'bluetooth.playingTo') : 'bluetooth.connectingTo', {name: h.name || h.address})
     : b.scanning ? tt(b.scanSeconds ? 'bluetooth.searchingFor' : 'bluetooth.searching', {seconds: b.scanSeconds})
     : tt('bluetooth.none');
   show('btDisconnect', !!h);
+  // A board with one Bluetooth role at a time: phones or headphones.
+  if (b.exclusive) $('btSearchHint').textContent = tt('bluetooth.exclusiveHint');
+  show('btQualityHint', !b.exclusive);
   $('btQuality').value = b.quality ?? 'high';
   for (const id of ['btPair', 'btScan', 'btDisconnect', 'btQuality']) $(id).disabled = b.busy;
   $('btDevices').replaceChildren(...b.devices.map(d => {
@@ -447,7 +450,7 @@ function renderBluetooth(b) {
     return choice;
   }));
   clearTimeout(bluetoothTimer);
-  bluetoothTimer = b.busy || b.scanning ? setTimeout(refreshBluetooth, 1000) : 0;
+  bluetoothTimer = b.busy || b.scanning || b.pairing || (h && !h.playing) ? setTimeout(refreshBluetooth, 1000) : 0;
 }
 
 async function refreshBluetooth() {
@@ -486,6 +489,16 @@ async function loadLeds() {
   showLedBrightness();
   saved.leds = ledsEnabled ? $('ledOff').value : '';
   saved.ledBrightness = ledBrightnessEnabled ? $('ledBrightness').value : '';
+}
+
+async function saveLeds(leds, ledBrightness) {
+  if (leds === saved.leds && ledBrightness === saved.ledBrightness) return;
+  const params = {};
+  if (leds !== saved.leds) params.off = leds === 'true';
+  if (ledBrightness !== saved.ledBrightness) params.brightness = Number(ledBrightness);
+  const r = await api('setLeds', params);
+  saved.leds = String(r.off);
+  if (r.brightness !== undefined) saved.ledBrightness = String(r.brightness);
 }
 
 function showLedBrightness() { $('ledBrightnessValue').textContent = $('ledBrightness').value + ' %'; }
@@ -836,14 +849,7 @@ async function controlSave() {
     renderPower(await api('setPower', JSON.parse(power)));
     saved.power = powerSettings();
   }
-  if (leds !== saved.leds || ledBrightness !== saved.ledBrightness) {
-    const params = {};
-    if (leds !== saved.leds) params.off = leds === 'true';
-    if (ledBrightness !== saved.ledBrightness) params.brightness = Number(ledBrightness);
-    const r = await api('setLeds', params);
-    saved.leds = String(r.off);
-    if (r.brightness !== undefined) saved.ledBrightness = String(r.brightness);
-  }
+  await saveLeds(leds, ledBrightness);
   if (deviceChanged) { await api('setAudioDevice', {deviceId: device}); saved.device = device; await loadDac(); }
   if (drift !== saved.drift) { await api('setDriftCorrection', {driftCorrection: drift}); saved.drift = drift; }
   if (cpu !== saved.cpu) {
@@ -975,7 +981,7 @@ async function boardLoad(response) {
   $('deviceName').disabled = false;
   $('buffer').disabled = false;
   $('device').replaceChildren(new Option(tt('board.automaticOnBoard'), ''),
-    new Option(tt('board.onBoardCodec'), 'es8388'), new Option(tt('board.externalI2sDac'), 'i2s'));
+    new Option(tt('board.onBoardCodec'), s.codec), new Option(tt('board.externalI2sDac'), 'i2s'));
 
   storedSsid = s.ssid;
   $('headerDevice').textContent = s.name || s.clientId || s.board;
@@ -1008,9 +1014,11 @@ async function boardLoad(response) {
     $('rate').add(new Option(s.i2sSlaveSampleRate));
   $('rate').value = String(s.i2sSlaveSampleRate);
   $('buffer').value = s.bufferMs;
-  codecText = describeCodec(s.es8388Formats);
+  codecText = describeCodec(s.codecFormats);
   renderI2sFormats(s.i2sRates, s.i2sExternalFormats);
   syncRate();
+  // What only some boards have; in setup mode no client runs to ask.
+  if (!setup) await Promise.all([loadLeds().catch(() => {}), loadBluetooth()]);
   saved = boardBackend.settings();
   ready = true;
   updateSave();
@@ -1023,10 +1031,18 @@ async function boardLoad(response) {
 
 const boardBackend = {
   restarts: true,
-  settings: () => ({board: JSON.stringify(boardBody())}),
+  settings: () => ({board: JSON.stringify(boardBody()),
+    leds: ledsEnabled ? $('ledOff').value : '',
+    ledBrightness: ledBrightnessEnabled ? $('ledBrightness').value : ''}),
   async save(changed) {
     if (!changed) {
       msg(tt('save.savedButtonActions'));
+      return;
+    }
+    const {board, leds, ledBrightness} = boardBackend.settings();
+    await saveLeds(leds, ledBrightness);
+    if (board === saved.board) {
+      msg(tt('page.saved'));
       return;
     }
     await boardJson(await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},

@@ -16,8 +16,21 @@ menu "Galdrun audio client"
         help
             Active low. 36 is KEY1 on the ESP32 Audio Kit.
 
-    menu "On-board codec (ES8388)"
+    config MULTIROOM_STATUS_LED_GPIO
+        int "RGB status LED (WS2812) GPIO (-1: none; ESP32-S31 only)"
+        default -1
+
+    menu "On-board codec"
         comment "Defaults are the AI-Thinker ESP32 Audio Kit v2.2 wiring."
+
+        choice MULTIROOM_CODEC
+            prompt "Codec"
+            default MULTIROOM_CODEC_ES8388
+            config MULTIROOM_CODEC_ES8388
+                bool "ES8388"
+            config MULTIROOM_CODEC_ES8311
+                bool "ES8311 (mono)"
+        endchoice
 
         config MULTIROOM_CODEC_I2C_SDA
             int "I2C SDA GPIO"

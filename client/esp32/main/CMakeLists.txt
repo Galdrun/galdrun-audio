@@ -10,6 +10,18 @@ list(TRANSFORM MULTIROOM_CLIENT_COMMON_SOURCES PREPEND "${client}/")
 include("${shared}/web/EmbedStyle.cmake")
 include("${shared}/branding/Branding.cmake")
 
+# What only the ESP32-S31 has: Classic Bluetooth next to Wi-Fi, a status LED.
+idf_build_get_property(chip IDF_TARGET)
+set(chipSources "")
+set(chipRequires "")
+if(chip STREQUAL "esp32s31")
+    list(APPEND chipSources
+        "${client}/src/app/esp32/StatusLed.cpp"
+        "${client}/src/audio/esp32/A2dpBackend.cpp"
+        "${client}/src/bluetooth/esp32/BluedroidReceiver.cpp")
+    list(APPEND chipRequires bt esp_driver_rmt)
+endif()
+
 idf_component_register(
     SRCS
         app_main.cpp
@@ -19,6 +31,8 @@ idf_component_register(
         "${client}/src/main.cpp"
         ${MULTIROOM_CLIENT_COMMON_SOURCES}
         "${client}/src/app/esp32/TaskReport.cpp"
+        ${chipSources}
+        "${client}/src/audio/esp32/Es8311.cpp"
         "${client}/src/audio/esp32/Es8388.cpp"
         "${client}/src/audio/esp32/I2sBackend.cpp"
         "${client}/src/input/esp32/Esp32InputBackend.cpp"
@@ -46,7 +60,7 @@ idf_component_register(
         "${shared}/discovery/include"
     PRIV_REQUIRES
         esp_driver_gpio esp_driver_i2c esp_driver_pcnt esp_driver_i2s esp_event esp_http_server esp_netif esp_timer
-        esp_wifi nvs_flash pthread littlefs app_update mbedtls)
+        esp_wifi nvs_flash pthread littlefs app_update mbedtls ${chipRequires})
 
 # The ESP-IDF build already runs -Wall -Werror=all; these are the rest of what
 # cmake/MultiroomWarnings.cmake applies on the other platforms.

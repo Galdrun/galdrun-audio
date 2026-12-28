@@ -11,7 +11,7 @@
 #   all (default)  everything below
 #   windows        windows-x64
 #   linux          linux-x86, linux-x64, linux-armv6, linux-armv7, linux-armv8, linux-armv9
-#   esp32          esp32-a1s, esp32-s3-devkitc
+#   esp32          esp32-a1s, esp32-s3-devkitc, esp32-s31-coreboard
 #   connector2     Raumfeld Connector 2 firmware with the linux-armv6 client
 #   connector3     Raumfeld Connector 3 / Teufel Streamer firmware (not in "all": needs the
 #                  private inputs under hardware\buildroot\private\connector3)
@@ -27,7 +27,7 @@
 param(
     [ValidateSet('all', 'windows', 'linux', 'esp32', 'connector2', 'connector3', 'rpi1', 'rpi3', 'rpi4', 'rpi5', 'windows-x64',
         'linux-x86', 'linux-x64', 'linux-armv6', 'linux-armv7', 'linux-armv8', 'linux-armv9',
-        'esp32-a1s', 'esp32-s3-devkitc')]
+        'esp32-a1s', 'esp32-s3-devkitc', 'esp32-s31-coreboard')]
     [string[]] $Target = 'all'
 )
 $ErrorActionPreference = 'Stop'

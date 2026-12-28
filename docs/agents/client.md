@@ -40,11 +40,11 @@ device with silence; only the scheduled `START_AT` makes buffered PCM audible.
 | Render start/pause/stop/flush and de-click | `src/audio/TimelineSource.cpp`, `src/app/StreamPlayback.cpp` |
 | Device lifecycle/reopen | `src/audio/AudioEngine.cpp`, `PlaybackSupervisor.cpp` |
 | Volume/clock correction execution | `src/audio/VolumeControl.cpp`, `HardwareVolume.cpp`, `HardwareClock.cpp`, `DriftEstimator.cpp` |
-| Windows / Linux / ESP32 audio | `src/audio/windows/WasapiBackend.cpp`, `src/audio/linux/AlsaBackend.cpp`, `src/audio/esp32/I2sBackend.cpp` / `Es8388.cpp` |
+| Windows / Linux / ESP32 audio | `src/audio/windows/WasapiBackend.cpp`, `src/audio/linux/AlsaBackend.cpp`, `src/audio/esp32/I2sBackend.cpp` / `Es8388.cpp` / `Es8311.cpp` |
 | UPnP renderer as output | `src/audio/upnp/UpnpBackend.cpp` (feeding, HTTP stream, watching), `UpnpRenderer.cpp` (SSDP, SOAP), `ReserveKeeper.h` (delay control); tests `tests/test_upnp_backend.cpp` |
 | Settings commands/status/device web UI | `src/app/ClientCommandHandler.cpp`, `src/control/ControlProtocol.cpp`, `ControlHttp.cpp`, `ControlServer.cpp`, `ClientStatus.cpp` |
 | Device restart / profile reboot | Local `restart` command and `getPower.restart` in `ClientCommandHandler.cpp`; Buildroot `board/common/overlay/usr/sbin/galdrun-restart`; ESP32 `WebUi.cpp` `/api/restart`. Pi `S41galdrun-audio-profile` invalidates the device cache before startup when the boot profile changes. |
-| Bluetooth receive (phone takeover) | `include/bluetooth/BluetoothReceiver.h` (per-platform interface), `src/bluetooth/linux/BluealsaReceiver.cpp`, `src/app/BluetoothPlayback.cpp`; `Session::setBluetooth` reports MATP `localSource: "bluetooth"` |
+| Bluetooth receive (phone takeover) | `include/bluetooth/BluetoothReceiver.h` (per-platform interface), `src/bluetooth/linux/BluealsaReceiver.cpp`, `src/bluetooth/esp32/BluedroidReceiver.cpp` (ESP32-S31), `src/app/BluetoothPlayback.cpp`; `Session::setBluetooth` reports MATP `localSource: "bluetooth"` |
 | Buttons/encoders and gesture dispatch | `src/input/InputController.cpp`, platform input backends, `src/app/InputPump.cpp`, `InputSettings.cpp` |
 | Linux networking, CPU, SSH, DAC options | `src/net/NetworkSettings.cpp`, `SshSettings.cpp`, `src/config/CpuSettings.cpp`, `src/audio/linux/AlsaDacSettings.cpp` |
 | Raspberry Pi Buildroot images/profiles/GPIO wiring | Root `hardware/buildroot/board/rpi/README.md`, `board/rpi/audio-profiles.json`, `board/rpi/inputs.json`, `configs/raumfeld_rpi{1,3,4,5}_defconfig`; `S42galdrun-gpio` resolves the Pi 4/5 controller, `S94galdrun-inputs` seeds header-specific inputs on first boot; shared services in `board/common/` |
@@ -186,6 +186,14 @@ the 3 s silence, closes its card first and then calls
 exclusive device. Phone and card clocks are not locked: the 500 ms ring drops or
 underruns rarely. BlueZ, pairing and bluez-alsa are image services
 (Connector 3: `hardware/buildroot/board/connector3/ram/galdrun-bluetooth`).
+
+ESP32-S31: Bluedroid allows one A2DP role at a time, so receiving and
+headphones exclude each other (`exclusive` in the Bluetooth answers).
+`bluetooth_esp32` (`src/bluetooth/esp32/BluedroidReceiver.h`) keeps the mode in
+NVS and changes roles from the main loop's `poll()`; when that returns true,
+the outputs are rescanned. Headphones are no second client there: in headphone
+mode `A2dpBackend` lists them as the only device (`bluetooth`), so do not set
+`bluetoothOutput`. Its clock is esp_timer, and it runs without a connection.
 
 ## UPnP renderer as output
 
