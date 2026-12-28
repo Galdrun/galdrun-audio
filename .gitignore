@@ -17,10 +17,12 @@
 /releases/**
 !/releases/**/
 !/releases/client/raumfeld/connector2/README.md
+!/releases/client/raumfeld/connector3/README.md
 
 # Local run state, logs, keys
 /provider/
-/scripts/.run/
+/scripts/.run*/
+/server/scripts/.run/
 /.tmp/
 __pycache__/
 *.log
@@ -40,5 +42,6 @@ __pycache__/
 .vs/
 .vscode/
 *.user
+*.proj.Backup.tmp
 node_modules/
 TODO_UPNP.md

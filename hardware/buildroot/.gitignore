@@ -6,6 +6,8 @@
 /build/
 /cache/
 /legal-info/
+# Settings left behind by a run of the Connector 3 installer outside its test folder
+/ubi0*
 # Accidental exports outside output/ are release assets too.
 *.img
 *.img.gz

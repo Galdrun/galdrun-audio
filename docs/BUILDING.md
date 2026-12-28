@@ -33,6 +33,13 @@ and skips what is already there. Results go to `releases/<component>/<target>/`.
 
 Every script takes targets, for example `scripts/build-client.sh connector2` or
 `scripts\build-server.ps1 -Target windows-x64`; the component READMEs list them.
+
+**Connector 3 / Teufel Streamer:** its image (`connector3`) is not part of `all`
+and cannot be built from this repository alone. The device only starts images
+signed with a key that came with Teufel's GPL archive; it is not in this
+repository, and Teufel no longer offers it. Without it the build stops
+and says what is missing.
+
 [`scripts/upload/`](../scripts/upload) puts a built client onto a Linux device,
 an ESP32 or a Connector 2. On Windows, [`scripts/start-local.ps1`](../scripts/start-local.ps1)
 starts the built core, server and one client on this PC; `stop-local.ps1` and
