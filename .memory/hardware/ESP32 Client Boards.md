@@ -25,6 +25,15 @@ Doc: `client/esp32/README.md`. Same client code; ESP-specific: `client/src/audio
 - [fact] Plain esp32-a1s while playing 48k/int32: ~17 KB internal free (min ~15.6 KB) — internal RAM is the A1S's real limit
 - [fact] ESP32-S3 has no Classic BT (A2DP impossible)
 
+## ESP32-S31 Function CoreBoard (2026-12-28)
+- [decision] The "no Bluetooth" decision above holds for A1S/S3 only; `esp32-s31-coreboard` has it (`client/src/bluetooth/esp32/BluedroidReceiver.*`)
+- [decision] Receiving from phones and headphone mode exclude each other: Bluedroid runs one A2DP role at a time (deinit, wait for `ESP_A2D_PROF_STATE_EVT`, init the other). Mode kept in NVS `galdrun_bt`. Headphones are the room's own output (`client/src/audio/esp32/A2dpBackend.*`), not a second client: never set `bluetoothOutput`
+- [behaviour] BOOT held 2 s toggles pairing (ends headphone mode first); pairing closes after 120 s. LED patterns in `client/src/app/esp32/StatusLed.*`
+- [build] Needs ESP-IDF 6.1.1 (others stay on 5.5.1; `scripts/build-client.*` picks per board); littlefs pinned to 1.20.4 in both lock files
+- [pitfall] Controller defaults to BLE only: `CONFIG_BTDM_CTRL_MODE_BR_EDR_ONLY=y`
+- [memory] Before headphone mode: ~89 KB internal free idle, ~19 KB playing. Since then `SPIRAM_MALLOC_ALWAYSINTERNAL=4096`, not measured again
+- [verified] On hardware: Wi-Fi, server playback, phone pairing, mode switch both ways and over a restart, BOOT toggle, 120 s timeout. Not yet: phone audio, real headphones
+
 ## Boards (`client/esp32/boards/<board>.defaults` + optional `.inputs.json`)
 - [board] `esp32-a1s`: AI-Thinker ESP32 Audio Kit v2.2, ES8388 codec, KEY1 setup, KEY3–6; KEY2 (GPIO13) shares SD DIP line
 - [board] `esp32-s3-devkitc`: DevKitC-1 N8R8/N16R8 octal PSRAM, external codec/DAC; BOOT = setup + play/pause
