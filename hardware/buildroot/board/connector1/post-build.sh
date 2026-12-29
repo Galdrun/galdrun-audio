@@ -8,12 +8,8 @@ printf 'CPU_MHZ=624\n' > "$target/etc/galdrun-cpu.conf"
     -I"$project/../../shared/json/include" \
     "$project/board/connector2/status-leds.cpp" "$project/../../shared/json/src/Json.cpp" \
     -o "$target/usr/sbin/raumfeld-status-leds"
-# Everything but the Wi-Fi is built into the kernel. No Bluetooth and no OTA
-# kernel yet: the live image runs from RAM.
-rm -f "$target/etc/init.d/S41galdrun-bluetooth" "$target/usr/sbin/galdrun-bluetooth" \
-    "$target/etc/galdrun-bluetooth.conf" "$target/etc/init.d/S01galdrun-kernel" \
-    "$target/usr/sbin/galdrun-kernel-update"
-rm -rf "$target/etc/bluetooth"
+install -m 0755 "$project/board/connector1/ethernet-mac.sh" "$target/etc/init.d/S03ethernet-mac"
+# Everything but the Wi-Fi and Bluetooth is built into the kernel.
 sed -i 's/for module in .*; do/for module in libertas_sdio; do/' "$target/etc/init.d/S40raumfeld-hardware"
 grep -q 'for module in libertas_sdio; do' "$target/etc/init.d/S40raumfeld-hardware"
 sed -i 's/^AP_SSID=.*/AP_SSID=Galdrun-Connector1/' "$target/etc/raumfeld-network.conf"

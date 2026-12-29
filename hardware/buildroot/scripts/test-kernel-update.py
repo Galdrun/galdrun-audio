@@ -1,4 +1,4 @@
-"""Run galdrun-kernel-update against fake Connector 2 NAND and a fake Pi boot partition."""
+"""Run galdrun-kernel-update against a fake Connector 1 kernel file, Connector 2 NAND and Pi boot partition."""
 from pathlib import Path
 import hashlib
 import io
@@ -93,6 +93,39 @@ chmod "$mode" "$3" && sed -i "s/vfat $from/vfat $to/" {root}/mounts''',
         return dict(line.split('=', 1) for line in result.stdout.splitlines())
 
 
+with tempfile.TemporaryDirectory(prefix='galdrun-kernel-c1-') as temp:
+    device = Device(Path(temp), 'raumfeld-connector1')
+    boot = device.root / 'boot'
+    assert device.status('6.12.112-galdrun4')['reason'] == f'no kernel file {boot}/uImage'
+    (boot / 'uImage').write_bytes(b'old')
+    (device.root / 'modules/6.12.112-galdrun4').mkdir()
+    status = device.status('6.12.112-galdrun4')
+    assert status == {'target': 'raumfeld-connector1', 'version': '6.12.112.4', 'supported': '1', 'trial': '0'}, status
+    package = device.root / 'package.tar.gz'
+    files = {'uImage': b'new kernel', 'lib/modules/6.12.112-galdrun5/a.ko': b'm'}
+
+    # A failed write (cp that stops halfway) keeps the old kernel and drops the new modules.
+    (device.root / 'bin/cp').write_text('#!/bin/sh\necho half > "$2"\nexit 1\n')
+    (device.root / 'bin/cp').chmod(0o755)
+    sha = bundle(package, 'raumfeld-connector1', '6.12.112-galdrun5', files)
+    device.run('6.12.112-galdrun4', 'install', str(package), sha, str(device.root / 'bin/client'))
+    assert device.calls() == ['client'], device.calls()
+    assert [(p.name, p.read_bytes()) for p in boot.iterdir()] == [('uImage', b'old')]
+    assert not (device.root / 'modules/6.12.112-galdrun5').exists()
+    status = device.status('6.12.112-galdrun4')
+    assert status['trial'] == '0' and status['error'] == f'cannot write {boot}/uImage', status
+    (device.root / 'bin/cp').unlink()
+    (device.root / 'calls').unlink()
+
+    sha = bundle(package, 'raumfeld-connector1', '6.12.112-galdrun5', files)
+    result = device.run('6.12.112-galdrun4', 'install', str(package), sha, str(device.root / 'bin/client'))
+    assert device.calls() == ['reboot', 'reboot -f', 'client'], (device.calls(), result.stderr)
+    assert [(p.name, p.read_bytes()) for p in boot.iterdir()] == [('uImage', b'new kernel')]
+    assert device.run('6.12.112-galdrun5', 'boot').returncode == 0
+    assert sorted(p.name for p in (device.root / 'modules').iterdir()) == ['6.12.112-galdrun4', '6.12.112-galdrun5']
+    status = device.status('6.12.112-galdrun5')
+    assert status == {'target': 'raumfeld-connector1', 'version': '6.12.112.5', 'supported': '1', 'trial': '0'}, status
+
 with tempfile.TemporaryDirectory(prefix='galdrun-kernel-c2-') as temp:
     device = Device(Path(temp), 'raumfeld-connector2')
     (device.root / 'modules/6.12.112').mkdir()
@@ -184,4 +217,4 @@ with tempfile.TemporaryDirectory(prefix='galdrun-kernel-pi-') as temp:
     assert device.boot_is_read_only()
     boot.chmod(0o755)  # the temporary folder's cleanup
 
-print('PASS: kernel update on Connector 2 NAND, Pi tryboot slots with confirm, fallback and timeout')
+print('PASS: kernel update on Connector 1 kernel file, Connector 2 NAND, Pi tryboot slots with confirm, fallback and timeout')

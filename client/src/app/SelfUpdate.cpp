@@ -246,6 +246,8 @@ const char* releaseTarget()
     return "linux-armv7";
 #elif defined(__linux__) && defined(__ARM_ARCH) && __ARM_ARCH == 6
     return "linux-armv6";
+#elif defined(__linux__) && defined(__ARM_ARCH) && __ARM_ARCH == 5
+    return "linux-armv5";
 #else
     return "";
 #endif

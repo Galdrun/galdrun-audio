@@ -97,7 +97,7 @@ for board in "$@"; do
     if [[ $board == connector2 ]]; then
         python3 "$project/scripts/build-usb-installer.py" "$work" "$jobs"
     elif [[ $board == connector1 ]]; then
-        python3 "$project/scripts/build-connector1-live.py" "$work" "$jobs"
+        python3 "$project/scripts/build-connector1-installer.py" "$work" "$jobs"
     fi
     printf 'Firmware exported: %s/output/%s\n' "$project" "$board"
 done

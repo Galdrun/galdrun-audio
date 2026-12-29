@@ -7,6 +7,8 @@
 # answers.
 #   galdrun-time-sources router ADDRESS...   DHCP hook, static network setup
 #   galdrun-time-sources                     refresh the server entry only
+# chronyd reads them as its own user; callers may run with umask 077.
+umask 022
 dir=/run/chrony-sources
 mkdir -p "$dir"
 if [ "${1:-}" = router ]; then

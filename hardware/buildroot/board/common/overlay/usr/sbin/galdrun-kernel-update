@@ -12,8 +12,10 @@
 #   galdrun-kernel-update boot       (S01galdrun-kernel, early at boot)
 #   galdrun-kernel-update confirm    (the client, once its server session is up)
 #
-# Connector 2 and 3 have one kernel slot and no boot fallback: their recovery
-# is the USB installer. A Pi writes the inactive os_prefix slot (a/ or b/) of
+# Connector 1, 2 and 3 have one kernel slot and no boot fallback: their recovery
+# is the USB installer. Connector 1's bootloader reads /boot/uImage from the
+# root filesystem; a rename replaces it, so a power cut leaves the old or the
+# new kernel. A Pi writes the inactive os_prefix slot (a/ or b/) of
 # its boot partition and boots it once through the firmware's one-shot tryboot
 # flag; only a confirmed boot writes the slot into config.txt. A reset, a crash
 # or no confirmation within trial_seconds boots the previous kernel again.
@@ -27,6 +29,7 @@ trial_seconds=600
 
 board=$(sed -n 's/.*"board"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$board_file" 2>/dev/null | head -n 1)
 case $board in
+    raumfeld-connector1) kind=connector1 ;;
     raumfeld-connector2) kind=connector2 ;;
     connector3) kind=connector3 ;;
     raspberrypi-*) kind=pi ;;
@@ -73,6 +76,8 @@ mtd_writable() {
 
 unsupported() {
     case $kind in
+        connector1)
+            [ -f "$boot/uImage" ] || echo "no kernel file $boot/uImage" ;;
         connector2)
             mtd_writable "$(mtd_named Kernel)" && mtd_writable "$(mtd_named DTB)" ||
                 echo 'the kernel partitions are not writable' ;;
@@ -125,6 +130,19 @@ write_mtd() {
     done
     rm -f "$state/readback"
     failed "writing the $1 partition failed; the device may not start again: reinstall it from USB if it does not"
+    return 1
+}
+
+# Replaces the kernel file; the old one stays until the new one is on the flash.
+write_file() {
+    [ -s "$1" ] || { failed 'the kernel bundle holds no kernel'; return 1; }
+    if cp "$1" "$boot/uImage.new" && sync && cmp -s "$1" "$boot/uImage.new" &&
+        mv "$boot/uImage.new" "$boot/uImage"; then
+        sync
+        return 0
+    fi
+    rm -f "$boot/uImage.new"
+    failed "cannot write $boot/uImage"
     return 1
 }
 
@@ -226,13 +244,14 @@ install_kernel() {
     printf 'release=%s\nprevious=%s\n' "$release" "$running" > "$state/trial"
     ok=
     case $kind in
+        connector1) write_file "$stage/uImage" && ok=1 ;;
         connector2) write_mtd DTB "$stage/dts.cramfs" && write_mtd Kernel "$stage/kernel.uImage" && ok=1 ;;
         connector3) write_mtd fit "$stage/galdrun.itb" && ok=1 ;;
         pi) write_pi && ok=1 ;;
     esac
     rm -rf "$stage"
     if [ -z "$ok" ]; then
-        # Connector: a failed write is not undone, but there is no other kernel
+        # Connector 2/3: a failed write is not undone, but there is no other kernel
         # to fall back to either; the error says so.
         error=$(cat "$state/error" 2>/dev/null)
         abandon

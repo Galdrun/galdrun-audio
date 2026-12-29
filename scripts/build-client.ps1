@@ -12,7 +12,7 @@
 #   windows        windows-x64
 #   linux          linux-x86, linux-x64, linux-armv6, linux-armv7, linux-armv8, linux-armv9
 #   esp32          esp32-a1s, esp32-s3-devkitc, esp32-s31-coreboard
-#   connector1     Raumfeld Connector 1 live USB image with the linux-armv5 client (not in "all")
+#   connector1     Raumfeld Connector 1 self-installing USB image with the linux-armv5 client (not in "all")
 #   connector2     Raumfeld Connector 2 firmware with the linux-armv6 client
 #   connector3     Raumfeld Connector 3 / Teufel Streamer firmware (not in "all": needs the
 #                  private inputs under hardware\buildroot\private\connector3)

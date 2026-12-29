@@ -8,5 +8,7 @@
   "hardwareClockControl": "Drift compensator",
   "dacControls": true,
   "selectedCardDacControls": true,
-  "resetHardwareVolume": true
+  "resetHardwareVolume": true,
+  "bluetooth": true,
+  "bluetoothUsb": true
 }

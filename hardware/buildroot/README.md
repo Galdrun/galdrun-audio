@@ -235,7 +235,7 @@ ssh -i <key> root@<device> 'chmod 755 /opt/galdrun-client/galdrun-client.next &&
 
 ## OTA kernel updates
 
-All Buildroot appliances (Connector 2, Connector 3, Raspberry Pi 1/3/4/5) take kernel
+All Buildroot appliances (Connector 1, Connector 2, Connector 3, Raspberry Pi 1/3/4/5) take kernel
 updates over the network, offered and started like client updates (server API, web
 interface, app). The kernel, its device tree and its modules change; the rest of the
 firmware stays. Firmware from before this feature needs one USB/SD install.
@@ -247,7 +247,7 @@ firmware stays. Firmware from before this feature needs one USB/SD install.
   older than any bundle.
 - **Bundle.** Each board build writes `galdrun-kernel-v<version>-<board>.tar.gz`
   (`scripts/kernel-bundle.py`): `kernel-manifest`, `SHA256SUMS` and the board's files
-  (C2 `kernel.uImage` + `dts.cramfs`, C3 the signed `galdrun.itb`, Pi `boot/` with
+  (C1 `uImage` with the device tree inside, C2 `kernel.uImage` + `dts.cramfs`, C3 the signed `galdrun.itb`, Pi `boot/` with
   kernel, DTBs, `cmdline.txt` and overlays) plus `lib/modules/<release>`.
   `scripts/build-client.sh` copies it to `releases/kernel/`; releases publish it as an
   asset. The server also offers bundles dropped into `<dataDirectory>/client-updates/`.
@@ -263,6 +263,9 @@ firmware stays. Firmware from before this feature needs one USB/SD install.
   Ship a kernel to a board only after it passed that board's hardware test. Connector 3
   needs the firmware with a writable MTD4 (this release) installed from USB once; the
   factory U-Boot still checks the FIT signature.
+- **Connector 1: the file `/boot/uImage`, no boot fallback.** The new kernel is written beside
+  it and renamed over it, so a power cut leaves one of the two. A kernel that does not start
+  needs the USB installer.
 - **Raspberry Pi: two slots with automatic fallback.** The kernel goes into the boot
   partition's inactive `os_prefix` slot (`a/` or `b/`; its `overlays/README` makes the
   firmware load the slot's overlays) with a `tryboot.txt` naming it, and the device
@@ -275,7 +278,7 @@ firmware stays. Firmware from before this feature needs one USB/SD install.
   `verify-connector3-persistent.py` (C3 kernel 8 MiB, FIT 12 MiB) fail the build above
   90 % of the limit. Connector 2's kernel is XZ-compressed for that headroom.
 
-Host check: `scripts/test-kernel-update.py` (C2 NAND writes, Pi slots, confirm,
+Host check: `scripts/test-kernel-update.py` (C1 kernel file, C2 NAND writes, Pi slots, confirm,
 fallback and timeout against fakes). Hardware qualification is still open.
 
 ## Device features

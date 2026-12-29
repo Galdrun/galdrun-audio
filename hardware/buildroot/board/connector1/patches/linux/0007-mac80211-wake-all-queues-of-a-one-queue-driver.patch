@@ -1,0 +1,34 @@
+wifi: mac80211: wake all queues of a driver that has only one
+
+With fewer than four hardware queues only the voice queue was woken after a
+stop. Data waits in the best-effort queue: libertas_tf, which stops for every
+frame, sent the next one only when other traffic started it (0.5 instead of
+2.4 Mbit/s, late DHCP answers). All four belong to hardware queue 0 then, see
+ieee80211_set_default_queues().
+
+--- a/net/mac80211/util.c
++++ b/net/mac80211/util.c
+@@ -389,14 +389,10 @@
+ _ieee80211_wake_txqs(struct ieee80211_local *local, unsigned long *flags)
+ {
+ 	struct ieee80211_sub_if_data *sdata;
+-	int n_acs = IEEE80211_NUM_ACS;
+ 	int i;
+ 
+ 	rcu_read_lock();
+ 
+-	if (local->hw.queues < IEEE80211_NUM_ACS)
+-		n_acs = 1;
+-
+ 	for (i = 0; i < local->hw.queues; i++) {
+ 		if (local->queue_stop_reasons[i])
+ 			continue;
+@@ -405,7 +401,7 @@
+ 		list_for_each_entry_rcu(sdata, &local->interfaces, list) {
+ 			int ac;
+ 
+-			for (ac = 0; ac < n_acs; ac++) {
++			for (ac = 0; ac < IEEE80211_NUM_ACS; ac++) {
+ 				int ac_queue = sdata->vif.hw_queue[ac];
+ 
+ 				if (ac_queue == i ||

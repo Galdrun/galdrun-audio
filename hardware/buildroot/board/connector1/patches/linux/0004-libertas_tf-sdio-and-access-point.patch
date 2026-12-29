@@ -7,7 +7,8 @@ https://lore.kernel.org/linux-wireless/1283988329-44549-1-git-send-email-steve@c
 Firmware: libertas/lbtf_sdio.bin of linux-firmware (LICENCE.OLPC).
 
 Also in main.c: do not send a frame while the last one is in the card (was a
-BUG_ON), survive a missing transmission feedback, and free only after the
+BUG_ON), survive a missing transmission feedback, tell mac80211 that the rate
+was used (else it never leaves the lowest one), and free only after the
 interface has been stopped.
 
 --- a/drivers/net/wireless/marvell/libertas_tf/Kconfig
@@ -783,8 +784,11 @@ interface has been stopped.
  	ieee80211_tx_info_clear_status(info);
  	/*
  	 * Commented out, otherwise we never go beyond 1Mbit/s using mac80211
-@@ -666,9 +702,8 @@
+@@ -666,9 +702,11 @@
  	 */
++	/* mac80211 skips a rate without attempts: it would stay at the lowest. */
++	info->status.rates[0].count = 1;
++	info->status.rates[1].idx = -1;
  	if (!(info->flags & IEEE80211_TX_CTL_NO_ACK) && !fail)
  		info->flags |= IEEE80211_TX_STAT_ACK;
 -	skb_pull(priv->tx_skb, sizeof(struct txpd));
@@ -795,7 +799,7 @@ interface has been stopped.
  	if (!priv->skb_to_tx && skb_queue_empty(&priv->bc_ps_buf))
  		ieee80211_wake_queues(priv->hw);
  	else
-@@ -680,9 +715,15 @@
+@@ -680,9 +718,15 @@
  {
  	struct sk_buff *skb = NULL;
  

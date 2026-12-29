@@ -13,3 +13,9 @@ make -C "$work" CROSS_COMPILE="$HOST_DIR/bin/arm-linux-" \
 install -m 0644 "$work/uImage" "$images/uImage"
 install -m 0644 "$work/matcher" "$images/matcher.elf"
 install -m 0644 "$BUILD_DIR/linux-6.12.112/.config" "$images/linux.config"
+# The OTA kernel bundle; the installer's tree has no root filesystem archive.
+if [[ -f "$images/rootfs.tar.gz" ]]; then
+    release=$(cat "$BUILD_DIR/linux-6.12.112/include/config/kernel.release")
+    python3 "${RAUMFELD_PROJECT_DIR:?}/scripts/kernel-bundle.py" "$images" raumfeld-connector1 "$release" \
+        --modules "$TARGET_DIR/lib/modules/$release" uImage="$images/uImage"
+fi

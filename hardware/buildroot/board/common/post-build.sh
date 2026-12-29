@@ -65,7 +65,7 @@ chmod 0755 "$target/usr/sbin/galdrun-restart" "$target/usr/sbin/galdrun-device-i
 install -m 0755 "$project/board/connector3/ram/galdrun-bluetooth" "$target/usr/sbin/galdrun-bluetooth"
 printf 'RADIO=usb\n' > "$target/etc/galdrun-bluetooth.conf"
 # The name phones see until the client sets "Galdrun <room>" (galdrun-bluetooth alias).
-case $board in connector2) device='Connector 2' ;; rpi*) device="Raspberry Pi ${board#rpi}" ;; *) device='Raspberry Pi' ;; esac
+case $board in connector[12]) device="Connector ${board#connector}" ;; rpi*) device="Raspberry Pi ${board#rpi}" ;; *) device='Raspberry Pi' ;; esac
 mkdir -p "$target/etc/bluetooth"
 sed "s/Connector 3/$device/" "$project/board/connector3/ram/bluetooth-main.conf" > "$target/etc/bluetooth/main.conf"
 # galdrun-bluetooth starts D-Bus, BlueZ and bluez-alsa while an adapter is plugged in.

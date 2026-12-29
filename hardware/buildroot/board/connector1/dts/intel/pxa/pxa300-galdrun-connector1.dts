@@ -26,10 +26,9 @@
 &nand_controller {
 	nand@0 {
 		partitions {
-			/* The live image only reads the flash. partition@0 is read-only in mainline. */
+			/* Only the UBI partition is written. partition@0 is read-only in mainline. */
 			partition@a0000 { read-only; };
 			partition@c0000 { read-only; };
-			partition@120000 { read-only; };
 		};
 	};
 };

@@ -4,7 +4,7 @@ config BR2_PACKAGE_PXA_IMPEDANCE_MATCHER
 	help
 	  Third-stage loader of the PXA303 Raumfeld devices: their
 	  bootloader knows only ATAGS, this picks the device tree.
-	  Only fetched and patched here; board/connector1/live/post-image.sh
+	  Only fetched and patched here; board/connector1/post-image.sh
 	  links it with the finished kernel.
 
 	  https://github.com/zonque/pxa-impedance-matcher

@@ -3,7 +3,7 @@
 
     kernel-bundle.py OUTPUT_DIR TARGET RELEASE [--modules DIR] NAME=PATH...
 
-TARGET is the board in /etc/galdrun-board.json (raumfeld-connector2,
+TARGET is the board in /etc/galdrun-board.json (raumfeld-connector1, raumfeld-connector2,
 raspberrypi-rpi4, connector3), RELEASE the kernel's `uname -r`,
 <linux version>-galdrun<revision> (external.mk), which gives the bundle version
 <linux version>.<revision>. NAME=PATH adds a file or a directory under NAME;

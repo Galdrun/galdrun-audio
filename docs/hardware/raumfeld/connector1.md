@@ -1,8 +1,8 @@
 # Raumfeld Connector 1 (PXA303): state of the port
 
-Read [connector2.md](connector2.md) first for the ground rules. There is a **live
-image** that runs Galdrun from the USB stick and never writes flash. On its
-first device (2026-12-29) it boots and plays music. There is no installer.
+Read [connector2.md](connector2.md) first for the ground rules. The **USB installer** is
+built and tested in QEMU, not yet on a device; before it, the same firmware ran from the
+USB stick on a device (sound, LAN, Wi-Fi, setup hotspot).
 
 Sources: photos of one board ("Raumfeld Connector 1.1", 2009), Teufel's official
 `connect.img` read offline, mainline Linux, and the
@@ -34,8 +34,8 @@ What follows for Galdrun:
   `board/common/galdrun-outputs.h`, shared with Connector 3): `DEV=0` "Analog + Digital"
   (default), `DEV=1` "Analog", `DEV=2` "Digital". An output plays for one PCM at a time.
   The CS4270 volume affects analog only; with `DEV=0`, S/PDIF stays at full scale.
-- Setup hotspot `Galdrun-Connector1-<id>`; it starts on the device, joining it is not yet
-  tested. Mainline `libertas`
+- Setup hotspot `Galdrun-Connector1-<id>`: a PC joined it 10 of 10 times, address included, in
+  under a second, and a phone works too; the setup page (176 kB) loads in 0.6 to 0.9 s. Mainline `libertas`
   has no access point mode, so the hotspot uses `libertas_tf` with mac80211 and
   `libertas/lbtf_sdio.bin` of `linux-firmware`. Patch 0004 adds its SDIO part, after
   [cozybit's patches of 2010](https://lore.kernel.org/linux-wireless/1283988329-44549-1-git-send-email-steve@cozybit.com/).
@@ -43,6 +43,10 @@ What follows for Galdrun:
   the other driver; `raumfeld-network` calls it. The networks on the setup page are
   scanned before the switch. After three failed switches the hotspot is given up until
   the network settings change or the device restarts.
+- The hotspot was slow at first (page 4 to 6 s, late DHCP answers) for two reasons. mac80211
+  wakes only the voice queue of a driver with one queue, so data waited until other
+  traffic came (patch 0007: 0.5 to 2.4 Mbit/s). `libertas_tf` reported no rate as used, so
+  sending stayed at 1 Mbit/s (now in patch 0004).
 - CPU 104, 208, 416 or 624 MHz, 624 by default (`/etc/galdrun-cpu.conf`). Teufel's kernel
   also always runs at 624 MHz with the PMIC's voltage untouched (MAX8660 default 1.4 V;
   624 MHz needs 1.375 V). The bootloader leaves the core at 104 MHz although the clock
@@ -108,38 +112,64 @@ loaded it incompletely**; seen on the first try with a device (2026-12-29).
 | Offset | Content |
 |---|---|
 | 0x000000 | uImage, at most 0x4e4000 bytes |
-| 0x4e4000 | root filesystem; Teufel's is ext2, ours squashfs |
+| 0x4e4000 | Teufel: root filesystem (ext2); ours: payload tar |
 
-How many bytes the bootloader loads is unverified; the start of the root filesystem is
-the safe upper limit.
+The bootloader loads a fixed number of bytes; the start of the second part is the safe
+upper limit for the uImage.
 
 Teufel's official image, the way back:
 `https://testing.raumfeld.com/beta/images/connect.img`, 39,565,312 bytes, SHA256
 `ef00ab79bcd0d2bc54d16512e0ac4bdd46ffad321ec6e8d591dde5c517e75f59`. It reinstalls the
 device when started this way.
 
-## Live image
+## USB installer
 
 ```bash
 scripts/build-client.sh connector1     # releases/client/raumfeld/connector1/connect.img
 ```
 
-- `configs/raumfeld_connector1_defconfig`, `board/connector1/`: root filesystem.
-- `board/connector1/live/`: second Buildroot tree with the same kernel and a BusyBox
-  initramfs (`init.sh`). It mounts the root filesystem from the stick, with an
-  overlay in RAM. All settings are lost at power-off.
-- `log.sh` writes `galdrun-log.txt` to the stick 1, 3 and 6 minutes after the start and
-  then every 5 minutes (kernel, network, audio and client logs; no settings). The previous
-  start's log stays as `galdrun-log-previous.txt`. Otherwise the stick stays mounted
-  read-only. Kernel messages also go to the local network (netconsole, broadcast, UDP
-  port 6666), so a crash can be read on a PC there.
-- `scripts/build-connector1-live.py` checks the uImage and refuses to build if the kernel
-  has UBI or MTD block devices or if a flash partition in the DTB is writable.
+- `configs/raumfeld_connector1_defconfig`, `board/connector1/`: the firmware. As on the
+  other Connectors the root filesystem is writable and the client lives in `/opt`.
+- `board/connector1/installer/`: second Buildroot tree, the same kernel with a BusyBox
+  and mtd-utils initramfs. `init.sh` unpacks the payload tar at 0x4e4000, `install.sh`
+  checks the partition table and all checksums, formats mtd3 as Teufel's installer does
+  (`RootFS` 81 MiB, the rest `Updates`), unpacks the files and reads them all back.
+- The device tree marks mtd0 to mtd2 read-only in both kernels; the installer also compares
+  their checksums before and after. `scripts/build-connector1-installer.py` refuses to
+  build if another partition is writable.
+- **UBIFS format 4 with LZO**, as the factory writes it: Linux 6.12 defaults to format 5,
+  which the bootloader (U-Boot 2009.06) does not know. `install.sh` sets
+  `ubifs.default_version`.
+- For a USB start the bootloader passes `ubi.mtd=3`, which would attach the flash at once;
+  the installer kernel ignores the bootloader's command line (`CONFIG_CMDLINE_FORCE`).
+- The messages also go to `galdrun-install.txt` on the stick. LEDs: changing once a second =
+  working; one on, the other fast = failed; both on = done. Both blinking together later =
+  the kernel crashed. The third-stage loader also alternates them fast (about 150 ms) when
+  it finds no matching board, but only after the loading.
+- OTA updates of client (`linux-armv5`) and kernel (`galdrun-kernel-update`): the kernel is the
+  file `/boot/uImage` in `RootFS`, replaced by a rename. Tested on the device on 2026-12-29:
+  client update confirmed, kernel file replaced (same version) and started by the bootloader.
+  Not yet tested: an update to a different kernel version. No boot fallback.
 
-LEDs: changing once a second = looking for the stick; three flashes and a pause = failed;
-then the usual Galdrun boot and status patterns. Both blinking together later = the kernel
-crashed. The third-stage loader also alternates
-them fast (about 150 ms) when it finds no matching board, but only after the loading.
+Checked in QEMU with a simulated NAND of the same type (`nandsim`): installs, reads back,
+the installed system starts and its web page answers; flash layout and UBIFS format equal the
+factory's; a damaged payload is refused before anything is written. Installed
+on a device on 2026-12-29: the factory bootloader starts our system from flash, 45 % used, no
+ECC errors, setup hotspot, home Wi-Fi, playback with hardware clock trim, settings after a power cut and
+USB Bluetooth (RTL8761BU) work.
+
+### Bootloader settings (read from the device, 2026-12-29)
+
+```text
+U-Boot 2009.06-rc2 (Jul 22 2011)
+bootargs=console=ttyS0,115200 root=ubi0:RootFS rootfstype=ubifs rw ubi.mtd=3
+bootcmd=mtdpart default; ubi part ubi; ubifsmount RootFS; ubifsload 0xa0200000 boot/uImage; bootm a0200000
+```
+
+With Reset held it instead runs `fatload usb 0:1 a0200000 connect.img`, sets
+`bootargs console=ttyS0,115200 ubi.mtd=3 rw` and starts the image. `ethaddr` holds the
+device's own MAC address; `ethernet-mac.sh` sets it at every start, because the LAN9220
+has none stored.
 
 ### Seen on the first device (2026-12-29)
 
@@ -148,7 +178,6 @@ them fast (about 150 ms) when it finds no matching board, but only after the loa
 - `pxa-ssp` set its DMA data in `startup`, after the component's `open` needs it: no DMA
   channel, and a NULL dereference on close. Now moot: `galdrun-outputs.h` brings its own
   PCM component, and patch 0001 removes the one in `pxa-ssp`.
-- The LAN9220 has no stored MAC address, so Linux makes one up at every start.
 - Measured with the cycle counter: 104 MHz after the bootloader; 208, 416 and 624 MHz
   work when switched from Linux.
 - At 104 MHz the client took 25 to 30 % CPU with 44.1 kHz.
@@ -173,9 +202,7 @@ them fast (about 150 ms) when it finds no matching board, but only after the loa
 
 ## Open
 
-1. "Analog" and "Digital" alone on the device; buttons, joining the hotspot, Wi-Fi.
-2. Console: bootloader version, environment, command line.
+1. "Analog" and "Digital" alone on the device; buttons.
+2. Serial console.
 3. CPU load of the soft-float client at 96 kHz.
-4. A stable MAC address (find out where the factory software takes it from).
-5. Installer: only mtd3, `/boot/uImage` on a UBIFS that the 2009 bootloader can read
-   (LZO or zlib, not zstd). Afterwards OTA kernel updates.
+4. An OTA update to a different kernel version.

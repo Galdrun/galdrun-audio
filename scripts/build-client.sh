@@ -14,8 +14,8 @@
 #   linux          linux-x86 linux-x64 linux-armv6 linux-armv7 linux-armv8 linux-armv9
 #   esp32          esp32-a1s esp32-s3-devkitc esp32-s31-coreboard
 #   linux-armv5    soft-float ARMv5 client, only for Raumfeld Connector 1; not in "linux"
-#   connector1     Raumfeld Connector 1 live USB image with the linux-armv5 client; not
-#                  in "all": it installs nothing
+#   connector1     Raumfeld Connector 1 self-installing USB image with the linux-armv5 client; not
+#                  in "all"
 #   connector2     Raumfeld Connector 2 firmware with the linux-armv6 client
 #   connector3     Raumfeld Connector 3 / Teufel Streamer firmware with the linux-armv7
 #                  client; not in "all": needs hardware/buildroot/private/connector3.
@@ -129,11 +129,11 @@ build_connector1() {
     local release="$root/releases/client/raumfeld/connector1"
     mkdir -p "$release"
     # README.md in the release folder is maintained by hand and left alone.
-    cp "$root/hardware/buildroot/output/connector1/live/connect.img" "$release/"
-    cp "$root/hardware/buildroot/output/connector1/live/manifest.json" "$release/live-manifest.json"
+    cp "$root/hardware/buildroot/output/connector1/usb-install/"{connect.img,installer-manifest.json} "$release/"
     rm -rf "$release/licenses"
     cp -r "$legal/licenses" "$release/"
     cp "$legal/manifest.csv" "$release/licenses/"
+    export_kernel "$root/hardware/buildroot/output/connector1" raumfeld-connector1
 }
 
 build_connector2() {

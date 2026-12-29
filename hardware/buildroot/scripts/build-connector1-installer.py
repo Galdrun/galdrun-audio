@@ -1,25 +1,27 @@
-"""Build the Connector 1 live USB image; the image never writes the device's flash.
+"""Build the Connector 1 USB installation image on the host; never flashes hardware.
 
-With Reset held, the bootloader starts the uImage at the start of connect.img on
-a FAT32 stick. As in Teufel's own connect.img the root filesystem follows at
-0x4e4000, which the kernel's initramfs mounts:
+With Reset held, the factory bootloader starts the uImage at the start of
+connect.img on a FAT32 stick. As in Teufel's own connect.img the rest follows at
+0x4e4000, which the installer reads from the stick:
 
-    0x000000  uImage: pxa-impedance-matcher + device tree + kernel with initramfs
-    0x4e4000  root filesystem (squashfs) with the client
+    0x000000  installer uImage: pxa-impedance-matcher + device tree + kernel with initramfs
+    0x4e4000  the payload, a plain tar
 
-Usage: build-connector1-live.py <work directory> <jobs>
+Usage: build-connector1-installer.py <work directory> <jobs>
 """
 from pathlib import Path
 import hashlib
+import io
 import json
 import re
 import struct
 import subprocess
 import sys
+import tarfile
 import zlib
 
 project = Path(__file__).resolve().parents[1]
-ROOTFS_OFFSET = 0x4E4000
+PAYLOAD_OFFSET = 0x4E4000
 LOAD_ADDRESS = 0xA0008000
 
 
@@ -33,45 +35,36 @@ def check_uimage(data):
     # The same load/entry address, OS, architecture, type and compression as Teufel's.
     if header[4:6] != (LOAD_ADDRESS, LOAD_ADDRESS) or header[7:11] != (5, 2, 2, 0):
         raise ValueError(f"unexpected uImage header: {header}")
-    if len(data) > ROOTFS_OFFSET:
-        raise ValueError(f"uImage is {len(data)} bytes, over the {ROOTFS_OFFSET} before the root filesystem")
+    if len(data) > PAYLOAD_OFFSET:
+        raise ValueError(f"uImage is {len(data)} bytes, over the {PAYLOAD_OFFSET} before the payload")
 
 
-def check_flash_is_read_only(work, output):
+def check_flash_protection(work, output):
+    """Both kernels may write the UBI partition only, in a format the bootloader reads."""
     config = (output / "images/linux.config").read_text()
-    if re.search(r"^CONFIG_MTD_(UBI|BLOCK)=", config, re.M):
-        raise ValueError("the live kernel must not have UBI or MTD block devices")
+    if not re.search(r"^CONFIG_UBIFS_FS_LZO=y$", config, re.M) or re.search(r"^CONFIG_UBIFS_FS_ZSTD=", config, re.M):
+        raise ValueError("UBIFS must use LZO and not zstd")
     dtb = output / "images/pxa300-galdrun-connector1.dtb"
     fdtget = next(tool for tool in (tree / "host/bin/fdtget" for tree in (output, work / "connector2")) if tool.exists())
     path = "/pxabus/nand-controller@43100000/nand@0/partitions"
-    partitions = subprocess.run([fdtget, "-l", dtb, path], check=True, capture_output=True, text=True).stdout.split()
-    if len(partitions) != 4:
-        raise ValueError(f"unexpected flash partitions: {partitions}")
-    for partition in partitions:
-        properties = subprocess.run([fdtget, "-p", dtb, f"{path}/{partition}"], check=True,
-                                    capture_output=True, text=True).stdout.split()
-        if "read-only" not in properties:
-            raise ValueError(f"{partition} is writable")
+
+    def query(option, node):
+        return subprocess.run([fdtget, option, dtb, node], check=True, capture_output=True, text=True).stdout.split()
+    writable = {name: "read-only" not in query("-p", f"{path}/{name}") for name in query("-l", path)}
+    if writable != {"partition@0": False, "partition@a0000": False, "partition@c0000": False, "partition@120000": True}:
+        raise ValueError(f"unexpected flash partitions (True: writable): {writable}")
 
 
-def check_same_kernel(work, output):
-    """The Wi-Fi modules in the root filesystem come from the other tree's kernel."""
-    def config(tree):
-        text = (work / tree / "build/linux-6.12.112/.config").read_text()
-        return [line for line in text.splitlines() if "INITRAMFS" not in line and "CONFIG_RD_" not in line]
-    if config("connector1") != config("connector1-live"):
-        raise ValueError("the live kernel's configuration differs from the firmware's")
-
-
-def build(work, jobs):
-    output = work / "connector1-live"
+def build_installer_kernel(work, jobs):
+    output = work / "connector1-installer"
     make = ["make", "-C", str(work / "buildroot-2025.02.18"), f"O={output}", f"BR2_EXTERNAL={work / 'external'}",
             f"BR2_DL_DIR={project / 'downloads'}"]
-    subprocess.run(make + [f"BR2_DEFCONFIG={work / 'external/board/connector1/live/defconfig'}", "defconfig"],
+    subprocess.run(make + [f"BR2_DEFCONFIG={work / 'external/board/connector1/installer/defconfig'}", "defconfig"],
                    check=True)
     board = project / "board/connector1"
     digest = hashlib.sha256()
     for path in sorted([project / "external.mk", project / "kernel-revision", board / "linux.fragment",
+                        board / "installer/linux.fragment",
                         *(board / "dts").rglob("*.dts"), *(board / "patches").rglob("*.patch"),
                         board / "galdrun-connector1-audio.c", project / "board/common/galdrun-outputs.h"]):
         digest.update(path.read_bytes())
@@ -79,32 +72,69 @@ def build(work, jobs):
     if (output / "build/linux-6.12.112").is_dir() and (
             not stamp.exists() or stamp.read_text() != digest.hexdigest()):
         subprocess.run(make + ["linux-dirclean"], check=True)
-    log_path = project / "logs/connector1-live.log"
+    log_path = project / "logs/connector1-installer.log"
     with open(log_path, "wb") as log:
         result = subprocess.run(make + [f"-j{jobs}"], stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
-        raise RuntimeError(f"Live kernel build failed; see {log_path}")
+        raise RuntimeError(f"Installer build failed; see {log_path}")
     stamp.write_text(digest.hexdigest())
+    return output
 
-    uimage = (output / "images/uImage").read_bytes()
-    check_uimage(uimage)
-    check_flash_is_read_only(work, output)
-    check_same_kernel(work, output)
-    rootfs = (project / "output/connector1/rootfs.squashfs").read_bytes()
-    if rootfs[:4] != b"hsqs":
-        raise ValueError("root filesystem is not a squashfs")
-    image = uimage.ljust(ROOTFS_OFFSET, b"\0") + rootfs
-    destination = project / "output/connector1/live"
+
+def build(work, jobs):
+    firmware = work / "connector1"
+    installer = build_installer_kernel(work, jobs)
+    for output in (firmware, installer):
+        check_uimage((output / "images/uImage").read_bytes())
+        check_flash_protection(work, output)
+    if 'CONFIG_CMDLINE_FORCE=y\n' not in (installer / "images/linux.config").read_text():
+        raise ValueError("the installer kernel would attach the flash at boot")
+
+    uimage = (installer / "images/uImage").read_bytes()
+    payloads = {"rootfs.tgz": (firmware / "images/rootfs.tar.gz").read_bytes(),
+                "uImage": (firmware / "images/uImage").read_bytes()}
+    files = [f"{hashlib.md5(payloads['uImage']).hexdigest()}  boot/uImage\n"]
+    unpacked = len(payloads["uImage"])
+    with tarfile.open(firmware / "images/rootfs.tar.gz") as archive:
+        for member in archive:
+            name = member.name.removeprefix("./")
+            if name.startswith("/") or ".." in Path(name).parts or "\n" in name or "\\" in name:
+                raise ValueError(f"Unsafe archive member: {name}")
+            if member.isfile():
+                content = archive.extractfile(member).read()
+                unpacked += (len(content) + 4095) // 4096 * 4096
+                files.append(f"{hashlib.md5(content).hexdigest()}  {name}\n")
+    if unpacked > 70 * 1024 * 1024:
+        raise ValueError(f"Root filesystem needs {unpacked} bytes; the limit is 70 MiB for the 81 MiB volume")
+    payloads["files.md5"] = "".join(files).encode()
+    payloads["payload.md5"] = "".join(
+        f"{hashlib.md5(content).hexdigest()}  {name}\n" for name, content in payloads.items()).encode()
+
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for name, content in payloads.items():
+            member = tarfile.TarInfo(name)
+            member.size = len(content)
+            member.mode = 0o644
+            archive.addfile(member, io.BytesIO(content))
+    image = uimage.ljust(PAYLOAD_OFFSET, b"\0") + data.getvalue()
+    destination = project / "output/connector1/usb-install"
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "connect.img").write_bytes(image)
-    (destination / "manifest.json").write_text(json.dumps({
-        "purpose": "live test from the USB stick; writes no flash",
+    (destination / "installer-manifest.json").write_text(json.dumps({
+        "purpose": "USB firmware + client installation, NOT a non-flashing probe",
         "board": "raumfeld-connector1", "image_size": len(image),
         "image_sha256": hashlib.sha256(image).hexdigest(),
-        "uimage_size": len(uimage), "uimage_limit": ROOTFS_OFFSET, "rootfs_size": len(rootfs),
-        "vendor_code_included": False, "tested_on_device": False,
+        "layout": {"installer_uimage": 0, "payload_tar": PAYLOAD_OFFSET},
+        "installer_uimage_size": len(uimage),
+        "payloads": {name: {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+                     for name, content in payloads.items()},
+        "rootfs_unpacked_bytes": unpacked,
+        "installer_writes_mtd": [3], "installer_preserves_mtd": [0, 1, 2],
+        "vendor_code_included": False, "physical_install_tested": False,
     }, indent=2) + "\n", newline="\n")
-    print(f"Live image: {destination / 'connect.img'} (uImage {len(uimage)} of {ROOTFS_OFFSET} bytes)")
+    print(f"PASS: USB installer built: {destination / 'connect.img'} "
+          f"(uImage {len(uimage)} of {PAYLOAD_OFFSET} bytes, root filesystem {unpacked >> 20} MiB)")
 
 
 if __name__ == "__main__":

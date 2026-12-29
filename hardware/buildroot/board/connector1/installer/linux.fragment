@@ -1,0 +1,3 @@
+# The bootloader's own command line for a USB start ("ubi.mtd=3") would attach
+# the flash before the installer has checked anything.
+CONFIG_CMDLINE_FORCE=y
