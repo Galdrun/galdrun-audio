@@ -1,7 +1,7 @@
 # Galdrun Client
 
 The Galdrun client turns a computer, a Raspberry Pi, an ESP32 audio board or a
-Raumfeld Connector 2 into a **room** of a Galdrun multiroom system. The Galdrun
+Raumfeld Connector 1, 2 or 3 into a **room** of a Galdrun multiroom system. The Galdrun
 server sends the music; every client plays it **in sync** with the other rooms
 of its zone.
 
@@ -27,7 +27,7 @@ of its zone.
 | `windows-x64` | Windows 10/11, 64-bit |
 | `linux-x64` | 64-bit Intel/AMD Linux |
 | `linux-x86` | 32-bit Intel/AMD Linux |
-| `linux-armv5` | Raumfeld Connector 1 only (soft-float, experimental) |
+| `linux-armv5` | Raumfeld Connector 1 only (soft-float) |
 | `linux-armv6` | Raspberry Pi 1, Zero, Zero W |
 | `linux-armv7` | Raspberry Pi 2, or any newer Pi with a 32-bit OS |
 | `linux-armv8` | Raspberry Pi 3, 4, 5, Zero 2 W with a 64-bit OS |
@@ -55,7 +55,12 @@ does not run on a 32-bit Raspberry Pi OS. Linux clients need ALSA
 | Windows | Copy `releases\client\windows-x64` anywhere and run `galdrun-client.exe`. |
 | Linux / Raspberry Pi | `scripts/upload/linux.sh` installs it as a service that starts at boot. By hand: see [release/README.md](release/README.md). |
 | ESP32 | Flash it with `scripts/upload/esp32.sh`. The board then opens the Wi-Fi `Galdrun-ESP32A1S-<id>` (`Galdrun-ESP32S3-<id>`); join it and pick your network at `http://192.168.4.1/`. See [esp32/README.md](esp32/README.md). |
-| Raumfeld Connector 2 | Install the firmware with a USB stick: [releases/client/raumfeld/connector2/README.md](../releases/client/raumfeld/connector2/README.md). Without Ethernet it opens the Wi-Fi `Connector2` (password `connector2`) for setup. |
+| Raumfeld Connector 1, 2 and 3 | Install the firmware with a USB stick, following the device's guide: [Connector 1](../releases/client/raumfeld/connector1/README.md), [Connector 2](../releases/client/raumfeld/connector2/README.md), [Connector 3](../releases/client/raumfeld/connector3/README.md). Without Ethernet it opens the Wi-Fi `Galdrun-Connector<1, 2 or 3>-<id>` (password `galdrun-setup`) for setup. |
+
+**Connector 1 and USB sticks:** its bootloader does not start from every stick. Use an
+old USB 2.0 stick of at most 4 GB, formatted as FAT32. If both lights keep blinking very
+quickly in turn, it could not load the file: see
+[If the stick does not work](../releases/client/raumfeld/connector1/README.md#if-the-stick-does-not-work).
 
 ## Build
 
@@ -77,8 +82,10 @@ Targets: `all` (default), the groups `windows`, `linux`, `esp32`, and every name
 from [Supported devices](#supported-devices). `windows-x64` builds only on
 Windows. On Windows, everything else is built inside WSL Ubuntu.
 
-Results go to `releases/client/<target>`; the Connector 2 USB image to
-`releases/client/raumfeld/connector2/connect2.img`.
+Results go to `releases/client/<target>`; the Connector USB images to
+`releases/client/raumfeld/connector1/connect.img`, `.../connector2/connect2.img` and
+`.../connector3/connect3.img`. `connector1` and `connector3` are not part of `all`: name
+them to build them.
 
 What the scripts install when it is missing:
 
@@ -86,12 +93,12 @@ What the scripts install when it is missing:
 |---|---|---|
 | Visual Studio 2022 Build Tools (C++), CMake | Windows, via `winget` | `windows-x64` |
 | WSL Ubuntu | Windows; asks you to create your Ubuntu user, then to run the script again | everything except `windows-x64` |
-| Compilers, CMake, Ninja and other packages | Ubuntu, via `apt` (`sudo`) | Linux, ESP32, Connector 2 |
-| ARM and x86 cross toolchains, ALSA per target | `~/.local/share/multiroom-linux` | Linux targets, Connector 2 |
+| Compilers, CMake, Ninja and other packages | Ubuntu, via `apt` (`sudo`) | Linux, ESP32, Connectors |
+| ARM and x86 cross toolchains, ALSA per target | `~/.local/share/multiroom-linux` | Linux targets, Connectors |
 | ESP-IDF 5.5.1 (6.1.1 for the ESP32-S31) | `~/esp/esp-idf-v<version>`, tools in `~/.espressif` | ESP32 |
-| Buildroot, Linux kernel and package sources | `hardware/buildroot/downloads`, build tree in `~/.cache/raumfeld-buildroot` | Connector 2 |
+| Buildroot, Linux kernel and package sources | `hardware/buildroot/downloads`, build tree in `~/.cache/raumfeld-buildroot` | Connectors |
 
-The Connector 2 firmware and its USB installer are built entirely from source.
+The Connector 1 and 2 firmware and their USB installers are built entirely from source.
 Details: [hardware/buildroot/README.md](../hardware/buildroot/README.md).
 
 A first build of everything takes roughly half an hour to an hour, most of it
@@ -132,12 +139,12 @@ be left out when only one serial port is present.
 
 | Script | Purpose |
 |---|---|
-| `scripts/build-client.sh` | Builds the Linux, ESP32 and Connector 2 targets and installs their tools. |
+| `scripts/build-client.sh` | Builds the Linux, ESP32, Connector and Raspberry Pi image targets and installs their tools. |
 | `scripts\build-client.ps1` | Windows: builds `windows-x64`, runs `scripts/build-client.sh` in WSL for the rest. |
 | `scripts/upload/*` | Upload to devices, see [Upload](#upload). `linux-remote.sh` and `connector2-remote.sh` are their device-side halves. |
 | `client/scripts/install-linux-tools.sh` | Downloads the cross toolchains and builds ALSA for each Linux target; called by `scripts/build-client.sh`. |
 | `client/scripts/verify-linux-binaries.sh` | Starts every Linux build under QEMU to check it runs on its CPU. |
-| `hardware/buildroot/build.sh`, `Build.ps1` | Builds only the Connector 2 firmware. |
+| `hardware/buildroot/build.sh`, `Build.ps1` | Builds only the firmware: Connector 2, or the board you name (`--list`). |
 
 ## Configuration
 
@@ -149,7 +156,8 @@ page or the server:
 | Windows | `%LOCALAPPDATA%\Galdrun\` |
 | Linux | `~/.config/galdrun/` (the upload script uses `~/galdrun-client/`) |
 | ESP32 | `/data/` on the board |
-| Connector 2 | `/etc/galdrun/` |
+| Connector 1 and 2, Raspberry Pi SD card image | `/etc/galdrun/` |
+| Connector 3 | `/settings/` |
 
 A new client generates its room ID on first start. `audioAccessMode` chooses
 `exclusive` (default; the sound card directly, falling back to the system mixer),

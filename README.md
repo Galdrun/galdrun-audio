@@ -28,10 +28,14 @@ your music, and your rooms play it in sync.
 |---|---|---|
 | Windows PC | yes | [yes](client/README.md) |
 | Linux PC | yes (64-bit) | [yes](client/README.md) |
-| Raspberry Pi | yes (Pi 2 or newer) | [yes](docs/client/RPI.md) |
+| Raspberry Pi | yes (Pi 3 or newer) | [yes](docs/client/RPI.md) |
 | ESP32 audio board | no | [yes](client/esp32/README.md) |
+| Raumfeld Connector 1 | no | [yes](releases/client/raumfeld/connector1/README.md) ¹ |
 | Teufel Raumfeld Connector 2 | no | [yes](releases/client/raumfeld/connector2/README.md) |
-| Raumfeld Connector 3 / Teufel Streamer | no | yes |
+| Raumfeld Connector 3 / Teufel Streamer | no | [yes](releases/client/raumfeld/connector3/README.md) |
+
+¹ The Connector 1 is picky about USB sticks: install it from an old USB 2.0 stick of
+at most 4 GB. [What to do if the stick is not accepted](releases/client/raumfeld/connector1/README.md#if-the-stick-does-not-work)
 
 On the Raumfeld and Teufel devices, Galdrun **replaces** the original software.
 Teufel's official reinstallation brings it back.
