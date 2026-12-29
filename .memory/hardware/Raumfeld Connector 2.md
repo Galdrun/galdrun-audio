@@ -17,6 +17,7 @@ Docs: `docs/hardware/raumfeld/connector2.md` (boot path, installer, test sequenc
 - [hw] NAND Toshiba 256 MiB SLC, 2048 page, 128-byte OOB, 128 KiB EB, BCH8 (GPMC+ELM)
 - [hw] Ethernet CPSW + AR8030 (RMII, 100 Mbit); Wi-Fi Marvell SD8787 SDIO (`mwifiex_sdio`)
 - [hw] Audio: CS4271 codec (I2C) + AK4104 S/PDIF (SPI) on one McASP0, Si5351A clock; one stereo PCM for analog+S/PDIF (`raumfeld-connector2.c`); 22.05–192 kHz, 16/24-in-32
+- [audio] Since 2026-12-29 (uncommitted, not yet run on a device): three PCMs as on Connector 1 and 3, DEV=0 "Analog + Digital" (default), 1 "Analog", 2 "Digital"; all share one McASP, so only one is open at a time
 - [hw] TPS65217 PMIC, AT24 EEPROM, LEDs `raumfeld:1/2`, buttons Power/Setup/Reset; UART 3.3 V 115200 (`ttyO0` in U-Boot, `ttyS0` in Linux)
 - [features] HW clock trim ALSA `Drift compensator` ±500 ppm (positive slows); CPU 300/600 (default)/720 MHz `performance` (`ondemand` caused underruns); power: playing 2.4 W, standby 2.0 W, deep sleep 0.6 W; Wake-on-LAN over Ethernet
 

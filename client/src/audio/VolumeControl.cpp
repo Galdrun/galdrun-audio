@@ -21,7 +21,12 @@ namespace multiroom {
 // external RAM), so the compiler cannot promise it. The call still uses S32C1I
 // for internal RAM, where these objects live, and a few-instruction
 // interrupt-masked section for PSRAM; neither can sleep.
-#if !defined(ESP_PLATFORM)
+//
+// ARMv5 Linux (Raumfeld Connector 1) is exempt because it has no atomic
+// instructions, so the compiler promises nothing either. There libatomic loads
+// and stores 32 bits plainly, between calls of the kernel's barrier helper, and
+// builds the rest on the kernel's compare-and-swap helper; none takes a lock.
+#if !defined(ESP_PLATFORM) && !(defined(__linux__) && defined(__ARM_ARCH) && __ARM_ARCH < 6)
 static_assert(std::atomic<uint32_t>::is_always_lock_free,
               "the render path's seqlock needs a lock-free 32-bit atomic");
 #endif

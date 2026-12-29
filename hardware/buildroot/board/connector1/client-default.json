@@ -1,0 +1,35 @@
+{
+  "server": "",
+  "clientId": "",
+  "name": "Connector 1",
+  "audioDeviceId": "hw:CARD=Connector,DEV=0",
+  "audioAccessMode": "exclusive-only",
+  "preferredSampleRate": 48000,
+  "bufferMs": 2500,
+  "standbyAfterSeconds": 600,
+  "controlPort": 4720,
+  "controlBindAddress": "0.0.0.0",
+  "inputs": [
+    {
+      "id": "POWER",
+      "kind": "button",
+      "device": "gpio-keys",
+      "key": "KEY_F6",
+      "bindings": { "click": { "action": "toggleStandby" } }
+    },
+    {
+      "id": "SETUP",
+      "kind": "button",
+      "device": "gpio-keys",
+      "key": "KEY_F3",
+      "bindings": { "click": { "action": "none" } }
+    },
+    {
+      "id": "RESET",
+      "kind": "button",
+      "device": "gpio-keys",
+      "key": "KEY_F4",
+      "bindings": { "click": { "action": "none" } }
+    }
+  ]
+}

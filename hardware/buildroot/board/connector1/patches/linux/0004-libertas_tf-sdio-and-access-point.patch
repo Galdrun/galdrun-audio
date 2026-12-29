@@ -1,0 +1,814 @@
+wifi: libertas_tf: SDIO cards (Marvell 8686) and access point mode
+
+libertas has no access point mode; the thin firmware with mac80211 has one. The
+kernel has libertas_tf for USB only. This adds the SDIO part after cozybit's
+patches of 2010, tested then on OLPC's XO-1.5 and never merged:
+https://lore.kernel.org/linux-wireless/1283988329-44549-1-git-send-email-steve@cozybit.com/
+Firmware: libertas/lbtf_sdio.bin of linux-firmware (LICENCE.OLPC).
+
+Also in main.c: do not send a frame while the last one is in the card (was a
+BUG_ON), survive a missing transmission feedback, and free only after the
+interface has been stopped.
+
+--- a/drivers/net/wireless/marvell/libertas_tf/Kconfig
++++ b/drivers/net/wireless/marvell/libertas_tf/Kconfig
+@@ -12,6 +12,12 @@
+ 	help
+ 	  Debugging support.
+ 
++config LIBERTAS_THINFIRM_SDIO
++	tristate "Marvell Libertas 8686 SDIO 802.11b/g cards with thin firmware"
++	depends on LIBERTAS_THINFIRM && MMC
++	help
++	  A driver for Marvell Libertas 8686 SDIO devices using thinfirm.
++
+ config LIBERTAS_THINFIRM_USB
+ 	tristate "Marvell Libertas 8388 USB 802.11b/g cards with thin firmware"
+ 	depends on LIBERTAS_THINFIRM && USB
+--- a/drivers/net/wireless/marvell/libertas_tf/Makefile
++++ b/drivers/net/wireless/marvell/libertas_tf/Makefile
+@@ -2,6 +2,8 @@
+ libertas_tf-objs := main.o cmd.o
+ 
+ libertas_tf_usb-objs += if_usb.o
++libertas_tf_sdio-objs += if_sdio.o
+ 
+ obj-$(CONFIG_LIBERTAS_THINFIRM) += libertas_tf.o
+ obj-$(CONFIG_LIBERTAS_THINFIRM_USB) += libertas_tf_usb.o
++obj-$(CONFIG_LIBERTAS_THINFIRM_SDIO) += libertas_tf_sdio.o
+--- /dev/null
++++ b/drivers/net/wireless/marvell/libertas_tf/if_sdio.c
+@@ -0,0 +1,545 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ *  SDIO interface for Marvell 8686 cards with thin firmware.
++ *
++ *  Copyright (C) 2010, cozybit Inc.
++ *  Copyright 2007-2008 Pierre Ossman
++ *
++ *  After cozybit's libertas_tf_sdio patches of 2010 (never merged) and
++ *  libertas/if_sdio.c. A transfer must be one transaction, padded to the block
++ *  size when it is too long for a byte-based one, or the firmware breaks.
++ *
++ *  The firmware stays in the card until a reset. The card must be reset before
++ *  this driver takes it over from libertas_sdio and the other way round.
++ */
++#define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
++
++#include <linux/delay.h>
++#include <linux/firmware.h>
++#include <linux/module.h>
++#include <linux/slab.h>
++#include <linux/mmc/card.h>
++#include <linux/mmc/host.h>
++#include <linux/mmc/sdio.h>
++#include <linux/mmc/sdio_func.h>
++#include <linux/mmc/sdio_ids.h>
++
++#define DRV_NAME "libertas_tf_sdio"
++
++#include "libertas_tf.h"
++#include "if_sdio.h"
++
++#define MODEL_8686	0x0b
++
++#define HELPER_NAME	"libertas/sd8686_v9_helper.bin"
++#define FIRMWARE_NAME	"libertas/lbtf_sdio.bin"
++MODULE_FIRMWARE(HELPER_NAME);
++MODULE_FIRMWARE(FIRMWARE_NAME);
++
++/* The largest packet, padded to blocks. */
++#define RX_BUFFER_SIZE	4096
++#define FW_CHUNK_SIZE	512
++
++struct if_sdio_packet {
++	struct list_head	list;
++	u16			nb;
++	u8			buffer[] __aligned(4);
++};
++
++struct if_sdio_card {
++	struct sdio_func	*func;
++	struct lbtf_private	*priv;
++	unsigned int		ioport;
++	bool			irq_claimed;
++	u8			*buffer;	/* of its own: used for DMA */
++
++	spinlock_t		lock;		/* packets */
++	struct list_head	packets;
++	struct workqueue_struct	*workqueue;
++	struct work_struct	packet_worker;
++};
++
++/* The firmware status after its download, then the length of an RX packet. */
++static u16 if_sdio_read_u16(struct if_sdio_card *card, unsigned int reg, int *err)
++{
++	u16 value;
++
++	value = sdio_readb(card->func, reg, err);
++	if (!*err)
++		value |= sdio_readb(card->func, reg + 1, err) << 8;
++	return *err ? 0 : value;
++}
++
++static int if_sdio_wait_status(struct if_sdio_card *card, u8 condition)
++{
++	unsigned long timeout = jiffies + HZ;
++	int ret;
++
++	while (1) {
++		u8 status = sdio_readb(card->func, IF_SDIO_STATUS, &ret);
++
++		if (ret)
++			return ret;
++		if ((status & condition) == condition)
++			return 0;
++		if (time_after(jiffies, timeout))
++			return -ETIMEDOUT;
++		usleep_range(500, 1000);
++	}
++}
++
++/********************************************************************/
++/* Card to host                                                     */
++/********************************************************************/
++
++static int if_sdio_handle_cmd(struct if_sdio_card *card, const u8 *buffer, unsigned int size)
++{
++	struct lbtf_private *priv = card->priv;
++	unsigned long flags;
++
++	if (size < sizeof(struct cmd_header) || size > sizeof(priv->cmd_resp_buff))
++		return -EINVAL;
++	spin_lock_irqsave(&priv->driver_lock, flags);
++	memcpy(priv->cmd_resp_buff, buffer, size);
++	lbtf_cmd_response_rx(priv);
++	spin_unlock_irqrestore(&priv->driver_lock, flags);
++	return 0;
++}
++
++static int if_sdio_handle_data(struct if_sdio_card *card, const u8 *buffer, unsigned int size)
++{
++	struct sk_buff *skb;
++
++	if (size < sizeof(struct rxpd) + sizeof(struct ieee80211_hdr_3addr) ||
++	    size > MRVDRV_ETH_RX_PACKET_BUFFER_SIZE)
++		return -EINVAL;
++	/* lbtf_rx() may move the frame two bytes to the back. */
++	skb = dev_alloc_skb(size + NET_IP_ALIGN + 2);
++	if (!skb)
++		return -ENOMEM;
++	skb_reserve(skb, NET_IP_ALIGN);
++	skb_put_data(skb, buffer, size);
++	lbtf_rx(card->priv, skb);
++	return 0;
++}
++
++static int if_sdio_handle_event(struct if_sdio_card *card, const u8 *buffer, unsigned int size)
++{
++	u32 event;
++
++	if (size < 4)
++		return -EINVAL;
++	event = get_unaligned_le32(buffer);
++	if (event & 0xffff0000)		/* transmission feedback, as over USB */
++		lbtf_send_tx_feedback(card->priv, event >> 16 & 0xff, event >> 24);
++	else if (event == LBTF_EVENT_BCN_SENT)
++		lbtf_bcn_sent(card->priv);
++	else
++		lbtf_deb_sdio("unknown event 0x%x\n", event);
++	return 0;
++}
++
++static int if_sdio_card_to_host(struct if_sdio_card *card)
++{
++	unsigned int size, length, type;
++	int ret;
++
++	size = if_sdio_read_u16(card, IF_SDIO_SCRATCH, &ret);
++	if (ret)
++		goto out;
++	length = sdio_align_size(card->func, size);
++	if (size < 4 || length > RX_BUFFER_SIZE) {
++		ret = -EINVAL;
++		goto out;
++	}
++	ret = if_sdio_wait_status(card, IF_SDIO_IO_RDY);
++	if (ret)
++		goto out;
++	ret = sdio_readsb(card->func, card->buffer, card->ioport, length);
++	if (ret)
++		goto out;
++
++	length = get_unaligned_le16(card->buffer);
++	type = get_unaligned_le16(card->buffer + 2);
++	if (length < 4 || length > size) {
++		ret = -EINVAL;
++		goto out;
++	}
++	switch (type) {
++	case MVMS_CMD:
++		ret = if_sdio_handle_cmd(card, card->buffer + 4, length - 4);
++		break;
++	case MVMS_DAT:
++		ret = if_sdio_handle_data(card, card->buffer + 4, length - 4);
++		break;
++	case MVMS_EVENT:
++		ret = if_sdio_handle_event(card, card->buffer + 4, length - 4);
++		break;
++	default:
++		ret = -EINVAL;
++	}
++out:
++	if (ret)
++		dev_err_ratelimited(&card->func->dev,
++				    "cannot fetch a packet of %u bytes: %d\n", size, ret);
++	return ret;
++}
++
++static void if_sdio_interrupt(struct sdio_func *func)
++{
++	struct if_sdio_card *card = sdio_get_drvdata(func);
++	int ret;
++	u8 cause;
++
++	cause = sdio_readb(func, IF_SDIO_H_INT_STATUS, &ret);
++	if (ret || !cause)
++		return;
++	sdio_writeb(func, ~cause, IF_SDIO_H_INT_STATUS, &ret);
++	if (!ret && (cause & IF_SDIO_H_INT_UPLD))
++		if_sdio_card_to_host(card);
++}
++
++/********************************************************************/
++/* Host to card                                                     */
++/********************************************************************/
++
++static void if_sdio_host_to_card_worker(struct work_struct *work)
++{
++	struct if_sdio_card *card = container_of(work, struct if_sdio_card, packet_worker);
++	struct if_sdio_packet *packet;
++	unsigned long flags;
++	int ret;
++
++	while (1) {
++		spin_lock_irqsave(&card->lock, flags);
++		packet = list_first_entry_or_null(&card->packets, struct if_sdio_packet, list);
++		if (packet)
++			list_del(&packet->list);
++		spin_unlock_irqrestore(&card->lock, flags);
++		if (!packet)
++			break;
++
++		sdio_claim_host(card->func);
++		ret = if_sdio_wait_status(card, IF_SDIO_IO_RDY);
++		if (!ret)
++			ret = sdio_writesb(card->func, card->ioport, packet->buffer, packet->nb);
++		sdio_release_host(card->func);
++		if (ret)
++			dev_err_ratelimited(&card->func->dev,
++					    "cannot send a packet: %d\n", ret);
++		kfree(packet);
++	}
++}
++
++/* Called with the driver lock held: only queues the packet. */
++static int if_sdio_host_to_card(struct lbtf_private *priv, u8 type, u8 *payload, u16 nb)
++{
++	struct if_sdio_card *card = priv->card;
++	struct if_sdio_packet *packet;
++	unsigned long flags;
++	unsigned int size;
++
++	size = sdio_align_size(card->func, nb + 4);
++	packet = kzalloc(struct_size(packet, buffer, size), GFP_ATOMIC);
++	if (!packet)
++		return -ENOMEM;
++	packet->nb = size;
++	put_unaligned_le16(nb + 4, packet->buffer);
++	put_unaligned_le16(type, packet->buffer + 2);
++	memcpy(packet->buffer + 4, payload, nb);
++
++	spin_lock_irqsave(&card->lock, flags);
++	list_add_tail(&packet->list, &card->packets);
++	spin_unlock_irqrestore(&card->lock, flags);
++	queue_work(card->workqueue, &card->packet_worker);
++	return 0;
++}
++
++/* sdio_release_irq() waits for a running handler. */
++static void if_sdio_disable(struct if_sdio_card *card)
++{
++	int ret;
++
++	sdio_claim_host(card->func);
++	if (card->irq_claimed) {
++		sdio_writeb(card->func, 0, IF_SDIO_H_INT_MASK, &ret);
++		sdio_release_irq(card->func);
++		card->irq_claimed = false;
++	}
++	sdio_release_host(card->func);
++}
++
++/********************************************************************/
++/* Firmware                                                         */
++/********************************************************************/
++
++#define FW_DL_READY_STATUS (IF_SDIO_IO_RDY | IF_SDIO_DL_RDY)
++
++static int if_sdio_prog_helper(struct if_sdio_card *card, const struct firmware *fw, u8 *chunk)
++{
++	unsigned long timeout;
++	size_t offset = 0;
++	int ret;
++
++	while (offset < fw->size) {
++		size_t size = min_t(size_t, fw->size - offset, 60);
++
++		ret = if_sdio_wait_status(card, FW_DL_READY_STATUS);
++		if (ret)
++			return ret;
++		/* Some platforms need more time between the helper's blocks. */
++		msleep(2);
++		put_unaligned_le32(size, chunk);
++		memcpy(chunk + 4, fw->data + offset, size);
++		ret = sdio_writesb(card->func, card->ioport, chunk, 64);
++		if (ret)
++			return ret;
++		offset += size;
++	}
++
++	/* An empty block marks the end. */
++	memset(chunk, 0, 4);
++	ret = sdio_writesb(card->func, card->ioport, chunk, 64);
++	if (ret)
++		return ret;
++
++	/* The helper runs once it asks for data. */
++	timeout = jiffies + HZ;
++	while (!if_sdio_read_u16(card, IF_SDIO_RD_BASE, &ret)) {
++		if (ret)
++			return ret;
++		if (time_after(jiffies, timeout))
++			return -ETIMEDOUT;
++		msleep(10);
++	}
++	return 0;
++}
++
++static int if_sdio_prog_real(struct if_sdio_card *card, const struct firmware *fw, u8 *chunk)
++{
++	unsigned long timeout;
++	size_t offset = 0;
++	int ret;
++
++	while (offset < fw->size) {
++		size_t wanted;
++
++		ret = if_sdio_wait_status(card, FW_DL_READY_STATUS);
++		if (ret)
++			return ret;
++		wanted = if_sdio_read_u16(card, IF_SDIO_RD_BASE, &ret);
++		if (ret)
++			return ret;
++		if (!wanted || (wanted & 1))	/* gave up, or reports an error */
++			return -EIO;
++		wanted = min(wanted, fw->size - offset);
++		while (wanted) {
++			size_t size = min_t(size_t, wanted, FW_CHUNK_SIZE);
++
++			memcpy(chunk, fw->data + offset, size);
++			ret = sdio_writesb(card->func, card->ioport, chunk, roundup(size, 32));
++			if (ret)
++				return ret;
++			offset += size;
++			wanted -= size;
++		}
++	}
++
++	timeout = jiffies + HZ;
++	while (if_sdio_read_u16(card, IF_SDIO_SCRATCH, &ret) != IF_SDIO_FIRMWARE_OK) {
++		if (ret)
++			return ret;
++		if (time_after(jiffies, timeout))
++			return -ETIMEDOUT;
++		msleep(10);
++	}
++	return 0;
++}
++
++static int if_sdio_prog_firmware(struct lbtf_private *priv)
++{
++	struct if_sdio_card *card = priv->card;
++	struct sdio_func *func = card->func;
++	const struct firmware *helper = NULL, *firmware = NULL;
++	u8 *chunk;
++	int ret;
++
++	card->priv = priv;	/* the interrupt needs it before lbtf_add_card() returns */
++	chunk = kzalloc(FW_CHUNK_SIZE, GFP_KERNEL);
++	if (!chunk)
++		return -ENOMEM;
++	ret = request_firmware(&helper, HELPER_NAME, &func->dev);
++	if (!ret)
++		ret = request_firmware(&firmware, FIRMWARE_NAME, &func->dev);
++	if (ret)
++		goto out;
++
++	sdio_claim_host(func);
++	sdio_writeb(func, 0, IF_SDIO_H_INT_MASK, &ret);
++	if (ret)
++		goto release;
++	/* The top bit can be set without a firmware, see libertas/if_sdio.c. */
++	if (if_sdio_read_u16(card, IF_SDIO_SCRATCH, &ret) & 0x7fff) {
++		dev_err(&func->dev, "a firmware is already running: reset the card first\n");
++		ret = -EBUSY;
++	}
++	if (!ret)
++		ret = sdio_set_block_size(func, 32);
++	if (!ret)
++		ret = if_sdio_prog_helper(card, helper, chunk);
++	if (!ret)
++		ret = if_sdio_prog_real(card, firmware, chunk);
++	if (!ret)
++		ret = sdio_set_block_size(func, IF_SDIO_BLOCK_SIZE);
++	/* Late: the card raises a spurious interrupt before. */
++	if (!ret)
++		ret = sdio_claim_irq(func, if_sdio_interrupt);
++	if (!ret) {
++		card->irq_claimed = true;
++		sdio_writeb(func, 0x0f, IF_SDIO_H_INT_MASK, &ret);
++	}
++release:
++	sdio_release_host(func);
++out:
++	if (ret)
++		dev_err(&func->dev, "cannot start the firmware: %d\n", ret);
++	release_firmware(firmware);
++	release_firmware(helper);
++	kfree(chunk);
++	return ret;
++}
++
++/* After a failed start: nothing may reach the driver's data any more. A new
++ * start needs a reset of the card from outside.
++ */
++static int if_sdio_reset_device(struct lbtf_private *priv)
++{
++	if_sdio_disable(priv->card);
++	return 0;
++}
++
++static const struct lbtf_ops if_sdio_ops = {
++	.hw_host_to_card = if_sdio_host_to_card,
++	.hw_prog_firmware = if_sdio_prog_firmware,
++	.hw_reset_device = if_sdio_reset_device,
++};
++
++/********************************************************************/
++/* Probe and remove                                                 */
++/********************************************************************/
++
++static int if_sdio_enable(struct if_sdio_card *card)
++{
++	struct sdio_func *func = card->func;
++	struct mmc_host *host = func->card->host;
++	int i, ret;
++
++	ret = sdio_enable_func(func);
++	if (ret)
++		return ret;
++	/* With a one-bit bus the 8686 needs the interrupt flag in the CCCR. */
++	if ((host->caps & MMC_CAP_SDIO_IRQ) && host->ios.bus_width == MMC_BUS_WIDTH_1) {
++		u8 reg;
++
++		func->card->quirks |= MMC_QUIRK_LENIENT_FN0;
++		reg = sdio_f0_readb(func, SDIO_CCCR_IF, &ret);
++		if (!ret)
++			sdio_f0_writeb(func, reg | SDIO_BUS_ECSI, SDIO_CCCR_IF, &ret);
++	}
++	for (i = 0; !ret && i < 3; i++)
++		card->ioport |= sdio_readb(func, IF_SDIO_IOPORT + i, &ret) << (8 * i);
++	if (ret)
++		sdio_disable_func(func);
++	return ret;
++}
++
++static void if_sdio_free(struct if_sdio_card *card)
++{
++	struct if_sdio_packet *packet, *next;
++
++	destroy_workqueue(card->workqueue);
++	sdio_claim_host(card->func);
++	sdio_disable_func(card->func);
++	sdio_release_host(card->func);
++	sdio_set_drvdata(card->func, NULL);
++	list_for_each_entry_safe(packet, next, &card->packets, list)
++		kfree(packet);
++	kfree(card->buffer);
++	kfree(card);
++}
++
++static int if_sdio_probe(struct sdio_func *func, const struct sdio_device_id *id)
++{
++	struct if_sdio_card *card;
++	unsigned int model = 0;
++	int i, ret;
++
++	for (i = 0; i < func->card->num_info; i++)
++		if (sscanf(func->card->info[i], "802.11 SDIO ID: %x", &model) == 1 ||
++		    sscanf(func->card->info[i], "ID: %x", &model) == 1)
++			break;
++	if (model != MODEL_8686)
++		return -ENODEV;
++
++	card = kzalloc(sizeof(*card), GFP_KERNEL);
++	if (!card)
++		return -ENOMEM;
++	card->func = func;
++	spin_lock_init(&card->lock);
++	INIT_LIST_HEAD(&card->packets);
++	INIT_WORK(&card->packet_worker, if_sdio_host_to_card_worker);
++	card->buffer = kmalloc(RX_BUFFER_SIZE, GFP_KERNEL);
++	card->workqueue = alloc_workqueue("libertas_tf_sdio", WQ_MEM_RECLAIM, 0);
++	if (!card->buffer || !card->workqueue) {
++		ret = -ENOMEM;
++		goto free;
++	}
++	sdio_set_drvdata(func, card);
++
++	sdio_claim_host(func);
++	ret = if_sdio_enable(card);
++	sdio_release_host(func);
++	if (ret)
++		goto free;
++
++	/* Loads the firmware and reads the MAC address. */
++	if (!lbtf_add_card(card, &func->dev, &if_sdio_ops)) {
++		if_sdio_free(card);
++		return -EIO;
++	}
++	return 0;
++
++free:
++	if (card->workqueue)
++		destroy_workqueue(card->workqueue);
++	kfree(card->buffer);
++	kfree(card);
++	return ret;
++}
++
++static void if_sdio_remove(struct sdio_func *func)
++{
++	struct if_sdio_card *card = sdio_get_drvdata(func);
++
++	if_sdio_disable(card);
++	lbtf_remove_card(card->priv);
++	if_sdio_free(card);
++}
++
++static const struct sdio_device_id if_sdio_ids[] = {
++	{ SDIO_DEVICE(SDIO_VENDOR_ID_MARVELL, SDIO_DEVICE_ID_MARVELL_LIBERTAS) },
++	{ }
++};
++MODULE_DEVICE_TABLE(sdio, if_sdio_ids);
++
++static struct sdio_driver if_sdio_driver = {
++	.name		= "libertas_tf_sdio",
++	.id_table	= if_sdio_ids,
++	.probe		= if_sdio_probe,
++	.remove		= if_sdio_remove,
++};
++module_sdio_driver(if_sdio_driver);
++
++MODULE_DESCRIPTION("Marvell 8686 SDIO WLAN driver for thin firmware");
++MODULE_AUTHOR("Cozybit Inc.");
++MODULE_LICENSE("GPL");
+--- /dev/null
++++ b/drivers/net/wireless/marvell/libertas_tf/if_sdio.h
+@@ -0,0 +1,24 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Registers of the Marvell 8686 SDIO function, from libertas/if_sdio.h.
++ * Copyright 2007 Pierre Ossman */
++#ifndef _LBTF_IF_SDIO_H
++#define _LBTF_IF_SDIO_H
++
++#define IF_SDIO_IOPORT		0x00
++
++#define IF_SDIO_H_INT_MASK	0x04
++#define IF_SDIO_H_INT_STATUS	0x05
++#define   IF_SDIO_H_INT_UPLD	0x01
++
++#define IF_SDIO_RD_BASE		0x10
++
++#define IF_SDIO_STATUS		0x20
++#define   IF_SDIO_IO_RDY	0x08
++#define   IF_SDIO_DL_RDY	0x01
++
++#define IF_SDIO_SCRATCH		0x34
++#define   IF_SDIO_FIRMWARE_OK	0xfedc
++
++#define IF_SDIO_BLOCK_SIZE	256
++
++#endif
+--- a/drivers/net/wireless/marvell/libertas_tf/libertas_tf.h
++++ b/drivers/net/wireless/marvell/libertas_tf/libertas_tf.h
+@@ -236,6 +236,7 @@
+ 
+ 	struct sk_buff *skb_to_tx;
+ 	struct sk_buff *tx_skb;
++	unsigned long tx_start;
+ 
+ 	/** NIC Operation characteristics */
+ 	u16 mac_control;
+--- a/drivers/net/wireless/marvell/libertas_tf/main.c
++++ b/drivers/net/wireless/marvell/libertas_tf/main.c
+@@ -15,6 +15,9 @@
+ /* thinfirm version: 5.132.X.pX */
+ #define LBTF_FW_VER_MIN		0x05840300
+ #define LBTF_FW_VER_MAX		0x0584ffff
++/* thinfirm for SDIO cards: 9.0.7.pX */
++#define LBTF_SDIO_FW_VER_MIN	0x09000700
++#define LBTF_SDIO_FW_VER_MAX	0x090007ff
+ 
+ /* Module parameters */
+ unsigned int lbtf_debug;
+@@ -205,8 +208,14 @@
+ 
+ 	lbtf_deb_enter(LBTF_DEB_MACOPS | LBTF_DEB_TX);
+ 
+-	if ((priv->vif->type == NL80211_IFTYPE_AP) &&
+-	    (!skb_queue_empty(&priv->bc_ps_buf)))
++	/* The firmware takes one frame at a time; its feedback queues this again. */
++	if (priv->tx_skb) {
++		lbtf_deb_leave(LBTF_DEB_MACOPS | LBTF_DEB_TX);
++		return;
++	}
++
++	if (priv->vif && priv->vif->type == NL80211_IFTYPE_AP &&
++	    !skb_queue_empty(&priv->bc_ps_buf))
+ 		skb = skb_dequeue(&priv->bc_ps_buf);
+ 	else if (priv->skb_to_tx) {
+ 		skb = priv->skb_to_tx;
+@@ -238,8 +247,8 @@
+ 	txpd->tx_packet_length = cpu_to_le16(len);
+ 	txpd->tx_packet_location = cpu_to_le32(sizeof(struct txpd));
+ 	lbtf_deb_hex(LBTF_DEB_TX, "TX Data", skb->data, min_t(unsigned int, skb->len, 100));
+-	BUG_ON(priv->tx_skb);
+ 	spin_lock_irq(&priv->driver_lock);
++	priv->tx_start = jiffies;
+ 	priv->tx_skb = skb;
+ 	err = priv->ops->hw_host_to_card(priv, MVMS_DAT, skb->data, skb->len);
+ 	spin_unlock_irq(&priv->driver_lock);
+@@ -262,6 +271,8 @@
+ 	priv->mac_control = CMD_ACT_MAC_RX_ON | CMD_ACT_MAC_TX_ON;
+ 	lbtf_set_mac_control(priv);
+ 	lbtf_set_radio_control(priv);
++	/* The SDIO firmware starts as a full MAC. */
++	lbtf_set_mode(priv, LBTF_PASSIVE_MODE);
+ 
+ 	lbtf_deb_leave(LBTF_DEB_MACOPS);
+ 	return 0;
+@@ -290,6 +301,9 @@
+ 	cancel_work_sync(&priv->tx_work);
+ 	while ((skb = skb_dequeue(&priv->bc_ps_buf)))
+ 		dev_kfree_skb_any(skb);
++	dev_kfree_skb_any(xchg(&priv->tx_skb, NULL));
++	dev_kfree_skb_any(priv->skb_to_tx);
++	priv->skb_to_tx = NULL;
+ 	priv->radioon = RADIO_OFF;
+ 	lbtf_set_radio_control(priv);
+ 
+@@ -423,12 +437,19 @@
+ 	struct sk_buff *beacon;
+ 	lbtf_deb_enter(LBTF_DEB_MACOPS);
+ 
+-	if (changes & (BSS_CHANGED_BEACON | BSS_CHANGED_BEACON_INT)) {
++	if (changes & (BSS_CHANGED_BEACON | BSS_CHANGED_BEACON_INT |
++		       BSS_CHANGED_BEACON_ENABLED)) {
+ 		switch (priv->vif->type) {
+ 		case NL80211_IFTYPE_AP:
+ 		case NL80211_IFTYPE_MESH_POINT:
++			if (!bss_conf->enable_beacon) {
++				lbtf_beacon_ctrl(priv, 0, 0);
++				break;
++			}
+ 			beacon = ieee80211_beacon_get(hw, vif, 0);
+ 			if (beacon) {
++				/* mac80211 reports no BSSID change for an AP. */
++				lbtf_set_bssid(priv, true, vif->addr);
+ 				lbtf_beacon_set(priv, beacon);
+ 				kfree_skb(beacon);
+ 				lbtf_beacon_ctrl(priv, 1,
+@@ -501,6 +522,7 @@
+ 
+ 	if (priv->radioon != RADIO_ON) {
+ 		lbtf_deb_rx("rx before we turned on the radio");
++		dev_kfree_skb_any(skb);
+ 		goto done;
+ 	}
+ 
+@@ -587,6 +609,7 @@
+ 	hw->wiphy->bands[NL80211_BAND_2GHZ] = &priv->band;
+ 	hw->wiphy->interface_modes =
+ 		BIT(NL80211_IFTYPE_STATION) |
++		BIT(NL80211_IFTYPE_AP) |
+ 		BIT(NL80211_IFTYPE_ADHOC);
+ 	skb_queue_head_init(&priv->bc_ps_buf);
+ 
+@@ -605,11 +628,14 @@
+ 
+ 	eth_broadcast_addr(priv->current_addr);
+ 	if (lbtf_update_hw_spec(priv))
+-		goto err_init_adapter;
++		goto err_firmware;
+ 
+-	if (priv->fwrelease < LBTF_FW_VER_MIN ||
+-	    priv->fwrelease > LBTF_FW_VER_MAX) {
+-		goto err_init_adapter;
++	if ((priv->fwrelease < LBTF_FW_VER_MIN ||
++	     priv->fwrelease > LBTF_FW_VER_MAX) &&
++	    (priv->fwrelease < LBTF_SDIO_FW_VER_MIN ||
++	     priv->fwrelease > LBTF_SDIO_FW_VER_MAX)) {
++		dev_err(dmdev, "unsupported firmware 0x%08x\n", priv->fwrelease);
++		goto err_firmware;
+ 	}
+ 
+ 	/* The firmware seems to start with the radio enabled. Turn it
+@@ -618,11 +644,15 @@
+ 	lbtf_set_radio_control(priv);
+ 
+ 	if (ieee80211_register_hw(hw))
+-		goto err_init_adapter;
++		goto err_firmware;
+ 
+ 	dev_info(dmdev, "libertastf: Marvell WLAN 802.11 thinfirm adapter\n");
+ 	goto done;
+ 
++err_firmware:
++	/* The card can still raise interrupts. */
++	priv->ops->hw_reset_device(priv);
++	cancel_work_sync(&priv->cmd_work);
+ err_init_adapter:
+ 	lbtf_free_adapter(priv);
+ 	ieee80211_free_hw(hw);
+@@ -641,11 +671,13 @@
+ 
+ 	lbtf_deb_enter(LBTF_DEB_MAIN);
+ 
++	/* Unregistering stops the interface, which still uses the commands. */
+ 	priv->surpriseremoved = 1;
+-	del_timer(&priv->command_timer);
+-	lbtf_free_adapter(priv);
+-	priv->hw = NULL;
+ 	ieee80211_unregister_hw(hw);
++	timer_shutdown_sync(&priv->command_timer);
++	cancel_work_sync(&priv->cmd_work);
++	cancel_work_sync(&priv->tx_work);
++	lbtf_free_adapter(priv);
+ 	ieee80211_free_hw(hw);
+ 
+ 	lbtf_deb_leave(LBTF_DEB_MAIN);
+@@ -655,8 +687,12 @@
+ 
+ void lbtf_send_tx_feedback(struct lbtf_private *priv, u8 retrycnt, u8 fail)
+ {
+-	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(priv->tx_skb);
++	struct sk_buff *skb = xchg(&priv->tx_skb, NULL);
++	struct ieee80211_tx_info *info;
+ 
++	if (!skb)
++		return;
++	info = IEEE80211_SKB_CB(skb);
+ 	ieee80211_tx_info_clear_status(info);
+ 	/*
+ 	 * Commented out, otherwise we never go beyond 1Mbit/s using mac80211
+@@ -666,9 +702,8 @@
+ 	 */
+ 	if (!(info->flags & IEEE80211_TX_CTL_NO_ACK) && !fail)
+ 		info->flags |= IEEE80211_TX_STAT_ACK;
+-	skb_pull(priv->tx_skb, sizeof(struct txpd));
+-	ieee80211_tx_status_irqsafe(priv->hw, priv->tx_skb);
+-	priv->tx_skb = NULL;
++	skb_pull(skb, sizeof(struct txpd));
++	ieee80211_tx_status_irqsafe(priv->hw, skb);
+ 	if (!priv->skb_to_tx && skb_queue_empty(&priv->bc_ps_buf))
+ 		ieee80211_wake_queues(priv->hw);
+ 	else
+@@ -680,9 +715,15 @@
+ {
+ 	struct sk_buff *skb = NULL;
+ 
+-	if (priv->vif->type != NL80211_IFTYPE_AP)
++	if (!priv->vif || priv->vif->type != NL80211_IFTYPE_AP)
+ 		return;
+ 
++	/* Without the feedback for a frame, sending would stop for good. */
++	if (priv->tx_skb && time_after(jiffies, priv->tx_start + HZ)) {
++		dev_warn_ratelimited(wiphy_dev(priv->hw->wiphy), "no transmission feedback\n");
++		lbtf_send_tx_feedback(priv, 0, 1);
++	}
++
+ 	if (skb_queue_empty(&priv->bc_ps_buf)) {
+ 		bool tx_buff_bc = false;
+ 

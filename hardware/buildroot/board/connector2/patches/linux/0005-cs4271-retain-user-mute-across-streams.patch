@@ -3,7 +3,8 @@ Subject: [PATCH] ASoC: cs4271: retain channel mute across stream transitions
 
 Separate the user's playback switch from ASoC stream mute, which otherwise
 overwrites a restored channel mute when playback opens. Keep stream power
-sequencing and default unmuted playback intact.
+sequencing and default unmuted playback intact. The codec now starts muted:
+the AK4104 on the same bus may play on its own before the first analog stream.
 
 Signed-off-by: Custom Raumfeld firmware project
 ---
@@ -144,3 +145,13 @@ Signed-off-by: Custom Raumfeld firmware project
  	amutec_eq_bmutec = of_property_read_bool(component->dev->of_node,
  						 "cirrus,amuteb-eq-bmutec") ||
  			  of_property_read_bool(component->dev->of_node,
+@@ -596,6 +643,9 @@
+ 		goto err_disable_regulator;
+ 	/* Power-up sequence requires 85 uS */
+ 	udelay(85);
++	/* Muted like after a stream, until the first one starts. */
++	cs4271->stream_muted = true;
++	cs4271_write_mute(cs4271, true, true);
+ 
+ 	if (amutec_eq_bmutec)
+ 		regmap_update_bits(cs4271->regmap, CS4271_MODE2,

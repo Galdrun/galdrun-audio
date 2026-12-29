@@ -24,9 +24,21 @@ endef
 LINUX_POST_PATCH_HOOKS += GALDRUN_CONNECTOR3_LINUX_PATCH
 define GALDRUN_CONNECTOR3_AUDIO_SOURCE
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_RAUMFELD_PATH)/board/connector3/ram/galdrun-connector3-audio.c $(@D)/sound/soc/fsl/galdrun-connector3-audio.c
+	$(INSTALL) -m 0644 $(BR2_EXTERNAL_RAUMFELD_PATH)/board/common/galdrun-outputs.h $(@D)/sound/soc/fsl/galdrun-outputs.h
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_RAUMFELD_PATH)/board/connector3/ram/connector3-pm.c $(BR2_EXTERNAL_RAUMFELD_PATH)/board/connector3/ram/connector3-suspend.S $(@D)/arch/arm/mach-imx/
 endef
 LINUX_PRE_BUILD_HOOKS += GALDRUN_CONNECTOR3_AUDIO_SOURCE
+endif
+
+ifeq ($(BR2_LINUX_KERNEL_INTREE_DTS_NAME),"intel/pxa/pxa300-galdrun-connector1")
+define GALDRUN_CONNECTOR1_LINUX_PATCH
+	$(INSTALL) -m 0644 $(BR2_EXTERNAL_RAUMFELD_PATH)/board/connector1/galdrun-connector1-audio.c $(BR2_EXTERNAL_RAUMFELD_PATH)/board/common/galdrun-outputs.h $(@D)/sound/soc/pxa/
+	grep -q SND_SOC_GALDRUN_CONNECTOR1 $(@D)/sound/soc/pxa/Kconfig || \
+		printf '\nconfig SND_SOC_GALDRUN_CONNECTOR1\n\tbool "Galdrun Connector 1 audio"\n\tdepends on SND_SOC && PXA3xx\n\tselect SND_PXA_SOC_SSP\n\tselect SND_SOC_CS4270\n\tselect SND_SOC_AK4104\n' >> $(@D)/sound/soc/pxa/Kconfig
+	grep -q galdrun-connector1-audio.o $(@D)/sound/soc/pxa/Makefile || \
+		printf '\nobj-$$(CONFIG_SND_SOC_GALDRUN_CONNECTOR1) += galdrun-connector1-audio.o\n' >> $(@D)/sound/soc/pxa/Makefile
+endef
+LINUX_POST_PATCH_HOOKS += GALDRUN_CONNECTOR1_LINUX_PATCH
 endif
 
 # The USB installer's initramfs goes in uncompressed: the XZ kernel compresses it

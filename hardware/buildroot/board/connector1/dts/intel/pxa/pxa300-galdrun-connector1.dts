@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Raumfeld Connector 1 (PXA303), on top of mainline's description of it.
+ * The "compatible" stays: pxa-impedance-matcher picks the DTB by it.
+ */
+#include "pxa300-raumfeld-connector.dts"
+
+/ {
+	/delete-node/ sound;
+
+	/* PCM 0 plays to both outputs, 1 analog, 2 digital (galdrun-connector1-audio.c). */
+	audio {
+		compatible = "galdrun,connector1-audio";
+		audio-cpu = <&ssp_dai0>, <&ssp_dai1>;
+		audio-codec = <&cs4270>, <&ak4104>;
+		io-channels = <&dac 0>;
+		io-channel-names = "clock-tune";
+	};
+};
+
+/* Drives the MAX9485's crystal tuning input. */
+&dac {
+	#io-channel-cells = <1>;
+};
+
+&nand_controller {
+	nand@0 {
+		partitions {
+			/* The live image only reads the flash. partition@0 is read-only in mainline. */
+			partition@a0000 { read-only; };
+			partition@c0000 { read-only; };
+			partition@120000 { read-only; };
+		};
+	};
+};
+
+/* A kernel crash: both blink together. */
+&leds {
+	left { panic-indicator; };
+	right { panic-indicator; };
+};

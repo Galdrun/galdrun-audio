@@ -1,0 +1,12 @@
+{
+  "board": "raumfeld-connector1",
+  "networkSettings": true,
+  "sshSettings": true,
+  "statusLeds": true,
+  "cpuFrequency": true,
+  "cpuDefaultMhz": 624,
+  "hardwareClockControl": "Drift compensator",
+  "dacControls": true,
+  "selectedCardDacControls": true,
+  "resetHardwareVolume": true
+}

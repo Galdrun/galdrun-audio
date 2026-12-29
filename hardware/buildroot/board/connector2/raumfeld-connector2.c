@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Connector 2 clocking derived from Daniel Mack's vendor am33xx-s800.c.
  * Both output codecs share one physical I2S bus; capture uses CS4271.
+ * PCM 0 plays on both, 1 on the CS4271 ("Analog"), 2 on the AK4104 ("Digital"),
+ * named as in galdrun-outputs.h. The McASP allows one of them at a time; ASoC
+ * mutes the CS4271 and switches the AK4104's transmitter off while unused.
  */
 #include <linux/clk.h>
 #include <linux/math64.h>
@@ -13,9 +16,11 @@
 #include <sound/soc.h>
 #include "davinci-mcasp.h"
 
+#define CONNECTOR2_LINKS 3
+
 struct connector2 {
     struct snd_soc_card card;
-    struct snd_soc_dai_link link;
+    struct snd_soc_dai_link links[CONNECTOR2_LINKS];
     struct snd_soc_dai_link_component cpu, platform, codecs[2];
     struct clk_bulk_data clocks[2];
     struct regulator *supply;
@@ -51,9 +56,9 @@ static int connector2_hw_params(struct snd_pcm_substream *substream,
     if (ret)
         goto out;
     ret = snd_soc_dai_set_sysclk(snd_soc_rtd_to_codec(rtd, 0), 0, mclk, SND_SOC_CLOCK_IN);
-    if (ret)
-        goto out;
     /* AK4104 has no MCLK control interface; its sample rate follows I2S. */
+    if (ret && ret != -ENOTSUPP)
+        goto out;
     ret = snd_soc_dai_set_clkdiv(cpu, MCASP_CLKDIV_AUXCLK, 1);
     if (ret)
         goto out;
@@ -120,6 +125,16 @@ static const struct snd_soc_ops connector2_ops = {
     .startup = connector2_startup, .hw_params = connector2_hw_params
 };
 
+/* Without ASoC's codec suffix: the client tells the outputs apart by the name. */
+static int connector2_late_probe(struct snd_soc_card *card)
+{
+    struct snd_soc_pcm_runtime *rtd;
+
+    for_each_card_rtds(card, rtd)
+        strscpy(rtd->pcm->name, rtd->dai_link->name, sizeof(rtd->pcm->name));
+    return 0;
+}
+
 static void connector2_release(void *data)
 {
     struct connector2 *priv = data;
@@ -132,9 +147,10 @@ static void connector2_release(void *data)
 
 static int connector2_probe(struct platform_device *pdev)
 {
+    static const char * const names[CONNECTOR2_LINKS] = { "Analog + Digital", "Analog", "Digital" };
     struct device *dev = &pdev->dev;
     struct connector2 *priv;
-    int ret;
+    int i, ret;
 
     priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
     if (!priv)
@@ -170,23 +186,29 @@ static int connector2_probe(struct platform_device *pdev)
         return -EINVAL;
     priv->codecs[0].dai_name = "cs4271-hifi";
     priv->codecs[1].dai_name = "ak4104-hifi";
-    priv->link.name = "Connector2 I2S";
-    priv->link.stream_name = "Analog + S/PDIF";
-    priv->link.cpus = &priv->cpu;
-    priv->link.num_cpus = 1;
-    priv->link.platforms = &priv->platform;
-    priv->link.num_platforms = 1;
-    priv->link.codecs = priv->codecs;
-    priv->link.num_codecs = 2;
-    priv->link.dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_CBC_CFC;
-    priv->link.symmetric_rate = 1;
-    priv->link.symmetric_sample_bits = 1;
-    priv->link.ops = &connector2_ops;
+    for (i = 0; i < CONNECTOR2_LINKS; i++) {
+        struct snd_soc_dai_link *link = &priv->links[i];
+
+        link->name = names[i];
+        link->stream_name = names[i];
+        link->cpus = &priv->cpu;
+        link->num_cpus = 1;
+        link->platforms = &priv->platform;
+        link->num_platforms = 1;
+        link->codecs = &priv->codecs[i == 2];
+        link->num_codecs = i == 0 ? 2 : 1;
+        link->playback_only = i != 0;
+        link->dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_CBC_CFC;
+        link->symmetric_rate = 1;
+        link->symmetric_sample_bits = 1;
+        link->ops = &connector2_ops;
+    }
     priv->card.owner = THIS_MODULE;
     priv->card.dev = dev;
     priv->card.name = "Connector2";
-    priv->card.dai_link = &priv->link;
-    priv->card.num_links = 1;
+    priv->card.dai_link = priv->links;
+    priv->card.num_links = CONNECTOR2_LINKS;
+    priv->card.late_probe = connector2_late_probe;
     priv->card.controls = connector2_controls;
     priv->card.num_controls = ARRAY_SIZE(connector2_controls);
     snd_soc_card_set_drvdata(&priv->card, priv);

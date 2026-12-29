@@ -27,7 +27,7 @@ find "$work/external/board" -type f -name '*.sh' -exec chmod 755 {} +
 export RAUMFELD_PROJECT_DIR="$project"
 for board in "$@"; do
     export RAUMFELD_BOARD="$board"
-    if [[ $board == connector2 ]]; then
+    if [[ $board == connector[12] ]]; then
         # The Pi tarball and firmware use their own pinned hashes in board/rpi/patches.
         mkdir -p "$project/downloads/linux"
         kernel_archive=linux-6.12.112.tar.xz
@@ -96,6 +96,8 @@ for board in "$@"; do
     cp -a "$output/images/." "$project/output/$board/"
     if [[ $board == connector2 ]]; then
         python3 "$project/scripts/build-usb-installer.py" "$work" "$jobs"
+    elif [[ $board == connector1 ]]; then
+        python3 "$project/scripts/build-connector1-live.py" "$work" "$jobs"
     fi
     printf 'Firmware exported: %s/output/%s\n' "$project" "$board"
 done

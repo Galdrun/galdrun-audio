@@ -1,1 +1,2 @@
 # Board selection uses the standard Buildroot defconfigs directory.
+source "$BR2_EXTERNAL_RAUMFELD_PATH/package/pxa-impedance-matcher/Config.in"

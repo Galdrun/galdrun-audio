@@ -19,7 +19,7 @@ Docs (large, grep headings): `docs/hardware/connector3.md` (top notice first; "R
 - [hw] MTD: 0 bootloader 8 MiB, 1 env, 2 constants, 3 factory settings 128 MiB, 4 FIT 12 MiB, 5 rootfs 363 MiB (UBI `RootFS` 768 LEBs + `GaldrunSettings` 128 LEBs at `/settings`). Only MTD4/MTD5 written by Galdrun
 - [hw] Wi-Fi+BT Marvell 88W8897 PCIe (`mwifiex`, firmware `/lib/firmware/mrvl/pcie8897_uapsta.bin`); BT is H4 UART5 `ttymxc4` 3 Mbit/s RTS/CTS
 - [hw] Front-panel MCU on UART3 `/dev/ttymxc2` 115200: buttons (9 touch controls), LEDs, volume/mute, sample-rate setup. Service `board/connector3/ram/mcu-buttons.cpp`, socket `/run/galdrun-connector3-mcu.sock`; console UART `ttymxc0` (COM5 CP210x on host)
-- [hw] Audio: ASoC driver `board/connector3/ram/galdrun-connector3-audio.c`; one PCM "Analog + Digital" drives SAI1 (RCA) + SAI2 (TOSLINK) from one buffer; `Drift compensator` ±500 ppm; MCU volume affects RCA only
+- [hw] Audio: ASoC driver `board/connector3/ram/galdrun-connector3-audio.c`; DEV=0 "Analog + Digital" (default) drives SAI1 (RCA) + SAI2 (TOSLINK) from one buffer; since 2026-12-29 also DEV=1 "Analog" and DEV=2 "Digital" (`board/common/galdrun-outputs.h`, shared with Connector 1; compiled, not yet run on a device); `Drift compensator` ±500 ppm; MCU volume affects RCA only
 - [hw] CPU 792/996 MHz exposed; image ships `CPU_MHZ=792` (996 kept closed box ~70 °C)
 
 ## Boot / install

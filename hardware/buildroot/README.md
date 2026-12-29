@@ -297,7 +297,7 @@ The board capability file enables these settings in the client page and ServerGu
   `board/common/patches/bluez5_utils` patches for that, else Android turns
   absolute volume off for the device.
 - **Audio formats:** stereo 22.05, 32, 44.1, 48, 88.2, 96, 176.4 and 192 kHz, 16 or 24
-  bits in a 32-bit container. Analog and S/PDIF outputs share one PCM.
+  bits in a 32-bit container. Outputs: "Analog + Digital" (default), "Analog" or "Digital".
 - **DAC controls:** the CS4271 mixer controls (volume, mute, filters, de-emphasis,
   soft ramp, channel routing, ...) are editable, saved atomically in
   `/etc/galdrun-dac.json`, and can be reset to the driver defaults.
@@ -353,9 +353,10 @@ at the factory's 720 MHz. The TI wakeup Cortex-M3 firmware is built into the ker
 Wi-Fi firmware comes from Buildroot's `linux-firmware` package; see
 [board/connector2/firmware/README.md](board/connector2/firmware/README.md).
 
-The ASoC machine driver (`board/connector2/raumfeld-connector2.c`) exposes **one
-stereo PCM** for the shared I2S bus of analog and digital outputs, plus CS4271
-capture. Both outputs therefore run at the same rate. It selects the 22.5792 or
+The ASoC machine driver (`board/connector2/raumfeld-connector2.c`) exposes **three
+stereo PCMs** for the shared I2S bus: `DEV=0` "Analog + Digital" (with CS4271
+capture), `DEV=1` "Analog", `DEV=2` "Digital". Only one plays at a time; the unused
+output is muted (CS4271) or switched off (AK4104). It selects the 22.5792 or
 24.576 MHz clock family with 32-bit slots and keeps both Si5351 clocks running,
 which reduced start/stop clicks.
 
@@ -365,7 +366,7 @@ Kernel patches (`board/connector2/patches/linux/`):
 2. CS4271: read the mute property spelled by the current binding.
 3. ALSA: preserve driver timestamps in the 32-bit status conversion.
 4. CS4271: expose output mixing controls.
-5. CS4271: keep a user mute across streams.
+5. CS4271: keep a user mute across streams; start muted.
 6. ti-sysc: leave the AM335x system timers to the clocksource (fixes resume).
 
 ```sh

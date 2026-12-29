@@ -27,13 +27,16 @@ of its zone.
 | `windows-x64` | Windows 10/11, 64-bit |
 | `linux-x64` | 64-bit Intel/AMD Linux |
 | `linux-x86` | 32-bit Intel/AMD Linux |
+| `linux-armv5` | Raumfeld Connector 1 only (soft-float, experimental) |
 | `linux-armv6` | Raspberry Pi 1, Zero, Zero W |
 | `linux-armv7` | Raspberry Pi 2, or any newer Pi with a 32-bit OS |
 | `linux-armv8` | Raspberry Pi 3, 4, 5, Zero 2 W with a 64-bit OS |
 | `linux-armv9` | ARMv9 boards with a 64-bit OS (no current Pi needs this) |
 | `esp32-a1s` | ESP32-A1S audio kit (ES8388 codec) |
 | `esp32-s31-coreboard` | ESP32-S31-Function-CoreBoard-1 (ES8311 mono codec, Bluetooth from phones or to headphones) |
+| `connector1` | Teufel Raumfeld Connector 1, as a complete firmware |
 | `connector2` | Teufel Raumfeld Connector 2, as a complete firmware |
+| `connector3` | Teufel Raumfeld Streamer, as a complete firmware |
 
 Pick a Linux target by the **installed OS**, not only the CPU: a 64-bit build
 does not run on a 32-bit Raspberry Pi OS. Linux clients need ALSA

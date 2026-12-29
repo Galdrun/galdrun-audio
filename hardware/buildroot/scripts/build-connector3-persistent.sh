@@ -25,6 +25,7 @@ cp "$ram/build/linux-6.12.112/.config" "$linux/.config"
 # Refresh the PM source even when the qualified audio RAM cache is reused.
 install -m 0644 "$board/../ram/connector3-pm.c" "$linux/arch/arm/mach-imx/connector3-pm.c"
 install -m 0644 "$board/../ram/galdrun-connector3-audio.c" "$linux/sound/soc/fsl/galdrun-connector3-audio.c"
+install -m 0644 "$board/../../common/galdrun-outputs.h" "$linux/sound/soc/fsl/galdrun-outputs.h"
 # Migrate older caches away from the retired PCIe retention experiment.
 python3 - "$linux/drivers/pci/controller/dwc/pci-imx6.c" <<'PY'
 from pathlib import Path

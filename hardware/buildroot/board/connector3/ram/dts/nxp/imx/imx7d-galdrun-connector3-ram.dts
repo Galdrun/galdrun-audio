@@ -55,9 +55,9 @@
         #sound-dai-cells = <0>;
     };
 
-    /* One PCM, "Analog + Digital" (like Connector 2): SAI1 feeds the RCA DAC,
-     * SAI2 (the vendor's "spdif out" link) the TOSLINK transmitter, both from
-     * the same buffer (galdrun-connector3-audio.c). */
+    /* SAI1 feeds the RCA DAC, SAI2 (the vendor's "spdif out" link) the TOSLINK
+     * transmitter. PCM 0 plays to both, 1 analog, 2 digital
+     * (board/common/galdrun-outputs.h). */
     sound {
         compatible = "galdrun,connector3-audio";
         audio-cpu = <&sai1>, <&sai2>;

@@ -1,0 +1,176 @@
+ASoC: pxa-ssp, cs4270, ak4104: 24 bits in 32-bit words
+
+The codecs take 24 bits left-aligned in an I2S slot of 32, and nothing plays the
+rest. pxa-ssp's own 32-bit setting does not work with an external clock of 256
+times the rate: half the bit clock and frames of 33 bits. Two 32-bit slots in
+network mode are right. Measured on a Connector 1, with the CS4270's ADC on the
+same clocks (24 bits, left first, as with 16 bits) and in the port's loopback
+(300 of 300 starts with the first word left, half of them without the silence).
+
+--- a/sound/soc/codecs/cs4270.c
++++ b/sound/soc/codecs/cs4270.c
+@@ -480,7 +480,8 @@
+ 		.rates = SNDRV_PCM_RATE_CONTINUOUS,
+ 		.rate_min = 4000,
+ 		.rate_max = 216000,
+-		.formats = CS4270_FORMATS,
++		.formats = CS4270_FORMATS | SNDRV_PCM_FMTBIT_S32_LE,
++		.sig_bits = 24,
+ 	},
+ 	.capture = {
+ 		.stream_name = "Capture",
+--- a/sound/soc/codecs/ak4104.c
++++ b/sound/soc/codecs/ak4104.c
+@@ -165,7 +165,9 @@
+ 			 SNDRV_PCM_RATE_176400 | SNDRV_PCM_RATE_192000,
+ 		.formats = SNDRV_PCM_FMTBIT_S16_LE  |
+ 			   SNDRV_PCM_FMTBIT_S24_3LE |
+-			   SNDRV_PCM_FMTBIT_S24_LE
++			   SNDRV_PCM_FMTBIT_S24_LE |
++			   SNDRV_PCM_FMTBIT_S32_LE,
++		.sig_bits = 24,
+ 	},
+ 	.ops = &ak4101_dai_ops,
+ };
+--- a/sound/soc/pxa/pxa-ssp.c
++++ b/sound/soc/pxa/pxa-ssp.c
+@@ -42,6 +42,7 @@
+ 	unsigned int sysclk;
+ 	unsigned int dai_fmt;
+ 	unsigned int configured_dai_fmt;
++	bool two_slots; /* I2S with 32 bits per channel, see hw_params() */
+ #ifdef CONFIG_PM
+ 	uint32_t	cr0;
+ 	uint32_t	cr1;
+@@ -541,6 +542,8 @@
+ 	struct snd_dmaengine_dai_dma_data *dma_data;
+ 	int rate = params_rate(params);
+ 	int bclk = rate * chn * (width / 8);
++	bool two_slots = ssp->type == PXA3xx_SSP && width == 32 && chn == 2 &&
++		(priv->dai_fmt & SND_SOC_DAIFMT_FORMAT_MASK) == SND_SOC_DAIFMT_I2S;
+ 	int ret;
+ 
+ 	dma_data = snd_soc_dai_get_dma_data(cpu_dai, substream);
+@@ -557,12 +560,24 @@
+ 	if (pxa_ssp_read_reg(ssp, SSCR0) & SSCR0_SSE)
+ 		return 0;
+ 
++	/* Two slots change what pxa_ssp_configure_dai_fmt() sets. */
++	if (priv->two_slots) {
++		priv->configured_dai_fmt = -1;
++		pxa_ssp_write_reg(ssp, SSCR0, pxa_ssp_read_reg(ssp, SSCR0) &
++				  ~(SSCR0_MOD | SSCR0_SlotsPerFrm(8)));
++		pxa_ssp_write_reg(ssp, SSTSA, 0);
++		pxa_ssp_write_reg(ssp, SSRSA, 0);
++		ttsa = 0;
++	}
++	priv->two_slots = two_slots;
++
+ 	ret = pxa_ssp_configure_dai_fmt(priv);
+ 	if (ret < 0)
+ 		return ret;
+ 
+ 	/* clear selected SSP bits */
+-	sscr0 = pxa_ssp_read_reg(ssp, SSCR0) & ~(SSCR0_DSS | SSCR0_EDSS);
++	sscr0 = pxa_ssp_read_reg(ssp, SSCR0) &
++		~(SSCR0_DSS | SSCR0_EDSS | SSCR0_FPCKE);
+ 
+ 	/* bit size */
+ 	switch (params_format(params)) {
+@@ -617,14 +632,29 @@
+ 		 * are not active. Instead, the SCR bits in SSCR0 can be used
+ 		 * to divide the clock.
+ 		 */
+-		pxa_ssp_set_scr(ssp, bclk / rate);
++		pxa_ssp_set_scr(ssp, two_slots ? priv->sysclk / (rate * 64) :
++						 bclk / rate);
+ 	}
+ 
+ 	switch (priv->dai_fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
+ 	case SND_SOC_DAIFMT_I2S:
+-	       sspsp = pxa_ssp_read_reg(ssp, SSPSP);
+-
+-		if (((priv->sysclk / bclk) == 64) && (width == 16)) {
++		sspsp = pxa_ssp_read_reg(ssp, SSPSP) &
++			(SSPSP_SFRMP | SSPSP_SCMODE(3));
++
++		if (two_slots) {
++			/* One frame of two 32-bit slots, LRCLK low for the
++			 * first (left) one. FSRT starts the frame with the
++			 * last bit of the one before: I2S data follows LRCLK
++			 * by one BCLK.
++			 */
++			sspsp ^= SSPSP_SFRMP;
++			sspsp |= SSPSP_FSRT | SSPSP_SFRMWDTH(32);
++			pxa_ssp_write_reg(ssp, SSCR0,
++					  pxa_ssp_read_reg(ssp, SSCR0) |
++					  SSCR0_MOD | SSCR0_SlotsPerFrm(2));
++			pxa_ssp_write_reg(ssp, SSTSA, 3);
++			pxa_ssp_write_reg(ssp, SSRSA, 3);
++		} else if (((priv->sysclk / bclk) == 64) && (width == 16)) {
+ 			/* This is a special case where the bitclk is 64fs
+ 			 * and we're not dealing with 2*32 bits of audio
+ 			 * samples.
+@@ -704,6 +734,40 @@
+ 	}
+ }
+ 
++/* With slots the port's clocks run without data, and a word takes the next slot
++ * whichever it is: left and right would be swapped at random. The first words
++ * after the enable take the first frame, so write silence until the DMA is
++ * there: four frames, half the FIFO. Interrupts are off here.
++ */
++static void pxa_ssp_start_two_slots(struct ssp_device *ssp)
++{
++	u32 sscr0 = pxa_ssp_read_reg(ssp, SSCR0) & ~SSCR0_SSE;
++	u32 sscr1 = pxa_ssp_read_reg(ssp, SSCR1) & ~SSCR1_TSRE;
++	int i;
++
++	pxa_ssp_write_reg(ssp, SSCR0, sscr0);
++	pxa_ssp_write_reg(ssp, SSCR1, sscr1);
++	pxa_ssp_write_reg(ssp, SSSR, pxa_ssp_read_reg(ssp, SSSR));
++	pxa_ssp_write_reg(ssp, SSCR0, sscr0 | SSCR0_SSE);
++	for (i = 0; i < 8; i++)
++		pxa_ssp_write_reg(ssp, SSDR, 0);
++	pxa_ssp_write_reg(ssp, SSCR1, sscr1 | SSCR1_TSRE);
++}
++
++/* Without this a stream could not change its format: hw_params() leaves an
++ * enabled port alone, and a stopped one stays enabled.
++ */
++static int pxa_ssp_hw_free(struct snd_pcm_substream *substream,
++			   struct snd_soc_dai *cpu_dai)
++{
++	struct ssp_priv *priv = snd_soc_dai_get_drvdata(cpu_dai);
++	struct ssp_device *ssp = priv->ssp;
++
++	if (!(pxa_ssp_read_reg(ssp, SSCR1) & (SSCR1_TSRE | SSCR1_RSRE)))
++		pxa_ssp_disable(ssp);
++	return 0;
++}
++
+ static int pxa_ssp_trigger(struct snd_pcm_substream *substream, int cmd,
+ 			   struct snd_soc_dai *cpu_dai)
+ {
+@@ -711,6 +775,13 @@
+ 	struct ssp_priv *priv = snd_soc_dai_get_drvdata(cpu_dai);
+ 	struct ssp_device *ssp = priv->ssp;
+ 	int val;
++
++	if (priv->two_slots && substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++	    (cmd == SNDRV_PCM_TRIGGER_START ||
++	     cmd == SNDRV_PCM_TRIGGER_PAUSE_RELEASE)) {
++		pxa_ssp_start_two_slots(ssp);
++		return 0;
++	}
+ 
+ 	switch (cmd) {
+ 	case SNDRV_PCM_TRIGGER_RESUME:
+@@ -816,6 +887,7 @@
+ 	.shutdown	= pxa_ssp_shutdown,
+ 	.trigger	= pxa_ssp_trigger,
+ 	.hw_params	= pxa_ssp_hw_params,
++	.hw_free	= pxa_ssp_hw_free,
+ 	.set_sysclk	= pxa_ssp_set_dai_sysclk,
+ 	.set_fmt	= pxa_ssp_set_dai_fmt,
+ 	.set_tdm_slot	= pxa_ssp_set_dai_tdm_slot,

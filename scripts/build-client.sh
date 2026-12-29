@@ -13,6 +13,9 @@
 #   all (default)  linux, esp32, connector2, rpi1, rpi3, rpi4 and rpi5
 #   linux          linux-x86 linux-x64 linux-armv6 linux-armv7 linux-armv8 linux-armv9
 #   esp32          esp32-a1s esp32-s3-devkitc esp32-s31-coreboard
+#   linux-armv5    soft-float ARMv5 client, only for Raumfeld Connector 1; not in "linux"
+#   connector1     Raumfeld Connector 1 live USB image with the linux-armv5 client; not
+#                  in "all": it installs nothing
 #   connector2     Raumfeld Connector 2 firmware with the linux-armv6 client
 #   connector3     Raumfeld Connector 3 / Teufel Streamer firmware with the linux-armv7
 #                  client; not in "all": needs hardware/buildroot/private/connector3.
@@ -28,7 +31,7 @@
 #   ESP-IDF v6.1.1                     the same way, for the esp32-s31 boards only
 #   Buildroot and package sources      hardware/buildroot/downloads, build tree in ~/.cache/raumfeld-buildroot
 # Results go to releases/client/<target>, the Connector USB images to
-# releases/client/raumfeld/connector2 and .../connector3. Stops at the first failure.
+# releases/client/raumfeld/connector1, .../connector2 and .../connector3. Stops at the first failure.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 . "$root/scripts/setup/linux.sh"
@@ -44,7 +47,7 @@ for name in "$@"; do
         all) targets+=("${linux_targets[@]}" "${esp32_targets[@]}" connector2 rpi1 rpi3 rpi4 rpi5) ;;
         linux) targets+=("${linux_targets[@]}") ;;
         esp32) targets+=("${esp32_targets[@]}") ;;
-        linux-x86|linux-x64|linux-armv[6-9]|esp32-a1s|esp32-s3-devkitc|esp32-s31-coreboard|connector2|connector3|rpi1|rpi3|rpi4|rpi5) targets+=("$name") ;;
+        linux-x86|linux-x64|linux-armv[5-9]|esp32-a1s|esp32-s3-devkitc|esp32-s31-coreboard|connector1|connector2|connector3|rpi1|rpi3|rpi4|rpi5) targets+=("$name") ;;
         windows|windows-x64) die "$name needs Windows: run scripts\build-client.ps1 there." ;;
         *) die "Unknown target: $name (see the top of $0)" ;;
     esac
@@ -117,6 +120,20 @@ export_kernel() {
     mkdir -p "$root/releases/kernel"
     rm -f "$root/releases/kernel/galdrun-kernel-v"*"-$2.tar.gz"
     cp "$1/galdrun-kernel-v"*"-$2.tar.gz" "$root/releases/kernel/"
+}
+
+build_connector1() {
+    build_linux linux-armv5
+    bash "$root/hardware/buildroot/build.sh" connector1
+    local legal="${RAUMFELD_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/raumfeld-buildroot}/connector1/legal-info"
+    local release="$root/releases/client/raumfeld/connector1"
+    mkdir -p "$release"
+    # README.md in the release folder is maintained by hand and left alone.
+    cp "$root/hardware/buildroot/output/connector1/live/connect.img" "$release/"
+    cp "$root/hardware/buildroot/output/connector1/live/manifest.json" "$release/live-manifest.json"
+    rm -rf "$release/licenses"
+    cp -r "$legal/licenses" "$release/"
+    cp "$legal/manifest.csv" "$release/licenses/"
 }
 
 build_connector2() {
@@ -194,6 +211,7 @@ for target in "${targets[@]}"; do
     case $target in
         linux-*) build_linux "$target" ;;
         esp32-*) build_esp32 "$target" ;;
+        connector1) build_connector1 ;;
         connector2) build_connector2 ;;
         connector3) build_connector3 ;;
         rpi1|rpi3|rpi4|rpi5) build_rpi "$target" ;;

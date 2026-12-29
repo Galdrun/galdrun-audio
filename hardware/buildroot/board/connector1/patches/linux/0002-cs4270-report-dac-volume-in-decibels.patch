@@ -1,0 +1,31 @@
+ASoC: cs4270: report the DAC volume in decibels
+
+Without a dB scale the client guesses: it set -42 dB where -20 dB was asked.
+CS4270 datasheet, DAC volume control: 0.5 dB per step, 0 to -127.5 dB.
+
+--- a/sound/soc/codecs/cs4270.c
++++ b/sound/soc/codecs/cs4270.c
+@@ -27,6 +27,7 @@
+ #include <sound/core.h>
+ #include <sound/soc.h>
+ #include <sound/initval.h>
++#include <sound/tlv.h>
+ #include <linux/i2c.h>
+ #include <linux/delay.h>
+ #include <linux/regulator/consumer.h>
+@@ -444,10 +445,13 @@
+ 	return snd_soc_put_volsw(kcontrol, ucontrol);
+ }
+ 
++/* 0.5 dB per step, down to -127.5 dB */
++static const DECLARE_TLV_DB_SCALE(cs4270_dac_tlv, -12750, 50, 0);
++
+ /* A list of non-DAPM controls that the CS4270 supports */
+ static const struct snd_kcontrol_new cs4270_snd_controls[] = {
+-	SOC_DOUBLE_R("Master Playback Volume",
+-		CS4270_VOLA, CS4270_VOLB, 0, 0xFF, 1),
++	SOC_DOUBLE_R_TLV("Master Playback Volume",
++		CS4270_VOLA, CS4270_VOLB, 0, 0xFF, 1, cs4270_dac_tlv),
+ 	SOC_SINGLE("Digital Sidetone Switch", CS4270_FORMAT, 5, 1, 0),
+ 	SOC_SINGLE("Soft Ramp Switch", CS4270_TRANS, 6, 1, 0),
+ 	SOC_SINGLE("Zero Cross Switch", CS4270_TRANS, 5, 1, 0),

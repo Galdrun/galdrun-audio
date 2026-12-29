@@ -1,0 +1,79 @@
+cpufreq: pxa3xx: start from a known speed
+
+Seen on a Raumfeld Connector 1 (PXA303): the cycle counter runs at 104 MHz while
+ACSR reads as 312 MHz. The first speed change then scaled loops_per_jiffy from
+312 MHz and udelay() became three times too short. Also lists the speeds in sysfs
+(scaling_available_frequencies, needed by the client's CPU page) and drops a debug
+message printed on every read of the speed.
+
+The speed reported is the one set last: the "core" clock it was read from is not
+registered (clk core: "must implement .determine_rate"), which made the driver
+fail with "->get() failed", and its rate would be the bootloader's, cached.
+
+--- a/drivers/cpufreq/pxa3xx-cpufreq.c
++++ b/drivers/cpufreq/pxa3xx-cpufreq.c
+@@ -8,6 +8,7 @@
+ #include <linux/sched.h>
+ #include <linux/init.h>
+ #include <linux/cpufreq.h>
++#include <linux/delay.h>
+ #include <linux/soc/pxa/cpu.h>
+ #include <linux/clk/pxa.h>
+ #include <linux/slab.h>
+@@ -102,6 +103,7 @@
+ 
+ static unsigned int pxa3xx_freqs_num;
+ static struct pxa3xx_freq_info *pxa3xx_freqs;
++static unsigned int pxa3xx_current_khz;
+ static struct cpufreq_frequency_table *pxa3xx_freqs_table;
+ 
+ static int setup_freqs_table(struct cpufreq_policy *policy,
+@@ -159,7 +161,7 @@
+ 
+ static unsigned int pxa3xx_cpufreq_get(unsigned int cpu)
+ {
+-	return pxa3xx_get_clk_frequency_khz(0);
++	return pxa3xx_current_khz;
+ }
+ 
+ static int pxa3xx_cpufreq_set(struct cpufreq_policy *policy, unsigned int index)
+@@ -175,6 +177,7 @@
+ 	local_irq_save(flags);
+ 	__update_core_freq(next);
+ 	__update_bus_freq(next);
++	pxa3xx_current_khz = next->cpufreq_mhz * 1000;
+ 	local_irq_restore(flags);
+ 
+ 	return 0;
+@@ -203,6 +206,13 @@
+ 		return ret;
+ 	}
+ 
++	/* The bootloader may have set up a speed in ACCR that the core never took:
++	 * it runs at 104 MHz while ACSR reads as 312 MHz. Start from a known speed
++	 * (208 MHz, at the lowest voltage), with the delay loop, calibrated before
++	 * at the real speed, to match: two cycles a loop. */
++	pxa3xx_cpufreq_set(policy, 1);
++	loops_per_jiffy = pxa3xx_freqs[1].cpufreq_mhz * 1000000UL / HZ / 2;
++
+ 	pr_info("CPUFREQ support for PXA3xx initialized\n");
+ 	return 0;
+ }
+@@ -214,6 +224,7 @@
+ 	.init		= pxa3xx_cpufreq_init,
+ 	.get		= pxa3xx_cpufreq_get,
+ 	.name		= "pxa3xx-cpufreq",
++	.attr		= cpufreq_generic_attr,
+ };
+ 
+ static int __init cpufreq_init(void)
+--- a/drivers/clk/pxa/clk-pxa3xx.c
++++ b/drivers/clk/pxa/clk-pxa3xx.c
+@@ -357,7 +357,6 @@
+ 	__asm__ __volatile__("mrc\tp14, 0, %0, c6, c0, 0" : "=r"(xclkcfg));
+ 	t = xclkcfg & 0x1;
+ 
+-	pr_info("RJK: parent_rate=%lu, xl=%u, xn=%u\n", parent_rate, xl, xn);
+ 	return t ? parent_rate * xl * xn : parent_rate * xl;
+ }
+ PARENTS(clk_pxa3xx_cpll) = { "osc_13mhz" };

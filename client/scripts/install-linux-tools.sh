@@ -20,6 +20,25 @@ download_toolchain() {
 download_toolchain armv6-rpi-linux-gnueabihf 0eca5ddfdba1fa7c36c1c23b5976b895184c81dcf59c2017bec66c08814c7132
 download_toolchain aarch64-rpi3-linux-gnu f6fa1e871f6ba7182ebc1de6b3d3cef5a28977becc45214fc02890d242e1cdde
 
+# ARMv5 soft-float (Raumfeld Connector 1): the toolchain of its Buildroot firmware.
+armv5=arm-buildroot-linux-gnueabi
+if [[ ! -x "$tools/x-tools/$armv5/bin/$armv5-g++" ]]; then
+    archive=armv5-eabi--glibc--stable-2024.05-1.tar.xz
+    curl --fail --location --retry 3 -o "$archive" \
+        "https://toolchains.bootlin.com/downloads/releases/toolchains/armv5-eabi/tarballs/$archive"
+    printf '%s  %s\n' 13f2bea0b06fe560fe60d199cd9d3fb1f20e2335bcc79b90c5130c3916a3ed92 "$archive" | sha256sum --check
+    rm -rf "$tools/x-tools/$armv5.part"
+    mkdir "$tools/x-tools/$armv5.part"
+    tar -xJf "$archive" -C "$tools/x-tools/$armv5.part" --strip-components=1
+    mv "$tools/x-tools/$armv5.part" "$tools/x-tools/$armv5"
+    "$tools/x-tools/$armv5/relocate-sdk.sh"
+fi
+# Bootlin leaves out GCC's license texts, which travel with the client; they are
+# the same for every GCC with this runtime exception. Read-only, hence -f.
+mkdir -p "$tools/x-tools/$armv5/share/licenses/gcc"
+cp -f "$tools/x-tools/armv6-rpi-linux-gnueabihf/share/licenses/gcc/"{COPYING3,COPYING.RUNTIME} \
+    "$tools/x-tools/$armv5/share/licenses/gcc/"
+
 # Preserve GPIO v2 support even though the toolchain's baseline headers are Linux 5.4.
 if [[ ! -f "$tools/include/linux/gpio.h" ]]; then
     curl --fail --location --retry 3 -o "$tools/include/linux/gpio.h" \
@@ -33,12 +52,16 @@ if [[ ! -d alsa-lib-1.2.4 ]]; then
     tar -xjf alsa-lib-1.2.4.tar.bz2
 fi
 
-for target in x86 armv6 armv7 armv8 armv9; do
+for target in x86 armv5 armv6 armv7 armv8 armv9; do
     # Already built: running this script again only fills in what is missing.
     [[ -f "$tools/alsa/$target/lib/libasound.so" ]] && continue
     flags=""
     case "$target" in
         x86) triplet=i686-linux-gnu; compiler="$triplet-gcc" ;;
+        armv5)
+            triplet=arm-buildroot-linux-gnueabi
+            compiler="$tools/x-tools/$triplet/bin/$triplet-gcc"
+            flags="-march=armv5te -mfloat-abi=soft" ;;
         armv6|armv7)
             triplet=armv6-rpi-linux-gnueabihf
             compiler="$tools/x-tools/$triplet/bin/$triplet-gcc"

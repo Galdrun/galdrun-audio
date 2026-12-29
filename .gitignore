@@ -16,6 +16,7 @@
 # Build exports; binaries go to GitHub Releases. Only hand-written READMEs are tracked.
 /releases/**
 !/releases/**/
+!/releases/client/raumfeld/connector1/README.md
 !/releases/client/raumfeld/connector2/README.md
 !/releases/client/raumfeld/connector3/README.md
 

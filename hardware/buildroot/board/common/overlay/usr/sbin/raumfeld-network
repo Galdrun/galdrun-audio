@@ -13,6 +13,7 @@ wifi_dhcp_pid=
 station_running=0
 static_eth=0
 ap_seconds=0
+ap_failures=0
 scan_pid=
 waited=0
 eth_wait=0
@@ -74,6 +75,17 @@ apply_eth_speed() {
     esac
     ethtool "$@" || log 'Failed to apply Ethernet speed'
 }
+# Only on boards whose radio needs another firmware for the hotspot (Connector 1).
+wifi_mode_command=/usr/sbin/raumfeld-wifi-mode
+wifi_mode() {
+    [ -x "$wifi_mode_command" ] || return 0
+    if [ -n "$scan_pid" ]; then wait "$scan_pid" 2>/dev/null || :; scan_pid=; fi
+    result=0
+    "$wifi_mode_command" "$1" || { log "Cannot switch the Wi-Fi radio to $1"; result=1; }
+    wifi=$(select_wifi)
+    printf '%s\n' "$wifi" > "$state/interface"
+    return "$result"
+}
 settings_checksum() { cksum < /etc/galdrun-network.conf 2>/dev/null || echo missing; }
 address() { ip -4 -o addr show dev "$1" scope global 2>/dev/null; }
 choose_wifi() {
@@ -106,7 +118,7 @@ refresh_wifi() {
         rm -f "$state/ap-supported"
         if [ -n "$wifi" ]; then
             phy=$(cat "/sys/class/net/$wifi/phy80211/name" 2>/dev/null || :)
-            if [ -n "$phy" ] && iw phy "$phy" info | grep -q '^[[:space:]]*\* AP$'; then
+            if [ -x "$wifi_mode_command" ] || { [ -n "$phy" ] && iw phy "$phy" info | grep -q '^[[:space:]]*\* AP$'; }; then
                 echo 1 > "$state/ap-supported"
             elif [ -n "$phy" ]; then
                 echo 0 > "$state/ap-supported"
@@ -174,6 +186,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 start_station() {
+    wifi_mode station || return 1
     choose_wifi || return 1
     iw reg set "$WIFI_COUNTRY" || return 1
     ip link set "$wifi" down || return 1
@@ -208,6 +221,15 @@ start_ap() {
     choose_wifi || { log 'Wi-Fi interface not ready; retrying'; return 1; }
     if [ "$(cat "$state/ap-supported" 2>/dev/null)" = 0 ]; then
         log 'Selected Wi-Fi radio is station-only; Ethernet setup remains available'; return 1
+    fi
+    if [ -x "$wifi_mode_command" ]; then
+        # Each switch reloads the firmware: do not repeat one that keeps failing.
+        [ "$ap_failures" -lt 3 ] || return 1
+        ap_failures=$((ap_failures + 1))
+        # The setup page lists these networks: the hotspot firmware cannot scan.
+        if [ -n "$scan_pid" ]; then wait "$scan_pid" 2>/dev/null || :; scan_pid=; fi
+        /usr/sbin/raumfeld-wifi-scan || log 'No network list for the setup page'
+        wifi_mode ap || return 1
     fi
     iw reg set "$WIFI_COUNTRY" || return 1
     ip link set "$wifi" down || return 1
@@ -257,6 +279,7 @@ EOF
     /usr/sbin/raumfeld-captive-portal "$AP_ADDRESS" 80 &
     portal_pid=$!
     ap_running=1
+    ap_failures=0
     ap_seconds=0
     log "AP $AP_SSID enabled on $wifi ($AP_ADDRESS)"
 }
@@ -291,7 +314,7 @@ while :; do
         apply_device_name
         apply_eth_speed
         checksum=$latest
-        static_eth=0; waited=0; eth_wait=0
+        static_eth=0; waited=0; eth_wait=0; ap_failures=0
         log 'Applying saved network settings'
     fi
     carrier=$(cat "/sys/class/net/$ETH_INTERFACE/carrier" 2>/dev/null || echo 0)

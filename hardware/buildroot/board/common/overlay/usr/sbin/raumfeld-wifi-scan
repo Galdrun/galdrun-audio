@@ -21,6 +21,14 @@ trap cleanup EXIT
 trap 'echo "Wi-Fi scan cancelled" > "$state/scan.error"; exit 1' INT TERM
 : > "$state/scan.pending"
 rm -f "$state/scan.request" "$state/scan.error"
+if [ -x /usr/sbin/raumfeld-wifi-mode ]; then
+    # The hotspot has a firmware of its own (Connector 1): while it runs, the
+    # list from before its start stays.
+    [ ! -f "$state/hostapd.pid" ] || exit 0
+    if ! /usr/sbin/raumfeld-wifi-mode station; then
+        echo 'Wi-Fi interface is not ready' > "$state/scan.error"; exit 1
+    fi
+fi
 wifi=$(cat "$state/interface" 2>/dev/null || :)
 [ -n "$wifi" ] || wifi=$(iw dev | awk '$1 == "Interface" && $2 != "galdrunscan0" {print $2; exit}')
 if [ -z "$wifi" ]; then echo 'Wi-Fi interface is not ready' > "$state/scan.error"; exit 1; fi

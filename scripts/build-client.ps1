@@ -12,6 +12,7 @@
 #   windows        windows-x64
 #   linux          linux-x86, linux-x64, linux-armv6, linux-armv7, linux-armv8, linux-armv9
 #   esp32          esp32-a1s, esp32-s3-devkitc, esp32-s31-coreboard
+#   connector1     Raumfeld Connector 1 live USB image with the linux-armv5 client (not in "all")
 #   connector2     Raumfeld Connector 2 firmware with the linux-armv6 client
 #   connector3     Raumfeld Connector 3 / Teufel Streamer firmware (not in "all": needs the
 #                  private inputs under hardware\buildroot\private\connector3)
@@ -23,10 +24,10 @@
 #   WSL Ubuntu                            then asks you to create your Ubuntu user and run this again
 #   everything else                       inside Ubuntu, as listed in scripts/build-client.sh
 # Results go to releases\client\<target>, the Connector USB images to
-# releases\client\raumfeld\connector2 and ...\connector3. Stops at the first failure.
+# releases\client\raumfeld\connector1, ...\connector2 and ...\connector3. Stops at the first failure.
 param(
-    [ValidateSet('all', 'windows', 'linux', 'esp32', 'connector2', 'connector3', 'rpi1', 'rpi3', 'rpi4', 'rpi5', 'windows-x64',
-        'linux-x86', 'linux-x64', 'linux-armv6', 'linux-armv7', 'linux-armv8', 'linux-armv9',
+    [ValidateSet('all', 'windows', 'linux', 'esp32', 'connector1', 'connector2', 'connector3', 'rpi1', 'rpi3', 'rpi4', 'rpi5', 'windows-x64',
+        'linux-x86', 'linux-x64', 'linux-armv5', 'linux-armv6', 'linux-armv7', 'linux-armv8', 'linux-armv9',
         'esp32-a1s', 'esp32-s3-devkitc', 'esp32-s31-coreboard')]
     [string[]] $Target = 'all'
 )

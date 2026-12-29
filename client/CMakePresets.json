@@ -48,6 +48,16 @@
       }
     },
     {
+      "name": "linux-armv5",
+      "displayName": "Linux armv5 soft-float (Raumfeld Connector 1)",
+      "inherits": "linux-base",
+      "toolchainFile": "${sourceDir}/cmake/LinuxCross.cmake",
+      "cacheVariables": {
+        "MULTIROOM_TARGET": "armv5",
+        "MULTIROOM_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "linux-armv6",
       "displayName": "Linux armv6 (Pi 1/Zero)",
       "inherits": "linux-base",
@@ -101,6 +111,10 @@
     {
       "name": "linux-x86",
       "configurePreset": "linux-x86"
+    },
+    {
+      "name": "linux-armv5",
+      "configurePreset": "linux-armv5"
     },
     {
       "name": "linux-armv6",

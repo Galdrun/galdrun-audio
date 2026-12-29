@@ -56,6 +56,9 @@ int main()
     AudioDeviceInfo device;
     device.id = "hw:CARD=Connector3,DEV=0";
     device.hardwareVolume = info;
+    device.id = "hw:CARD=Connector3,DEV=1"; // analog alone
+    assert(openAlsaHardwareVolume(device));
+    device.id = "hw:CARD=Connector3,DEV=0";
     auto volume = openAlsaHardwareVolume(device);
     assert(volume);
     std::string error;

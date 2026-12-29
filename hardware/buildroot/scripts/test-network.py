@@ -18,7 +18,7 @@ def check(scenario="baseline"):
         if scenario == "wifi-radio-hotplug":
             (root / "sys/wlan1/phy80211").mkdir(parents=True)
             (root / "sys/wlan1/address").write_text("02:11:22:33:44:01\n")
-        if scenario == "wifi-station-only":
+        if scenario in ("wifi-station-only", "wifi-mode-ap", "wifi-mode-fails"):
             (root / "sys/wlan0/phy80211/name").write_text("phy0\n")
         if not no_ethernet:
             (root / "sys/eth0/carrier").write_text("1\n" if scenario in ("ethernet-static", "reload", "ethernet-no-lease") else "0\n")
@@ -59,6 +59,8 @@ def check(scenario="baseline"):
                                       ("/etc/galdrun-network.conf", str(user_config)),
                                       ("/etc/hostname", str(root / "hostname")),
                                       ("/usr/sbin/galdrun-device-id", str(root / "bin/galdrun-device-id")),
+                                      ("/usr/sbin/raumfeld-wifi-mode", str(root / "bin/raumfeld-wifi-mode")),
+                                      ("/usr/sbin/raumfeld-wifi-scan", str(root / "bin/raumfeld-wifi-scan")),
                                       ("/etc/resolv.conf", str(root / "resolv.conf")),
                                       ("/usr/sbin/raumfeld-captive-portal", str(root / "bin/raumfeld-captive-portal")),
                                       ("/sys/class/net", str(root / "sys")),
@@ -104,6 +106,7 @@ elif name in ('hostapd','dnsmasq','wpa_supplicant'):
  if name in ('hostapd','wpa_supplicant'):pidfile=Path(args[args.index('-P')+1])
  else:pidfile=r/'run/dnsmasq.pid'
  pidfile.write_text(str(p.pid))
+elif name=='raumfeld-wifi-mode' and args==['ap'] and scenario=='wifi-mode-fails':sys.exit(1)
 elif name=='sleep':
  if args==['2']:time.sleep(0.05);sys.exit(0)
  step+=1
@@ -116,7 +119,7 @@ elif name=='sleep':
  if scenario=='baseline':(r/'sys/eth0/carrier').write_text(('1' if step in (1,2) else '0')+'\\n')
  if scenario=='reload' and step==1:
   p=r/'galdrun-network.conf';p.write_text(p.read_text().replace('ETH_IP_MODE=dhcp','ETH_IP_MODE=static').replace('ETH_IP=\\n','ETH_IP=10.0.0.38\\n').replace('DEVICE_NAME=kitchen-connector','DEVICE_NAME='))
- if step>={'wifi-failed':8,'wifi-station-only':8,'ethernet-no-lease':12}.get(scenario,4):os.kill(os.getppid(),signal.SIGTERM)
+ if step>={'wifi-failed':8,'wifi-station-only':8,'wifi-mode-ap':8,'wifi-mode-fails':12,'ethernet-no-lease':12}.get(scenario,4):os.kill(os.getppid(),signal.SIGTERM)
  time.sleep(0.05)
 ''')
         mock.chmod(0o755)
@@ -125,6 +128,9 @@ elif name=='sleep':
         device_id.chmod(0o755)
         for name in ("ip", "iw", "ethtool", "logger", "hostapd", "dnsmasq", "udhcpc", "sleep", "wpa_supplicant", "wpa_passphrase", "hostname", "raumfeld-captive-portal"):
             (binary / name).symlink_to(mock)
+        if scenario.startswith("wifi-mode-"):  # Connector 1: another firmware for the hotspot
+            for name in ("raumfeld-wifi-mode", "raumfeld-wifi-scan"):
+                (binary / name).symlink_to(mock)
         try:
             env = dict(os.environ, MOCK_ROOT=str(root), MOCK_SCENARIO=scenario, PATH=f"{binary}:/usr/bin:/bin")
             result = subprocess.run(["/bin/sh", str(root / "network.sh")], env=env,
@@ -202,6 +208,17 @@ elif name=='sleep':
                     assert not any(e.startswith('hostapd ') for e in events), events
                     assert sum(e.startswith('wpa_supplicant ') for e in events) == 1, events
                     assert (root / 'run/ap-supported').read_text() == '0\n'
+                elif scenario == "wifi-mode-ap":
+                    steps = [e for e in events if e.startswith(("raumfeld-wifi-", "wpa_supplicant ", "hostapd "))]
+                    assert [e.split(" -")[0] for e in steps] == [
+                        "raumfeld-wifi-mode station", "wpa_supplicant", "raumfeld-wifi-scan ",
+                        "raumfeld-wifi-mode ap", "hostapd"], events
+                elif scenario == "wifi-mode-fails":
+                    # Each try reloads a firmware: three, and the station goes on.
+                    assert events.count("raumfeld-wifi-mode ap") == 3, events
+                    assert not any(e.startswith("hostapd ") for e in events), events
+                    last = max(i for i, e in enumerate(events) if e == "raumfeld-wifi-mode ap")
+                    assert any(e.startswith("wpa_supplicant ") for e in events[last:]), events
                 elif scenario == "wifi-radio-hotplug":
                     stations = [e.split(' -i ')[1].split()[0] for e in events if e.startswith('wpa_supplicant ')]
                     assert stations == ['wlan1', 'wlan0', 'wlan1'], events
@@ -226,6 +243,6 @@ elif name=='sleep':
 
 if __name__ == "__main__":
     for scenario in ("baseline", "ethernet-static", "ethernet-10", "ethernet-100", "ethernet-no-lease", "wifi-dhcp", "wifi-static",
-                     "wifi-failed", "wifi-wpa-exit", "wifi-radio-hotplug", "wifi-station-only", "reload",
+                     "wifi-failed", "wifi-wpa-exit", "wifi-radio-hotplug", "wifi-station-only", "wifi-mode-ap", "wifi-mode-fails", "reload",
                      "no-ethernet-ap", "wifi-no-ethernet"):
         check(scenario)

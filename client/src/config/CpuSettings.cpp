@@ -125,7 +125,12 @@ bool load(json::Value& settings, std::string& error, const std::string& policy, 
     settings = json::Value::makeObject();
     settings["mhz"] = json::Value(selected);
     settings["configured"] = json::Value(fileutil::exists(path));
-    settings["defaultMhz"] = json::Value(available.front());
+    // The lowest, unless the board file names the speed its firmware ships with.
+    double shipped = 0;
+    json::getDouble(board_config::current(), "cpuDefaultMhz", shipped);
+    const auto known = std::find_if(available.begin(), available.end(),
+                                    [shipped](int value) { return shipped == value; });
+    settings["defaultMhz"] = json::Value(known != available.end() ? *known : available.front());
     settings["currentMhz"] = json::Value(static_cast<int32_t>(std::strtol(current.c_str(), nullptr, 10) / 1000));
     settings["governor"] = json::Value(governor);
     settings["frequenciesMhz"] = json::Value::makeArray();

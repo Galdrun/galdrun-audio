@@ -376,7 +376,11 @@ void appendCardDevices(int card, std::vector<AudioDeviceInfo>& devices, bool ful
         // device is the card's main output -- the analog out of an HDA codec,
         // the only one of a USB DAC or an I2S board -- so it alone gets the
         // mixer; the rest, HDMI among them, are scaled in software.
+        // Connector 1, 2 and 3 (galdrun-outputs.h, raumfeld-connector2.c) put "Analog + Digital" first,
+        // then "Analog" and "Digital": the volume drives the analog output in
+        // both, and one clock drives all three.
         bool firstPlayback = true;
+        bool separateOutputs = false;
         int deviceIndex = -1;
         while (snd_ctl_pcm_next_device(control, &deviceIndex) == 0 && deviceIndex >= 0)
         {
@@ -406,9 +410,11 @@ void appendCardDevices(int card, std::vector<AudioDeviceInfo>& devices, bool ful
             probePcm(makePlugName(cardId, deviceIndex), AudioAccessMode::Shared, device, full);
 
             if (firstPlayback)
+                separateOutputs = pcmLabel == "Analog + Digital";
+            if (firstPlayback || separateOutputs)
             {
-                firstPlayback = false;
-                if (detectAlsaHardwareVolume(cardId, device.hardwareVolume))
+                if ((firstPlayback || pcmLabel == "Analog") &&
+                    detectAlsaHardwareVolume(cardId, device.hardwareVolume))
                     MULTIROOM_INFO("alsa: %s has hardware volume \"%s\"", device.id.c_str(),
                              device.hardwareVolume.control.c_str());
                 if (detectAlsaHardwareClock(cardId, device.hardwareClock))
@@ -416,6 +422,7 @@ void appendCardDevices(int card, std::vector<AudioDeviceInfo>& devices, bool ful
                              device.id.c_str(), device.hardwareClock.control.c_str(),
                              static_cast<int>(device.hardwareClock.minPpm),
                              static_cast<int>(device.hardwareClock.maxPpm));
+                firstPlayback = false;
             }
 
             if (device.exclusiveFormats.empty() && device.sharedFormats.empty() && full)
@@ -658,7 +665,8 @@ bool AlsaBackend::open(const AudioBackendConfig& config)
         return false;
     }
 
-    if (config.deviceId == "hw:CARD=Connector3,DEV=0" &&
+    if ((config.deviceId == "hw:CARD=Connector3,DEV=0" ||
+         config.deviceId == "hw:CARD=Connector3,DEV=1") &&
         board_config::enabled(board_config::current(), "mcuAudioControls"))
     {
         long mute = 0, volume = 0;

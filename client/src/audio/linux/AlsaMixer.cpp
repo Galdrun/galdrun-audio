@@ -478,7 +478,8 @@ std::unique_ptr<IHardwareClock> openAlsaHardwareClock(const AudioDeviceInfo& dev
 
 std::unique_ptr<IHardwareVolume> openAlsaHardwareVolume(const AudioDeviceInfo& device)
 {
-    if (device.id == "hw:CARD=Connector3,DEV=0" && connector3Volume("Connector3") &&
+    if ((device.id == "hw:CARD=Connector3,DEV=0" || device.id == "hw:CARD=Connector3,DEV=1") &&
+        connector3Volume("Connector3") &&
         device.hardwareVolume.available && device.hardwareVolume.control == "Output Level")
         return std::make_unique<Connector3HardwareVolume>();
     std::string controlName;

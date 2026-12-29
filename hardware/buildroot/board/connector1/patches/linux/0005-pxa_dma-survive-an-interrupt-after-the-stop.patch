@@ -1,0 +1,33 @@
+dmaengine: pxa_dma: survive an interrupt after the stop
+
+pxad_terminate_all() detaches the channel. An interrupt raised while it stops the
+transfer arrives afterwards and hit BUG_ON(!chan): a panic in interrupt context.
+It also freed the cyclic descriptor while the callback of a period could still be
+scheduled, which happens when two channels play one buffer and the first one's
+callback stops both (galdrun-outputs.h).
+
+--- a/drivers/dma/pxa_dma.c
++++ b/drivers/dma/pxa_dma.c
+@@ -609,9 +609,11 @@
+ 	bool vd_completed;
+ 	dma_cookie_t last_started = 0;
+ 
+-	BUG_ON(!chan);
+-
+ 	dcsr = clear_chan_irq(phy);
++	/* Stopped with this interrupt already on its way: nothing left to do. */
++	if (!chan)
++		return IRQ_HANDLED;
++
+ 	if (dcsr & PXA_DCSR_RUN)
+ 		return IRQ_NONE;
+ 
+@@ -1088,6 +1090,8 @@
+ 
+ 	spin_lock_irqsave(&chan->vc.lock, flags);
+ 	vchan_get_all_descriptors(&chan->vc, &head);
++	/* Freed below: a callback already scheduled must not use it. */
++	chan->vc.cyclic = NULL;
+ 
+ 	list_for_each_entry(vd, &head, node) {
+ 		dev_dbg(&chan->vc.chan.dev->device,

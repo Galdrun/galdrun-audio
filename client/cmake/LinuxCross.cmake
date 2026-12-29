@@ -5,6 +5,12 @@ if(MULTIROOM_TARGET STREQUAL "x86")
     set(CMAKE_SYSTEM_PROCESSOR i686)
     set(CMAKE_CXX_COMPILER i686-linux-gnu-g++)
     set(CMAKE_FIND_ROOT_PATH "${MULTIROOM_TOOLS}/alsa/x86" /usr/i686-linux-gnu)
+elseif(MULTIROOM_TARGET STREQUAL "armv5")
+    # Raumfeld Connector 1 (PXA303, XScale3): no FPU. The Bootlin toolchain is the
+    # one its firmware is built with (hardware/buildroot).
+    set(CMAKE_SYSTEM_PROCESSOR arm)
+    set(triplet arm-buildroot-linux-gnueabi)
+    set(cpu_flags "-march=armv5te -mtune=xscale -mfloat-abi=soft")
 elseif(MULTIROOM_TARGET MATCHES "^armv[67]$")
     set(CMAKE_SYSTEM_PROCESSOR arm)
     set(triplet armv6-rpi-linux-gnueabihf)
@@ -33,7 +39,7 @@ if(triplet)
     set(CMAKE_FIND_ROOT_PATH "${MULTIROOM_TOOLS}/alsa/${MULTIROOM_TARGET}" "${CMAKE_SYSROOT}")
     set(CMAKE_CXX_FLAGS_INIT "${cpu_flags} -isystem ${MULTIROOM_TOOLS}/include")
     set(CMAKE_EXE_LINKER_FLAGS_INIT "-static-libstdc++ -static-libgcc")
-    # ARMv6 cannot implement 64-bit atomic operations inline.
+    # ARMv5 and ARMv6 cannot implement 64-bit atomic operations inline.
     set(CMAKE_CXX_STANDARD_LIBRARIES_INIT "-latomic")
 endif()
 
