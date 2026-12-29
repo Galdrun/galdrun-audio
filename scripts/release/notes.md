@@ -23,7 +23,7 @@ A minimal setup is **one server + one core** on the same machine, plus **one cli
 | | Linux x64 / ARMv7 / ARMv8 / ARMv9 | `galdrun-server-bundle-{{TAG}}-linux-<arch>.tar.gz` |
 | **Server + core** (ready SD card image, [below](#raspberry-pi-images)) | Raspberry Pi 3 B/B+ / Pi 4 / Pi 5 | `galdrun-server-{{TAG}}-rpi3.zip` / `-rpi4.zip` / `-rpi5.zip` |
 | **Server** (library, web UI, API) | Windows x64 / ARM64 | `galdrun-server-{{TAG}}-windows-x64.zip` / `-windows-armv8.zip` |
-| | Linux x64 / ARMv7 (Pi 2 or newer, 32-bit OS) / ARMv8 (Pi 3/4/5, 64-bit OS) / ARMv9 | `galdrun-server-{{TAG}}-linux-<arch>.tar.gz` |
+| | Linux x64 / ARMv7 (Pi 3 or newer, 32-bit OS) / ARMv8 (Pi 3/4/5, 64-bit OS) / ARMv9 | `galdrun-server-{{TAG}}-linux-<arch>.tar.gz` |
 | **Core** (decoding, streaming) | Windows x64 / ARM64 | `galdrun-server-core-{{TAG}}-windows-x64.zip` / `-windows-armv8.zip` |
 | | Linux x64 / ARMv7 / ARMv8 / ARMv9 | `galdrun-server-core-{{TAG}}-linux-<arch>.tar.gz` |
 | **Client** (a room) | Windows x64 | `galdrun-client-{{TAG}}-windows-x64.zip` |

@@ -38,7 +38,7 @@ Windows: `sc.exe create GaldrunServer binPath= "\"C:\Galdrun\server\galdrun-serv
 |---|---|
 | `windows-x64`, `windows-armv8` | Windows 10/11, 64-bit Intel/AMD or ARM |
 | `linux-x64` | 64-bit Intel/AMD Linux |
-| `linux-armv7` | Raspberry Pi 2 or newer with a 32-bit OS |
+| `linux-armv7` | Raspberry Pi 3 or newer with a 32-bit OS |
 | `linux-armv8` | Raspberry Pi 3, 4, 5 with a 64-bit OS |
 | `linux-armv9` | ARMv9-A hardware; the same build as `linux-armv8`, named to match the core |
 
