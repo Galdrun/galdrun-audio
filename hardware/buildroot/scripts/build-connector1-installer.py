@@ -11,9 +11,11 @@ Usage: build-connector1-installer.py <work directory> <jobs>
 """
 from pathlib import Path
 import hashlib
+import importlib.util
 import io
 import json
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -75,10 +77,38 @@ def build_installer_kernel(work, jobs):
     log_path = project / "logs/connector1-installer.log"
     with open(log_path, "wb") as log:
         result = subprocess.run(make + [f"-j{jobs}"], stdout=log, stderr=subprocess.STDOUT)
+        if not result.returncode:
+            result = subprocess.run(make + ["legal-info"], stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
         raise RuntimeError(f"Installer build failed; see {log_path}")
     stamp.write_text(digest.hexdigest())
     return output
+
+
+def export_licenses(work, licenses):
+    """What connect.img contains, by license: Buildroot's legal-info of the firmware and the installer."""
+    shutil.rmtree(licenses, ignore_errors=True)
+    # Collected by the firmware's post-build; both trees use the same toolchain.
+    collected = work / "connector1/target/usr/share/licenses"
+    for name, tree in (("firmware", "connector1"), ("installer", "connector1-installer")):
+        info = work / tree / "legal-info"
+        shutil.copytree(info / "licenses", licenses / name)
+        shutil.copy2(info / "manifest.csv", licenses / name / "manifest.csv")
+        shutil.copytree(collected / "toolchain-external-bootlin", licenses / name / "toolchain-external-bootlin")
+    shutil.copytree(collected / "lbtf-sdio-firmware", licenses / "firmware/lbtf-sdio-firmware")
+    spec = importlib.util.spec_from_file_location("source_bundle", project / "scripts/source-bundle.py")
+    bundle = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bundle)
+    tag = bundle.tag(work, "connector1")
+    (licenses / "SOURCE.txt").write_text(
+        "connect.img contains GPL and other open-source software. The source of its GPL and\n"
+        "LGPL packages, in exactly the versions and with the patches built into it, is\n"
+        f"  {bundle.REPOSITORY}/releases/download/{tag}/{tag}.tar\n"
+        "Galdrun's own parts (board files, device tree, kernel driver) are the Galdrun\n"
+        "repository at the tag of this release; hardware/buildroot/README.md builds the image.\n"
+        "manifest.csv in each folder lists every package with its version, license and\n"
+        "source archive.\n", newline="\n")
+    return tag
 
 
 def build(work, jobs):
@@ -133,6 +163,7 @@ def build(work, jobs):
         "installer_writes_mtd": [3], "installer_preserves_mtd": [0, 1, 2],
         "vendor_code_included": False, "physical_install_tested": False,
     }, indent=2) + "\n", newline="\n")
+    export_licenses(work, destination / "licenses")
     print(f"PASS: USB installer built: {destination / 'connect.img'} "
           f"(uImage {len(uimage)} of {PAYLOAD_OFFSET} bytes, root filesystem {unpacked >> 20} MiB)")
 

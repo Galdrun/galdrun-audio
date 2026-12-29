@@ -30,6 +30,7 @@ A minimal setup is **one server + one core** on the same machine, plus **one cli
 | | Linux x86 / x64 / ARMv6 (Pi 1, Zero) / ARMv7 / ARMv8 / ARMv9 | `galdrun-client-{{TAG}}-linux-<arch>.tar.gz` |
 | | ESP32 audio boards (ESP32-A1S, ESP32-S3-DevKitC; no Bluetooth) | `galdrun-client-{{TAG}}-esp32-a1s.zip` / `-esp32-s3-devkitc.zip` |
 | | ESP32-S31-Function-CoreBoard (plays from phones or to headphones over Bluetooth) | `galdrun-client-{{TAG}}-esp32-s31-coreboard.zip` |
+| | Raumfeld Connector 1 | `galdrun-client-{{TAG}}-connector1.zip` |
 | | Teufel Raumfeld Connector 2 | `galdrun-client-{{TAG}}-connector2.zip` |
 | | Raumfeld Connector 3 / Teufel Streamer | `galdrun-client-{{TAG}}-connector3.zip` |
 | | Raspberry Pi (ready SD card image, [below](#raspberry-pi-images)): Pi 1 / Zero / Zero W | `galdrun-client-{{TAG}}-rpi1.zip` |
@@ -39,6 +40,10 @@ A minimal setup is **one server + one core** on the same machine, plus **one cli
 | | Linux x64 / ARMv8 (64-bit desktop) | `galdrun-migration-{{TAG}}-linux-x64.tar.gz` / `-linux-armv8.tar.gz` |
 
 Every archive has a `README.md` that says how to install and start it (Linux: `tar -xzf <file>`). The server builds are self-contained: no .NET install needed. 32-bit x86 Linux gets the client only: .NET has no runtime for it, so there is no server or core for it. The Windows ARM64 core is cross-compiled and not yet tested on an ARM64 device.
+
+### Raumfeld Connector 1
+
+`galdrun-client-{{TAG}}-connector1.zip` contains `connect.img`, which goes on a FAT32 USB stick. Follow the README in the zip. Installing it **replaces** the Raumfeld software; Teufel's official reinstallation brings it back. The image contains no Teufel software. The license texts of everything in the image are in the zip's `licenses/` folder. The source of its GPL and LGPL packages is [`{{C1_SOURCES_TAG}}.tar`](https://github.com/Galdrun/galdrun-audio/releases/download/{{C1_SOURCES_TAG}}/{{C1_SOURCES_TAG}}.tar) (see `licenses/SOURCE.txt`).
 
 ### Raumfeld Connector 2
 

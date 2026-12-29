@@ -3,12 +3,12 @@
 GPLv2 section 3(a): the source is offered from the same place as the image, so the
 GitHub release that publishes the images points to a release holding this tar.
 The tag is a hash of the bundled sources, so one bundle serves every Galdrun release
-until Buildroot, a package or a kernel patch changes. Families: connector2
-(connect2.img, the default) and rpi (the Raspberry Pi client and server images; the
+until Buildroot, a package or a kernel patch changes. Families: connector1
+(connect.img), connector2 (connect2.img, the default) and rpi (the Raspberry Pi client and server images; the
 server images add only non-GPL software to the client image of their board).
 
-Usage: source-bundle.py <work directory> --tag [connector2|rpi]
-       source-bundle.py <work directory> --write <file.tar> [connector2|rpi]
+Usage: source-bundle.py <work directory> --tag [connector1|connector2|rpi]
+       source-bundle.py <work directory> --write <file.tar> [connector1|connector2|rpi]
        source-bundle.py <work directory> --note rpi <licenses folder>...
 """
 from pathlib import Path
@@ -21,13 +21,19 @@ import urllib.request
 
 project = Path(__file__).resolve().parents[1]
 REPOSITORY = "https://github.com/Galdrun/galdrun-audio"
+# gcc: whose runtime libraries (libatomic, libgcc_s, libstdc++) the images ship: 13.3.0 of
+# the Bootlin toolchains, 14.3.0 of the ARMv6 to ARMv8 client toolchains.
 FAMILIES = {
+    "connector1": {"trees": ("connector1", "connector1-installer"), "images": "connect.img", "noun": "image",
+                   "toolchain": "the Bootlin armv5-eabi 2024.05-1 toolchain", "gcc": ("13.3.0",)},
     "connector2": {"trees": ("connector2", "connector2-installer"), "images": "connect2.img", "noun": "image",
-                   "toolchain": "the Bootlin armv7-eabihf 2024.05-1 toolchain"},
+                   "toolchain": "the Bootlin armv7-eabihf 2024.05-1 and the client's toolchain",
+                   "gcc": ("13.3.0", "14.3.0")},
     "rpi": {"trees": ("rpi1", "rpi3", "rpi4", "rpi5"),
             "images": "Raspberry Pi images (galdrun-rpi<N>-sdcard.img.gz, galdrun-server-rpi<N>-sdcard.img.gz)",
             "noun": "images",
-            "toolchain": "the Bootlin armv6-eabihf, armv7-eabihf and aarch64 2024.05-1 toolchains"},
+            "toolchain": "the Bootlin armv6-eabihf, armv7-eabihf and aarch64 2024.05-1 and the client's toolchains",
+            "gcc": ("13.3.0", "14.3.0")},
 }
 TREES = FAMILIES["connector2"]["trees"]
 # Every family's Bootlin toolchain (2024.05-1) has this glibc; it ships in the images
@@ -36,24 +42,26 @@ TREES = FAMILIES["connector2"]["trees"]
 GLIBC = "glibc-2.39-74-g198632a05f6c7b9ab67d3331d8caace9ceabb685"
 GLIBC_URL = f"https://toolchains.bootlin.com/downloads/releases/sources/{GLIBC}/{GLIBC}.tar.gz"
 GLIBC_SHA256 = "2858e8e47c4c0df32b526c56d5590ec939e8178201ee9526bb070999ce4aa1f2"
+GCC_SHA256 = {"13.3.0": "0845e9621c9543a13f484e94584a49ffc0129970e9914624235fc1d061a0c083",
+              "14.3.0": "e0dc77297625631ac8e50fa92fffefe899a4eb702592da5c32ef04e2293aca3a"}
 BUILDROOT = "buildroot-2025.02.18.tar.xz"
 
 
-def glibc_archive():
-    path = project / "downloads/toolchain-sources" / f"{GLIBC}.tar.gz"
+def toolchain_archive(url, sha256):
+    path = project / "downloads/toolchain-sources" / url.rsplit("/", 1)[1]
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_suffix(".part")
-        with urllib.request.urlopen(GLIBC_URL) as response, open(part, "wb") as out:
+        with urllib.request.urlopen(url) as response, open(part, "wb") as out:
             while chunk := response.read(1 << 20):
                 out.write(chunk)
         part.rename(path)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != GLIBC_SHA256:
+    if hashlib.sha256(path.read_bytes()).hexdigest() != sha256:
         raise ValueError(f"{path} does not match its pinned SHA-256")
     return path
 
 
-def members(work, trees=TREES):
+def members(work, trees=TREES, gcc=()):
     """(archive name, file) for every bundled file, firmware tree first."""
     found = {}
     for tree in trees:
@@ -77,16 +85,23 @@ def members(work, trees=TREES):
     for folder, (info, files) in sorted(found.items()):
         prefix = folder.rsplit("/", 1)[0] + "/" if "/" in folder else ""
         result += [(f"{prefix}{name}", info / name) for name in sorted(files)]
-    result.append((f"toolchain/{GLIBC}.tar.gz", glibc_archive()))
+    result.append((f"toolchain/{GLIBC}.tar.gz", toolchain_archive(GLIBC_URL, GLIBC_SHA256)))
+    for version in gcc:
+        url = f"https://gcc.gnu.org/pub/gcc/releases/gcc-{version}/gcc-{version}.tar.xz"
+        result.append((f"toolchain/gcc-{version}.tar.xz", toolchain_archive(url, GCC_SHA256[version])))
     result.append((f"buildroot/{BUILDROOT}", project / "downloads" / BUILDROOT))
     for tree in trees:
         result.append((f"manifest/{tree}.csv", work / tree / "legal-info/manifest.csv"))
     return result
 
 
+def family_members(work, family):
+    return members(work, FAMILIES[family]["trees"], FAMILIES[family]["gcc"])
+
+
 def tag(work, family="connector2"):
     digest = hashlib.sha256()
-    for name, path in members(work, FAMILIES[family]["trees"]):
+    for name, path in family_members(work, family):
         if not name.startswith("manifest/"):
             digest.update(name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
     return f"{family}-sources-{digest.hexdigest()[:12]}"
@@ -97,7 +112,7 @@ def readme(name, family="connector2"):
     return (
         f"{name}: the source of the GPL and LGPL software in Galdrun's {images}\n\n"
         "sources/     each package as Buildroot saved it: upstream archive plus the patches applied\n"
-        f"toolchain/   glibc of {FAMILIES[family]['toolchain']}\n"
+        f"toolchain/   glibc and GCC (its runtime libraries) of {FAMILIES[family]['toolchain']}\n"
         f"buildroot/   Buildroot itself, which builds the {noun}\n"
         f"manifest/    every package in the {noun} with its version and license\n\n"
         f"Galdrun's own parts (board files, device tree, kernel driver, configs) are in\n{REPOSITORY}\n"
@@ -125,7 +140,7 @@ def write(work, path, family="connector2"):
         info = tarfile.TarInfo(f"{name}/README.txt")
         info.size, info.mode = len(text), 0o644
         archive.addfile(info, io.BytesIO(text))
-        for member, source in members(work, FAMILIES[family]["trees"]):
+        for member, source in family_members(work, family):
             info = archive.gettarinfo(source, f"{name}/{member}")
             info.mode, info.uid, info.gid, info.uname, info.gname = 0o644, 0, 0, "root", "root"
             with open(source, "rb") as data:
@@ -135,9 +150,9 @@ def write(work, path, family="connector2"):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if len(args) in (2, 3) and args[1] == "--tag" and args[2:3] in ([], ["connector2"], ["rpi"]):
+    if len(args) in (2, 3) and args[1] == "--tag" and (not args[2:] or args[2] in FAMILIES):
         print(tag(Path(args[0]), *args[2:]))
-    elif len(args) in (3, 4) and args[1] == "--write" and args[3:4] in ([], ["connector2"], ["rpi"]):
+    elif len(args) in (3, 4) and args[1] == "--write" and (not args[3:] or args[3] in FAMILIES):
         print(write(Path(args[0]), Path(args[2]), *args[3:]))
     elif len(args) >= 4 and args[1:3] == ["--note", "rpi"]:
         print(note(Path(args[0]), "rpi", args[3:]))

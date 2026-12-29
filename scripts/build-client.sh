@@ -125,14 +125,13 @@ export_kernel() {
 build_connector1() {
     build_linux linux-armv5
     bash "$root/hardware/buildroot/build.sh" connector1
-    local legal="${RAUMFELD_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/raumfeld-buildroot}/connector1/legal-info"
     local release="$root/releases/client/raumfeld/connector1"
     mkdir -p "$release"
     # README.md in the release folder is maintained by hand and left alone.
     cp "$root/hardware/buildroot/output/connector1/usb-install/"{connect.img,installer-manifest.json} "$release/"
+    # The image's license texts and source note travel with it.
     rm -rf "$release/licenses"
-    cp -r "$legal/licenses" "$release/"
-    cp "$legal/manifest.csv" "$release/licenses/"
+    cp -r "$root/hardware/buildroot/output/connector1/usb-install/licenses" "$release/"
     export_kernel "$root/hardware/buildroot/output/connector1" raumfeld-connector1
 }
 

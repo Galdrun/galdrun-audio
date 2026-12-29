@@ -242,6 +242,10 @@ settings and scanning. Its first handover failed because the SSH PATH omitted
 service directories and an enabled WPA helper was missing from a cached build.
 Read the hardware guide for the preflight, recovery limits and current runtime.
 
+Connector 1's GPL/LGPL source bundle is `connector1-sources-<hash>` (`source-bundle.py
+<build-cache> --tag|--write <tar> connector1`): the build names it in `licenses/SOURCE.txt`, <!-- path-check: ignore -->
+the release script publishes it and fills `{{C1_SOURCES_TAG}}` in `scripts/release/notes.md`.
+
 Pi image builds are `scripts/build-client.sh rpi1 rpi3 rpi4 rpi5` (Windows: the equivalent
 PowerShell targets). See [the Pi guide](../../hardware/buildroot/board/rpi/README.md).
 Their GPL/LGPL source bundle is `rpi-sources-<hash>` (`hardware/buildroot/scripts/source-bundle.py
