@@ -4013,14 +4013,27 @@ function homeTile({ artworkId, placeholder = 'library', title, sub, ref, like, f
     why && h('div', { class: 'home-why' }, why));
 }
 
-// Played lately, newest first, each track once.
+// What was played, by its kind: how it is queued, its second line, its marks and what it opens. Another system's
+// history also names albums, playlists and folders (server: POST history).
+const playedKey = (x) => `${x.kind}|${x.providerId}|${x.providerItemId ?? x.id}`;
+function playedRef(x) {
+  return x.kind === 'track' ? { tracks: [x] } : x.kind === 'station' ? { station: x } : x.kind === 'playlist' ? { playlist: x.id }
+    : { node: { provider: x.providerId, id: x.providerItemId } };
+}
+const playedSub = (x) => x.artist ?? x.genre ?? { album: tt('home.album'), station: tt('home.radio'), playlist: tt('playlists.playlist') }[x.kind] ?? '';
+const playedLike = (x) => ['track', 'album', 'station'].includes(x.kind) && likeButton(x.kind, x);
+const playedFavorite = (x) => ['track', 'album', 'station'].includes(x.kind)
+  && favoriteButton(likeKey(x.kind, x), () => addFavorite(...['track', 'station', 'album'].map((k) => (x.kind === k ? x : undefined))));
+const playedIcon = { station: 'radio', playlist: 'playlists' };
+
+// Played lately, newest first, each once.
 function homeRecent() {
   const seen = new Set();
-  return (homePlays?.items ?? []).filter((p) => !seen.has(likeKey('track', p.track)) && seen.add(likeKey('track', p.track)))
-    .map((p) => homeTile({
-      artworkId: p.track.artworkId, title: p.track.title, sub: [p.track.artist, zoneName(p.zone)].filter(Boolean).join(' · '),
-      ref: { tracks: [p.track] }, like: likeButton('track', p.track),
-      fav: favoriteButton(likeKey('track', p.track), () => addFavorite(p.track)) }));
+  return (homePlays?.items ?? []).filter((p) => !seen.has(playedKey(p.item)) && seen.add(playedKey(p.item)))
+    .map(({ item: x, zone }) => homeTile({
+      artworkId: x.artworkId, placeholder: playedIcon[x.kind], title: x.title ?? x.name, sub: [playedSub(x), zoneName(zone)].filter(Boolean).join(' · '),
+      ref: playedRef(x), like: playedLike(x), fav: playedFavorite(x),
+      open: ['album', 'node'].includes(x.kind) ? () => openHomeDetail(x.providerId, x.providerItemId) : undefined }));
 }
 
 function favoriteTile(f) {
@@ -6025,10 +6038,24 @@ async function mbLiked(place) {
 // What the house played lately (GET history), newest first.
 async function mbHistory(place) {
   const plays = await api('GET', `history?limit=${MB_LIMIT}${mbScopeQuery(place, '&')}`);
-  const rows = plays.items.length ? mbTracks(plays.items.map((p) => p.track)) : null;
+  const rows = plays.items.length ? h('table', { class: 'small rows lib-tracks' }, plays.items.map((p) => (p.item.kind === 'track' ? mbTrackRow(p.item) : mbPlayedRow(p.item)))) : null;
   // Who listened, beside each play.
   if (rows) plays.items.forEach((p, i) => p.user && rows.querySelectorAll('tr')[i]?.querySelector('.row-end')?.prepend(userPill(p.user)));
   return [mbCrumbs(place), rows ?? h('p', { class: 'muted' }, tt('library.nothingPlayedYet'))];
+}
+
+// A play that is no track; an album, playlist or folder opens.
+function mbPlayedRow(x) {
+  const open = x.kind === 'playlist' ? () => mbGo({ provider: PLAYLISTS, trail: [{ node: String(x.id), title: x.name }] })
+    : x.kind === 'station' ? null : () => mbOpen({ providerId: x.providerId, nodeId: x.providerItemId, title: x.title });
+  return h('tr', { ...dragItem(playedRef(x)), ...(open ? { class: 'opens', onclick: open } : {}) },
+    dragGrip('td'),
+    h('td', {}, artSlot(x.artworkId, playedIcon[x.kind])),
+    h('td', { class: 'row-text' }, h('div', { class: 'track-lines', title: x.title ?? x.name },
+      h('div', { class: 'line' }, open ? h('a', { href: '#', onclick: (e) => e.preventDefault() }, x.title ?? x.name) : x.name),
+      h('div', { class: 'muted line' }, playedSub(x)))),
+    h('td', { class: 'queue-actions' }, h('div', { class: 'row-end' },
+      h('span', { class: 'row-tools', onclick: (e) => e.stopPropagation() }, refButtons(playedRef(x), 'row-play'), playedLike(x), playedFavorite(x)))));
 }
 
 // What the AI proposes for the listener (GET ai/proposals): first its kinds

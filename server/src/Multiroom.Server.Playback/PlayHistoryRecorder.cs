@@ -9,7 +9,8 @@ namespace Multiroom.Server.Playback;
 
 // Writes the play history (phase 26): a track is played when it becomes
 // audible, which is a now-playing with a source this zone has not announced
-// before. Stations are not recorded; a group once per queue item. A track resumed after a restart of the
+// before. A station and a group once per queue item: a stream that reconnects
+// is no new play. A track resumed after a restart of the
 // core or of this server is a new source, and counts again.
 //
 // QueueChanged is raised under the zone's gate, so the handler only queues
@@ -27,8 +28,8 @@ public sealed partial class PlayHistoryRecorder : BackgroundService
     private readonly ConcurrentDictionary<string, (string Source, QueueItemId Item)> _announced =
         new(StringComparer.Ordinal);
     private readonly ZoneUsers? _users;
-    private readonly Channel<(string Zone, Track Track, DateTimeOffset At, string User)> _plays =
-        Channel.CreateBounded<(string, Track, DateTimeOffset, string)>(
+    private readonly Channel<(string Zone, MediaItem Item, DateTimeOffset At, string User)> _plays =
+        Channel.CreateBounded<(string, MediaItem, DateTimeOffset, string)>(
             new BoundedChannelOptions(Capacity) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
 
     public PlayHistoryRecorder(QueueEngine queues, PlayHistoryStore store, ILogger<PlayHistoryRecorder> log,
@@ -58,6 +59,11 @@ public sealed partial class PlayHistoryRecorder : BackgroundService
             if (!(known && last.Item == playing.Item) && playing.Part is { } part && part < group.Parts.Count)
                 _plays.Writer.TryWrite((state.Zone, group.Parts[part].Track, _time.GetUtcNow(), UserOf(state.Zone)));
         }
+        else if (item?.Station is { } station)
+        {
+            if (!(known && last.Item == playing.Item))
+                _plays.Writer.TryWrite((state.Zone, station, _time.GetUtcNow(), UserOf(state.Zone)));
+        }
         else if (item?.Track is { } track)
         {
             _plays.Writer.TryWrite((state.Zone, track, _time.GetUtcNow(), UserOf(state.Zone)));
@@ -71,9 +77,9 @@ public sealed partial class PlayHistoryRecorder : BackgroundService
     {
         try
         {
-            await foreach (var (zone, track, at, user) in _plays.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+            await foreach (var (zone, played, at, user) in _plays.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
             {
-                var recorded = _store.Record(zone, track, at, user);
+                var recorded = _store.Record(zone, played, at, user);
                 if (!recorded.IsSuccess)
                     LogUnrecorded(_log, zone, recorded.Failure.Detail);
             }

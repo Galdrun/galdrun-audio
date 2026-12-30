@@ -80,10 +80,54 @@ public sealed partial class ApiTests
 
         var history = await Ok(HttpMethod.Get, "history?limit=1");
         Assert.Equal((2, "Song A", "living"), (history["total"]!.GetValue<int>(),
-            history["items"]![0]!["track"]!["title"]!.GetValue<string>(), history["items"]![0]!["zone"]!.GetValue<string>()));
+            history["items"]![0]!["item"]!["title"]!.GetValue<string>(), history["items"]![0]!["zone"]!.GetValue<string>()));
         Assert.Equal(0, (await Ok(HttpMethod.Get, "history?zone=kitchen"))["total"]!.GetValue<int>());
         await Refused(HttpMethod.Get, "history?limit=0", HttpStatusCode.BadRequest, "invalidRequest");
         await Refused(HttpMethod.Get, "history?since=1", HttpStatusCode.BadRequest, "invalidRequest");
+
+        // Another system's plays go below the house's own; one is deleted by its id, 0 or less.
+        var list = await Ok(HttpMethod.Post, "playlists", """{"name":"Mine"}""");
+        var import = $$$"""
+            {"items":[{"album":{"providerId":"fake","providerItemId":"a","title":"Album"}},
+              {"station":{"providerId":"fake","providerItemId":"s","name":"Radio"}}, {"playlist":{{{list["id"]}}}},
+              {"node":{"providerId":"fake","providerItemId":"n","title":"Folder"}},
+              {"track":{"providerId":"fake","providerItemId":"old","title":"Old"}}]}
+            """;
+        Assert.Equal(5, (await Ok(HttpMethod.Post, "history", import))["added"]!.GetValue<int>());
+        Assert.Equal(0, (await Ok(HttpMethod.Post, "history", import))["added"]!.GetValue<int>());
+        var all = (await Ok(HttpMethod.Get, "history"))["items"]!.AsArray();
+        Assert.Equal(["track", "track", "album", "station", "playlist", "node", "track"], all.Select(i => i!["item"]!["kind"]!.GetValue<string>()));
+        Assert.Equal("Mine", all[4]!["item"]!["name"]!.GetValue<string>());
+        var imported = all[^1]!;
+        Assert.Equal("Old", imported["item"]!["title"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"history/{imported["id"]}")).Status);
+        await Refused(HttpMethod.Post, "history", """{"items":[]}""", HttpStatusCode.BadRequest, "invalidArgument");
+        await Refused(HttpMethod.Post, "history", """{"items":[{}]}""", HttpStatusCode.BadRequest, "invalidArgument");
+        await Refused(HttpMethod.Post, "history", """{"items":[{"playlist":999}]}""", HttpStatusCode.NotFound, "notFound");
+    }
+
+    [Fact]
+    public async Task A_radio_station_is_in_the_history_once_however_often_its_stream_starts()
+    {
+        await StartAsync();
+        var station = _fake.AddStation("Radio", [1]);
+        await Ok(HttpMethod.Put, "zones/living/clients", """{"clients":["roomA"]}""");
+        await Ok(HttpMethod.Post, "zones/living/queue/items", $$"""{"station":{{Json(station)}}}""");
+        await Ok(HttpMethod.Post, "zones/living/play");
+        await HeardAsync("Radio");
+        await Until(async () => (await Ok(HttpMethod.Get, "history"))["total"]!.GetValue<int>() == 1);
+        await Ok(HttpMethod.Post, "zones/living/stop");
+        await Ok(HttpMethod.Post, "zones/living/play");
+        await HeardAsync("Radio");
+        // A song after it: its play is written after whatever the station's second start wrote.
+        var song = _fake.AddTrack(_dir.Write("a.flac", "a"), "Song A");
+        await Ok(HttpMethod.Post, "zones/living/queue/items", $$"""{"tracks":[{{Json(song)}}],"replace":true}""");
+        await Ok(HttpMethod.Post, "zones/living/play");
+        await HeardAsync("Song A");
+        JsonArray items = [];
+        await Until(async () => (items = (await Ok(HttpMethod.Get, "history"))["items"]!.AsArray())[0]!["item"]!["kind"]!.GetValue<string>() == "track");
+        Assert.Equal(["track", "station"], items.Select(i => i!["item"]!["kind"]!.GetValue<string>()));
+        Assert.Equal(("Radio", "living"), (items[1]!["item"]!["name"]!.GetValue<string>(), items[1]!["zone"]!.GetValue<string>()));
     }
 
     [Fact]

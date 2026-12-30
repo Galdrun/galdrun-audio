@@ -15,18 +15,19 @@ public sealed class Importer(MultiroomClient galdrun, CancellationToken ct)
     private readonly Dictionary<string, IReadOnlyList<Track>?> _nodes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _shares = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, ProviderView> _providers = [];
-    private HashSet<string> _playlists = [];
+    private Dictionary<string, long> _playlists = [];
     private HashSet<string> _favorites = [];
 
     // What Galdrun has now; first of all, and again before anything is added.
     public async Task RefreshAsync()
     {
         _providers = (await galdrun.ProvidersAsync(ct)).ToDictionary(p => p.Id);
-        _playlists = (await galdrun.PlaylistsAsync(ct)).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _playlists = (await galdrun.PlaylistsAsync(ct)).GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
         _favorites = (await galdrun.FavoritesAsync(ct)).Select(f => Key(f.Item)).ToHashSet();
     }
 
-    public bool HasPlaylist(string name) => _playlists.Contains(name.Trim());
+    public bool HasPlaylist(string name) => _playlists.ContainsKey(name.Trim());
 
     public bool HasFavorite(MediaItem item) => _favorites.Contains(Key(item));
 
@@ -64,7 +65,48 @@ public sealed class Importer(MultiroomClient galdrun, CancellationToken ct)
             catch (Exception e) when (e is ApiException or HttpRequestException or OperationCanceledException) { } // the first failure is the one to tell
             throw;
         }
-        _playlists.Add(name.Trim());
+        _playlists[name.Trim()] = playlist.Id;
+    }
+
+    // Newest first: how many Galdrun could take, and how many of those its history did not have yet. A playlist is found
+    // by its name only now, as it may have been copied just before.
+    public async Task<(int Taken, int Added)> AddPlaysAsync(IReadOnlyList<MediaItem> played)
+    {
+        List<MediaItem> taken = [.. played.Select(i => i is not PlaylistRef list ? i
+            : _playlists.TryGetValue(list.Name.Trim(), out var id) ? list with { Id = id } : null).OfType<MediaItem>()];
+        if (taken.Count == 0)
+            return (0, 0);
+        try
+        {
+            return (taken.Count, (await galdrun.ImportHistoryAsync(taken, ct)).Added);
+        }
+        catch (ApiException e) when (e.Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
+        {
+            throw new MigrationException("this Galdrun server is too old to take what was last played; update it first");
+        }
+    }
+
+    // A last played item in Galdrun. `copied`: the names of the playlists that can be copied along with it.
+    public async Task<(MediaItem? Found, string? Note)> FindPlayAsync(Item item, IReadOnlySet<string> copied)
+    {
+        if (item is { Kind: ItemKind.Playlist, Source: "Playlists" })
+            return HasPlaylist(item.Title) || copied.Contains(item.Title) ? (new PlaylistRef(0, item.Title.Trim()), null) : (null, "not found in Galdrun");
+        if (item is { Kind: ItemKind.Folder, Share: { } share })
+        {
+            foreach (var root in await RootsAsync(share))
+            {
+                var separator = root.Contains('\\') ? '\\' : '/';
+                var folder = item.Path is null ? root : root + separator + item.Path.Replace('/', separator);
+                if (await TracksAsync("local", folder) is not null)
+                    return (new MediaNode("local", folder, item.Title), null);
+            }
+            return (null, "not found in Galdrun");
+        }
+        // By its id first: a search does not list every album.
+        if (item is { Kind: ItemKind.Album, Source: "Tidal" } && IsNumber(item.Id) && _providers.GetValueOrDefault("tidal")?.State == ProviderState.Ready &&
+            await TracksAsync("tidal", $"album:{item.Id}") is { Count: > 0 })
+            return (new Album("tidal", $"album:{item.Id}", item.Title, item.Artist), null);
+        return await FindAsync(item);
     }
 
     // The item in Galdrun, or null; Note says why not, or what is special about it.
@@ -210,11 +252,13 @@ public sealed class Importer(MultiroomClient galdrun, CancellationToken ct)
 
     private static bool IsNumber(string? text) => text is { Length: > 0 } && text.All(char.IsAsciiDigit);
 
-    private static string Key(MediaItem item) => item switch
+    public static string Key(MediaItem item) => item switch
     {
         Track t => $"track {t.ProviderId} {t.ProviderItemId}",
         Album a => $"album {a.ProviderId} {a.ProviderItemId}",
         RadioStation s => $"station {s.ProviderId} {s.ProviderItemId}",
+        PlaylistRef p => $"playlist {p.Name}",
+        MediaNode n => $"node {n.ProviderId} {n.ProviderItemId}",
         _ => $"other {item.ArtworkId}",
     };
 }

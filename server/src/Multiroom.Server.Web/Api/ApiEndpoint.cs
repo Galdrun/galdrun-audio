@@ -348,7 +348,7 @@ public sealed partial class ApiEndpoint(
     }
 
     internal static Result<long, ApiRequestError> IdOf(string text, string what) =>
-        long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+        long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)
             ? id
             : Result.Fail(ApiRequestError.NotFound, $"no {what} {text}");
 

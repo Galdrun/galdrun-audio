@@ -19,6 +19,8 @@ namespace Multiroom.Server.Abstractions;
 [JsonDerivedType(typeof(RadioStation), "station")]
 [JsonDerivedType(typeof(QueueGroup), "group")]
 [JsonDerivedType(typeof(Audiobook), "audiobook")]
+[JsonDerivedType(typeof(PlaylistRef), "playlist")]
+[JsonDerivedType(typeof(MediaNode), "node")]
 public abstract record MediaItem
 {
     // Null when nothing names a picture: no album, artist or provider artwork.

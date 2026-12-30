@@ -542,7 +542,7 @@ public sealed partial class ProposalRunner : BackgroundService, IProposals
         var books = likes.Value.Where(l => l.Audiobook is not null).Select(l => (l.Audiobook!, l.Added))
             .Concat(favorites.Value.Where(f => f.Group is { Source: not null }).Select(f => (Audiobook.Of(f.Group!), f.Added)))
             .OrderByDescending(b => b.Added).Select(b => b.Item1).DistinctBy(b => b.Reference).ToList();
-        var played = plays.Value.Items.Select(p => p.Track).ToList();
+        var played = plays.Value.Items.Select(p => p.Item).OfType<Track>().ToList();
 
         var seedTracks = Sample(tracks, SeedTracks);
         return new Seed(tracks, new ProposalSeed(

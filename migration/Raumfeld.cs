@@ -103,8 +103,35 @@ public sealed class Raumfeld : IDisposable
                 playlists.Add(new ExportedPlaylist(Text(list, "title") ?? "Unnamed", count, items, imported));
             }
         }
-        return new Export(playlists, [.. (await ChildrenAsync("0/Favorites/MyFavorites", ct)).Select(ToItem)]);
+        // Newest first, without when; Raumfeld keeps 200.
+        return new Export(playlists, [.. (await ChildrenAsync("0/Favorites/MyFavorites", ct)).Select(ToItem)],
+            await LastPlayedAsync(ct));
     }
+
+    private async Task<IReadOnlyList<Item>> LastPlayedAsync(CancellationToken ct)
+    {
+        const string Folders = "0/My Music/ByFolder";
+        var played = await ChildrenAsync("0/Favorites/RecentlyPlayed", ct);
+        Dictionary<string, string>? shares = null; // "uuid%3A..." to "Artists"
+        var items = new List<Item>();
+        foreach (var one in played)
+        {
+            var item = ToItem(one);
+            // refID="0/My Music/ByFolder/uuid%3A.../A/Any%20Maniacs": which share, and the path below it, if any.
+            if (item.Kind == ItemKind.Folder && one.Attribute("refID")?.Value is { } id && id.StartsWith(Folders + "/", StringComparison.Ordinal))
+            {
+                shares ??= (await ChildrenAsync(Folders, ct)).ToDictionary(s => s.Attribute("id")!.Value.Split('/')[^1], s => ShareName(Text(s, "title"))!);
+                var below = id[(Folders.Length + 1)..].Split('/', 2);
+                if (shares.TryGetValue(below[0], out var share))
+                    item = item with { Title = below.Length == 1 ? share : item.Title, Share = share, Path = below.Length == 1 ? null : Uri.UnescapeDataString(below[1]) };
+            }
+            items.Add(item);
+        }
+        return items;
+    }
+
+    // "Artists on 10.0.0.112"
+    private static string? ShareName(string? name) => name?.LastIndexOf(" on ", StringComparison.Ordinal) is > 0 and var on ? name[..on] : name;
 
     private async Task<List<XElement>> ChildrenAsync(string id, CancellationToken ct)
     {
@@ -140,6 +167,7 @@ public sealed class Raumfeld : IDisposable
         var type = Text(e, "class") ?? "";
         var kind = type.Contains("audioBroadcast", StringComparison.Ordinal) ? ItemKind.Station
             : type.Contains("musicAlbum", StringComparison.Ordinal) ? ItemKind.Album
+            : type.Contains("storageFolder", StringComparison.Ordinal) ? ItemKind.Folder
             : type.StartsWith("object.container", StringComparison.Ordinal) ? ItemKind.Playlist
             : ItemKind.Track;
         var source = Text(e, "section") ?? "";
@@ -168,9 +196,7 @@ public sealed class Raumfeld : IDisposable
         var slash = mount < 0 ? -1 : uri.IndexOf('/', mount + Mount.Length);
         if (slash < 0)
             return (null, null);
-        var name = res.Attribute("sourceName")?.Value;
-        var on = name?.LastIndexOf(" on ", StringComparison.Ordinal) ?? -1;
-        return (on > 0 ? name![..on] : name, uri[(slash + 1)..]);
+        return (ShareName(res.Attribute("sourceName")?.Value), uri[(slash + 1)..]);
     }
 
     private static string? Text(XElement e, string name) =>

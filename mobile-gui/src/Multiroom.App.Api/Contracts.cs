@@ -14,6 +14,8 @@ namespace Multiroom.App.Api;
 [JsonDerivedType(typeof(RadioStation), "station")]
 [JsonDerivedType(typeof(MediaGroup), "group")]
 [JsonDerivedType(typeof(Audiobook), "audiobook")]
+[JsonDerivedType(typeof(PlaylistRef), "playlist")]
+[JsonDerivedType(typeof(MediaNode), "node")]
 public abstract record MediaItem
 {
     public string? ArtworkId { get; init; }
@@ -28,6 +30,9 @@ public sealed record RadioStation(string ProviderId, string ProviderItemId, stri
 // A book queued or kept as one item; its parts are the server's.
 public sealed record MediaGroup(string Title, string? Artist = null, TimeSpan? Duration = null) : MediaItem;
 public sealed record Audiobook(string Reference, string Title, string? Author = null) : MediaItem;
+// The history's: a stored playlist, and a provider's node that is no album (a folder), played as a whole.
+public sealed record PlaylistRef(long Id, string Name) : MediaItem;
+public sealed record MediaNode(string ProviderId, string ProviderItemId, string Title) : MediaItem;
 // Playlists are a search's only: playable nodes, opened and queued as nodes.
 public sealed record CatalogItems(IReadOnlyList<Track> Tracks, IReadOnlyList<Album> Albums,
     IReadOnlyList<Artist> Artists, IReadOnlyList<RadioStation> Stations, IReadOnlyList<BrowseNode>? Playlists = null);
@@ -169,8 +174,9 @@ public sealed record ProposalRun(long Id, ProposalRunState State);
 public sealed record ProposalItem(long Id, MediaItem Item, string? Reason = null);
 public sealed record ProposalsView(bool CanPropose, IReadOnlyList<ProposalItem> Tracks, IReadOnlyList<ProposalItem> Albums,
     IReadOnlyList<ProposalItem> Artists, IReadOnlyList<ProposalItem> Audiobooks, string? Reason = null, ProposalRun? Run = null);
-public sealed record PlayedTrack(long Id, string Zone, Track Track, DateTimeOffset Played);
-public sealed record HistoryPage(IReadOnlyList<PlayedTrack> Items, int Offset, int Total);
+public sealed record PlayedItem(long Id, string Zone, MediaItem Item, DateTimeOffset Played);
+public sealed record HistoryImported(int Added);
+public sealed record HistoryPage(IReadOnlyList<PlayedItem> Items, int Offset, int Total);
 public sealed record RecommendationSource(string AddIn, double Score, string Reason);
 public sealed record RecommendedTrack(Track Track, double Score, IReadOnlyList<RecommendationSource> Sources)
 {

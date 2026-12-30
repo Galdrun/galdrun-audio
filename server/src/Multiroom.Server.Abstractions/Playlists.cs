@@ -60,6 +60,19 @@ public sealed record Audiobook(string Reference, string Title, string? Author, A
         (long?)group.Duration?.TotalMilliseconds);
 }
 
+// A stored playlist as the history names it: as it was called when played.
+public sealed record PlaylistRef(long Id, string Name) : MediaItem
+{
+    public override string? ArtworkId => null;
+}
+
+// A provider's node played as a whole that is no album: a folder, a playlist
+// of the provider. ProviderItemId is the node's id.
+public sealed record MediaNode(string ProviderId, string ProviderItemId, string Title, ArtworkRef? Artwork = null) : MediaItem
+{
+    public override string? ArtworkId => Artworks.RefId(Artwork);
+}
+
 // A track, a station, a group (a book, with its parts as they were when it
 // was added) or an album, exactly one of the four. User as a like's.
 public sealed record Favorite(long Id, Track? Track, RadioStation? Station, DateTimeOffset Added,

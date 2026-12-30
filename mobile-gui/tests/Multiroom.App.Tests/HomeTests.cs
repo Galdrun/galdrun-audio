@@ -231,10 +231,12 @@ public sealed class HomeTests
                 new(6, DateTimeOffset.UnixEpoch, new Artist("local", "artist:1", "Singer")) }),
             "/api/v1/history" => BrowserTests.Reply(new HistoryPage([
                 new(1, "zone-1", new Track("local", "track:1", "Again", "Band"), DateTimeOffset.UnixEpoch),
-                new(2, "zone-1", new Track("local", "track:1", "Again", "Band"), DateTimeOffset.UnixEpoch)], 0, 2)),
+                new(2, "zone-1", new Track("local", "track:1", "Again", "Band"), DateTimeOffset.UnixEpoch),
+                new(0, "", album, DateTimeOffset.UnixEpoch), new(-1, "", new RadioStation("tunein", "station:s1", "FM"), DateTimeOffset.UnixEpoch),
+                new(-2, "", new PlaylistRef(7, "Mine"), DateTimeOffset.UnixEpoch), new(-3, "", new MediaNode("local", "folder:/m", "m"), DateTimeOffset.UnixEpoch)], 0, 6)),
             _ => throw new InvalidOperationException(request.RequestUri.ToString())
         })));
-        var home = new HomeViewModel(action => action(api, TestContext.Current.CancellationToken), () => "zone-1", _ => "Kitchen");
+        var home = new HomeViewModel(action => action(api, TestContext.Current.CancellationToken), () => "zone-1", z => z == "" ? "" : "Kitchen");
         await home.RefreshAsync();
         Assert.Equal(["Proposed", "Night", "A book"], home.ForYou.Items.Select(i => i.Title));
         Assert.Equal("You like this", home.ForYou.Items[0].Reason);
@@ -243,7 +245,11 @@ public sealed class HomeTests
         Assert.Equal(["Track", "Album", "Book"], home.ForYou.Items.Select(i => i.Kind));
         Assert.Equal(["Singer", "Found it"], home.Liked.Items.Select(i => i.Title));
         Assert.Equal(["Artist", "Track"], home.Liked.Items.Select(i => i.Kind));
-        Assert.Equal("Band · Kitchen", Assert.Single(home.Recent.Items).Subtitle);
+        Assert.Equal(["Again", "Night", "FM", "Mine", "m"], home.Recent.Items.Select(i => i.Title));
+        Assert.Equal(["Track", "Album", "Radio", "Playlist", ""], home.Recent.Items.Select(i => i.Kind));
+        Assert.Equal("Band · Kitchen", home.Recent.Items[0].Subtitle);
+        Assert.Equal((new NodeReference("tidal", "album:7"), 7L, new NodeReference("local", "folder:/m")),
+            (home.Recent.Items[1].Items.Node, home.Recent.Items[3].Items.Playlist, home.Recent.Items[4].Items.Node));
     }
 
     [Theory]

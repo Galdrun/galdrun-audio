@@ -230,13 +230,13 @@ public sealed class MultiroomTools
                 CancellationToken cancellationToken = default) =>
                 Ok(await resolver.ResolveAsync(songs, exclude ?? [], cancellationToken).ConfigureAwait(false)));
 
-        Add(McpTier.Read, "get_history", "What the house played, newest first, one page at a time: each track with its zone and when it became audible. " +
-            "Stations are not listed.",
+        Add(McpTier.Read, "get_history", "What the house played, newest first, one page at a time: each track or radio station with its zone and when it became audible. " +
+            "A play without a zone, dated 1970, was imported from another system, its time is not known; it may also be an album, a stored playlist or a node.",
             ([Description("Only this zone's plays; the whole house's when empty.")] string? zone = null,
                 [Description(UserScopeParameter)] string? user = null, int offset = 0, int? limit = null) =>
             {
                 var page = Ok(history.Page(Text(zone), Offset(offset), Limit(limit), user));
-                return new ToolList<PlayedTrack>(page.Items, offset, page.Total, offset + page.Items.Count < page.Total);
+                return new ToolList<PlayedItem>(page.Items, offset, page.Total, offset + page.Items.Count < page.Total);
             });
 
         Add(McpTier.Read, "get_proposals", "What the house (or a user) might like next, proposed by the AI from what it liked: " +

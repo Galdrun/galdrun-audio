@@ -33,8 +33,8 @@ public sealed class AutoFillChooser(SongSuggestions suggestions, AddInRegistry a
     {
         using var origin = AiOriginScope.Begin(AiOrigin.AutoFill);
         // A history that cannot be read avoids nothing: it weighs, it does not decide.
-        IReadOnlyList<Track> played = settings.AvoidRecent > 0 && history.Recent(settings.AvoidRecent) is { IsSuccess: true } recent
-            ? [.. recent.Value.Select(p => p.Track).Where(MediaTypeClassifier.IsMusic)]
+        IReadOnlyList<Track> played = settings.AvoidRecent > 0 && history.RecentTracks(settings.AvoidRecent) is { IsSuccess: true } recent
+            ? [.. recent.Value.Where(MediaTypeClassifier.IsMusic)]
             : [];
         var listener = users.Of(zone);
         var seed = suggestions.Pick([.. queue.TakeLast(ApiEndpoint.SeedCandidates)], SeedTracks, fromEnd: true, listener);

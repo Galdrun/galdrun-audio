@@ -230,6 +230,13 @@ public sealed record LikeRequest(Track? Track = null, Album? Album = null, Artis
 // User is a scope, as GET likes takes it (phase 36).
 public sealed record ItemStatusRequest(IReadOnlyList<ItemRef> Items, string? User = null);
 
+// Another system's last played items, newest first, each exactly one of the
+// five: Playlist is a stored one's id, Node what a provider plays as a whole.
+public sealed record HistoryImport(IReadOnlyList<HistoryItem> Items);
+
+public sealed record HistoryItem(Track? Track = null, Album? Album = null, RadioStation? Station = null,
+    long? Playlist = null, MediaNode? Node = null);
+
 // A user of the household (phase 36): 1 to 40 characters, trimmed.
 public sealed record UserCreate(string Name);
 

@@ -50,7 +50,7 @@ again as soon as it plays on its own.
 
 Whatever plays in a zone counts for the zone's listener:
 
-- **Last played:** each track is recorded for the zone's listener at the
+- **Last played:** each track or radio station is recorded for the zone's listener at the
   moment it starts playing.
 - **Audiobooks:** each listener has their own position in every book. When a
   book is queued, it resumes from the listener's position. If they have none,

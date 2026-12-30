@@ -21,6 +21,9 @@ public sealed partial class ApiEndpoint
         });
         app.MapMethods("/api/v1/zones/{zone}", [HttpMethods.Patch], PatchZoneAsync);
         app.MapGet("/api/v1/history", (Delegate)History);
+        // Another system's last played items (PlayHistoryStore.Import).
+        app.MapPost("/api/v1/history", (Delegate)((HttpContext c) =>
+            Sync<HistoryImport, HistoryImported>(c, ImportHistory)));
         // One play, or with ?zone= and ?user= as GET reads them (only the
         // user's own; "*" everyone's) every such play: answers how many went.
         app.MapDelete("/api/v1/history/{play}", (string play) =>
@@ -129,6 +132,34 @@ public sealed partial class ApiEndpoint
             return Answer(house.Zone(zone));
         return Answer(await house.SetZoneLevelAsync(zone, patch.Volume, patch.Muted, context.RequestAborted)
             .ConfigureAwait(false));
+    }
+
+    private Result<HistoryImported, LibraryError> ImportHistory(HistoryImport request)
+    {
+        // Named by their ids only: the names are the store's.
+        var names = new Dictionary<long, string>();
+        if (request.Items.Any(i => i.Playlist is not null))
+        {
+            var stored = playlists.Playlists();
+            if (!stored.IsSuccess)
+                return stored.Failure;
+            names = stored.Value.ToDictionary(p => p.Id, p => p.Name);
+        }
+        var items = new List<MediaItem>();
+        foreach (var item in request.Items)
+        {
+            MediaItem?[] given = [item.Track, item.Album, item.Station, item.Node];
+            if (given.Count(g => g is not null) + (item.Playlist is null ? 0 : 1) != 1)
+                return Result.Fail(LibraryError.InvalidArgument, "each item is exactly one of track, album, station, playlist or node");
+            if (item.Playlist is not { } playlist)
+                items.Add(given.First(g => g is not null)!);
+            else if (names.TryGetValue(playlist, out var name))
+                items.Add(new PlaylistRef(playlist, name));
+            else
+                return Result.Fail(LibraryError.NotFound, $"no playlist {playlist}");
+        }
+        var added = history.Import(items);
+        return added.IsSuccess ? new HistoryImported(added.Value) : added.Failure;
     }
 
     // Phase 26: what the house played, newest first; one zone's with ?zone=,
@@ -282,7 +313,9 @@ public sealed partial class ApiEndpoint
 }
 
 // Phase 26: one page of the play history, newest first.
-public sealed record HistoryPage(IReadOnlyList<PlayedTrack> Items, int Offset, int Total);
+public sealed record HistoryImported(int Added);
+
+public sealed record HistoryPage(IReadOnlyList<PlayedItem> Items, int Offset, int Total);
 
 // Phase 33: one page of where a listener stopped in each book, newest first.
 public sealed record BookPositionPage(IReadOnlyList<BookPosition> Items, int Offset, int Total);

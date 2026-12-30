@@ -18,3 +18,6 @@ tags:
 - [finding] refID ends in the Tidal track id / TuneIn `s-s<id>`, equal to Galdrun `track:<id>` / `station:s<id>`. Tidal renumbers re-released albums, so ids are checked and replaced by the same song of the same album #tidal
 - [finding] Raumfeld counts dead items in childCount and NumberReturned but omits them from the page #upnp
 - [limit] A playlist cannot be a Galdrun favourite; an existing playlist name is skipped on import #import
+- [decision] 2026-12-30 Last played too, amount selectable. The user wants the history itself to hold every kind, so no album-as-first-song: `play_history.kind` (migration 0035), items track, station, album, `PlaylistRef` ("playlist"), `MediaNode` ("node": folder, provider playlist); `GET history` answers `item`, no longer `track` #history
+- [decision] `POST /api/v1/history` `{items}` -> `PlayHistoryStore.Import`: below the oldest row (ids 0 and less), zone "", time 1970 = unknown, known items skipped. Galdrun itself records tracks and now stations, once per queue item; AutoFill and proposals read tracks only #history
+- [finding] `0/Favorites/RecentlyPlayed`: newest first, 200 at most, no time or room; mostly albums. A folder's refID is `0/My Music/ByFolder/<uuid>/<path>`, its share's name only in the list of ByFolder #upnp

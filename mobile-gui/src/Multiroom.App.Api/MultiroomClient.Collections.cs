@@ -70,6 +70,16 @@ public sealed partial class MultiroomClient
     // Asks the AI for new proposals (202, the run); proposals.running and .changed bring the outcome.
     public Task<JsonElement?> RefreshProposalsAsync(CancellationToken ct) => SendAsync(HttpMethod.Post, "ai/proposals/refresh", null, ct);
     public Task<HistoryPage> HistoryAsync(int limit, CancellationToken ct) => GetAsync<HistoryPage>($"history?limit={limit}", ct);
+    // Another system's last played tracks, albums, stations, playlists and nodes, newest first; the server puts them
+    // below its own plays, each once.
+    public Task<HistoryImported> ImportHistoryAsync(IReadOnlyList<MediaItem> played, CancellationToken ct) =>
+        SendTypedAsync<HistoryImported>(HttpMethod.Post, "history", new
+        {
+            items = played.Select(i => new
+            {
+                track = i as Track, album = i as Album, station = i as RadioStation, node = i as MediaNode, playlist = (i as PlaylistRef)?.Id
+            })
+        }, ct);
     public Task<IReadOnlyList<ItemStatus>> ItemStatusesAsync(IReadOnlyList<ItemRef> items, CancellationToken ct) =>
         SendTypedAsync<IReadOnlyList<ItemStatus>>(HttpMethod.Post, "items/status", new { items }, ct);
     public Task<LikedItem> AddLikeAsync(Track track, CancellationToken ct) =>

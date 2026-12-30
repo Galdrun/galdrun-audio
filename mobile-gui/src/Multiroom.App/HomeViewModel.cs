@@ -26,7 +26,7 @@ public sealed record HomeItem(string Title, string Subtitle, string? Artwork, Ad
     public string? KindName { get; init; }
     public string Kind => KindName ?? (Parts is not null ? Media switch { Track => "Tracks", Album => "Albums", _ => "" } : Media switch
     {
-        Track => "Track", RadioStation => "Radio", Album => "Album", Artist => "Artist", MediaGroup or Audiobook => "Book", _ => ""
+        Track => "Track", RadioStation => "Radio", Album => "Album", Artist => "Artist", MediaGroup or Audiobook => "Book", PlaylistRef => "Playlist", _ => ""
     });
 
     // An album favourite opens and queues as its node, as a liked album does.
@@ -45,8 +45,9 @@ public sealed record HomeItem(string Title, string Subtitle, string? Artwork, Ad
 
     public static HomeItem? From(ProposalItem proposal) => Of(proposal.Item, proposal.Reason);
 
-    public static HomeItem From(PlayedTrack played, string zone) => Of(played.Track)! with
-    { Subtitle = string.Join(" · ", new[] { played.Track.Artist, zone }.Where(s => !string.IsNullOrEmpty(s))) };
+    // Null for a kind this app does not know to play.
+    public static HomeItem? From(PlayedItem played, string zone) => Of(played.Item) is { } item ? item with
+    { Subtitle = string.Join(" · ", new[] { played.Item is Track t ? t.Artist : item.Subtitle, zone }.Where(s => !string.IsNullOrEmpty(s))) } : null;
 
     // An album, artist or book is its provider's node, queued whole; a book's
     // reference is "provider:node".
@@ -58,6 +59,8 @@ public sealed record HomeItem(string Title, string Subtitle, string? Artwork, Ad
         Artist a => new(a.Name, Loc.T("Kind.Artist"), a.ArtworkId, new(Node: new(a.ProviderId, a.ProviderItemId)), a, reason),
         Audiobook b when b.Reference.IndexOf(':') is var at and > 0 =>
             new(b.Title, b.Author ?? Loc.T("Kind.Book"), b.ArtworkId, new(Node: new(b.Reference[..at], b.Reference[(at + 1)..])), b, reason),
+        PlaylistRef p => new(p.Name, Loc.T("Kind.Playlist"), p.ArtworkId, new(Playlist: p.Id), p, reason),
+        MediaNode n => new(n.Title, "", n.ArtworkId, new(Node: new(n.ProviderId, n.ProviderItemId)), n, reason),
         _ => null
     };
 }
@@ -230,6 +233,13 @@ public sealed partial class HomeViewModel : ObservableObject
     public bool CanFavorite => Marks is not null && SheetItem?.Media is Track or RadioStation;
     public bool IsLiked => Marks?.Liked == true;
     public bool FavoriteSaved => Marks?.Favorite == true;
+    private static object PlayedKey(MediaItem item) => item switch
+    {
+        Track t => (LikeKind.Track, t.ProviderId, t.ProviderItemId),
+        Album a => (LikeKind.Album, a.ProviderId, a.ProviderItemId),
+        RadioStation s => (LikeKind.Station, s.ProviderId, s.ProviderItemId),
+        _ => item
+    };
     private static ItemRef? MarkItem(HomeItem? item) => item?.Parts is not null ? null : item?.Media switch
     {
         Track t => new(LikeKind.Track, t.ProviderId, t.ProviderItemId),
@@ -275,9 +285,9 @@ public sealed partial class HomeViewModel : ObservableObject
                 Fill(ForYou, api.ProposalsAsync(ct), ShowProposals),
                 Fill(Favourites, api.FavoritesAsync(ct), favourites => Favourites.Set((favourites ?? []).Select(HomeItem.From))),
                 Fill(Liked, api.LikesAsync(ct), likes => Liked.Set((likes ?? []).OrderByDescending(l => l.Id).Select(HomeItem.From))),
-                // Newest first, each track once.
-                Fill(Recent, api.HistoryAsync(100, ct), history => Recent.Set((history?.Items ?? []).DistinctBy(p => (p.Track.ProviderId, p.Track.ProviderItemId))
-                    .Select(p => HomeItem.From(p, zoneName(p.Zone))))));
+                // Newest first, each once.
+                Fill(Recent, api.HistoryAsync(100, ct), history => Recent.Set((history?.Items ?? []).DistinctBy(p => PlayedKey(p.Item))
+                    .Select(p => HomeItem.From(p, zoneName(p.Zone))).OfType<HomeItem>())));
         }
         finally { if (generation == _generation) IsLoading = false; }
     });

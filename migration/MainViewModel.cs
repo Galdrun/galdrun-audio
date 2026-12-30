@@ -28,11 +28,12 @@ public sealed partial class Song(Item item) : ObservableObject
     public void Set((MediaItem? Found, string? Note) result) => (Found, Note) = result;
 }
 
-// A playlist, or one favourite, to copy or not.
-public sealed partial class Row(string name, bool favorite, int count, IReadOnlyList<Item> items) : ObservableObject
+// A playlist, one favourite, or all that was last played, to copy or not.
+public sealed partial class Row(string name, bool favorite, int count, IReadOnlyList<Item> items, bool plays = false) : ObservableObject
 {
     public string Name { get; } = name;
     public bool Favorite { get; } = favorite;
+    public bool Plays { get; } = plays;
     // What Raumfeld says it holds: more than Songs when it no longer finds some of them.
     public int Count { get; } = Math.Max(count, items.Count);
     public IReadOnlyList<Song> Songs { get; } = [.. items.Select(i => new Song(i))];
@@ -42,6 +43,12 @@ public sealed partial class Row(string name, bool favorite, int count, IReadOnly
     [ObservableProperty] private bool _canSelect;
     [ObservableProperty] private string _status = "";
     [ObservableProperty] private string _detail = "";
+
+    // Of Plays: how many of the newest to copy; null is all.
+    [ObservableProperty] private decimal? _limit;
+
+    public List<MediaItem> Newest => [.. Found.DistinctBy(Importer.Key)
+        .Take(Limit is { } limit ? (int)limit : int.MaxValue)];
 
     // Not to be copied (any more), and why.
     public void Close(string status, string detail = "") => (Selected, CanSelect, Status, Detail) = (false, false, status, detail);
@@ -134,7 +141,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var chosen = Chosen;
             var favorites = chosen.Count(r => r.Favorite);
-            return $"Copy {Counted(chosen.Count - favorites, "playlist")} and {Counted(favorites, "favourite")}";
+            var plays = chosen.Find(r => r.Plays);
+            var playlists = Counted(chosen.Count(r => r is { Favorite: false, Plays: false }), "playlist");
+            return plays is null ? $"Copy {playlists} and {Counted(favorites, "favourite")}"
+                : $"Copy {playlists}, {Counted(favorites, "favourite")} and {plays.Newest.Count} last played";
         }
     }
 
@@ -323,6 +333,8 @@ public sealed partial class MainViewModel : ObservableObject
                 new Section("Playlists", true, Lists(false)),
                 new Section("Favourites", true, export.Favorites.Select(f =>
                     new Row(f.Artist is null ? f.Title : $"{f.Artist} – {f.Title}", true, 1, [f]))),
+                new Section("Last played", true, export.LastPlayed is { Count: > 0 } played
+                    ? [new Row("Last played", false, played.Count, played, plays: true)] : []),
                 new Section("Playlist files among the music (.m3u)", false, Lists(true)),
             ];
             foreach (var section in _sections.Where(s => s.Rows.Count > 0))
@@ -330,7 +342,7 @@ public sealed partial class MainViewModel : ObservableObject
                 Rows.Add(section);
                 foreach (var row in section.Rows)
                 {
-                    row.Status = row.Favorite ? "" : Counted(row.Count, "song");
+                    row.Status = row.Favorite ? "" : Counted(row.Count, row.Plays ? "entry" : "song");
                     row.PropertyChanged += OnRowChanged;
                     Rows.Add(row);
                 }
@@ -341,7 +353,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void OnRowChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(Row.Selected) or nameof(Row.CanSelect))
+        if (e.PropertyName is nameof(Row.Selected) or nameof(Row.CanSelect) or nameof(Row.Limit))
             ChosenChanged();
     }
 
@@ -356,6 +368,7 @@ public sealed partial class MainViewModel : ObservableObject
         Status = "Looking the songs up in Galdrun…";
         (Progress, ProgressMax) = (0, Math.Max(1, _sections.Sum(s => s.Rows.Sum(r => r.Songs.Count))));
         await importer.RefreshAsync();
+        var copied = _export!.Playlists.Where(p => p.Items.Count > 0).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var section in _sections)
         {
             foreach (var row in section.Rows)
@@ -368,7 +381,7 @@ public sealed partial class MainViewModel : ObservableObject
                 }
                 foreach (var song in row.Songs)
                 {
-                    song.Set(await importer.FindAsync(song.Item));
+                    song.Set(await (row.Plays ? importer.FindPlayAsync(song.Item, copied) : importer.FindAsync(song.Item)));
                     ct.ThrowIfCancellationRequested();
                     Progress++;
                 }
@@ -385,7 +398,7 @@ public sealed partial class MainViewModel : ObservableObject
         var found = row.Found;
         var gone = row.Count - row.Songs.Count;
         var detail = gone > 0 ? $"{gone} of its {row.Count} songs no longer exist in Raumfeld." : "";
-        if (!row.Favorite && importer.HasPlaylist(row.Name))
+        if (row is { Favorite: false, Plays: false } && importer.HasPlaylist(row.Name))
             row.Close("Already in Galdrun", "Galdrun has a playlist of this name. It is left as it is.");
         else if (found.Count == 0)
             row.Close("Not found", detail);
@@ -408,7 +421,8 @@ public sealed partial class MainViewModel : ObservableObject
         var importer = _importer!;
         // Raumfeld lists the newest favourite first, Galdrun by when they were added.
         var chosen = Chosen;
-        List<Row> rows = [.. chosen.Where(r => !r.Favorite), .. chosen.Where(r => r.Favorite).Reverse()];
+        // Last played comes last: it names playlists that may be copied now.
+        List<Row> rows = [.. chosen.Where(r => r is { Favorite: false, Plays: false }), .. chosen.Where(r => r.Favorite).Reverse(), .. chosen.Where(r => r.Plays)];
         (Copying, Busy, Progress, ProgressMax) = (true, true, 0, rows.Count);
         var (copied, failed) = (0, 0);
         try
@@ -420,7 +434,17 @@ public sealed partial class MainViewModel : ObservableObject
                 try
                 {
                     var found = row.Found;
-                    if (row.Favorite ? importer.HasFavorite(found[0]) : importer.HasPlaylist(row.Name))
+                    if (row.Plays)
+                    {
+                        var newest = row.Newest;
+                        var (taken, added) = await importer.AddPlaysAsync(newest);
+                        // Left open: more of them can be copied after.
+                        row.Status = $"{added} copied" + (taken > added ? $", {taken - added} already in Galdrun" : "") +
+                            (newest.Count > taken ? $", {Counted(newest.Count - taken, "playlist")} not copied to Galdrun" : "");
+                        row.Selected = false;
+                        copied++;
+                    }
+                    else if (row.Favorite ? importer.HasFavorite(found[0]) : importer.HasPlaylist(row.Name))
                     {
                         row.Close("Already in Galdrun");
                     }
@@ -450,7 +474,8 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private static string Counted(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+    private static string Counted(int count, string noun) => count == 1 ? $"1 {noun}"
+        : noun.EndsWith('y') ? $"{count} {noun[..^1]}ies" : $"{count} {noun}s";
 
     private static string? Entered(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

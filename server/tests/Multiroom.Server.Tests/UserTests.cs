@@ -85,6 +85,65 @@ public sealed class UserTests : IDisposable
     }
 
     [Fact]
+    public void Imported_plays_are_older_than_every_play_and_added_once()
+    {
+        Assert.True(_database.Migrate().IsSuccess);
+        var history = new PlayHistoryStore(_database);
+        static Track Song(string id) => new("fake", id, id);
+        string[] Titles() => [.. history.Page(null, 0, 10).Value.Items.Select(p => ((Track)p.Item).Title)];
+
+        // Into an empty history, twice, the second time with more.
+        Assert.Equal(2, history.Import([Song("a"), Song("b"), Song("a")]).Value);
+        Assert.Equal(1, history.Import([Song("a"), Song("b"), Song("c")]).Value);
+        history.Record("living", Song("own"), DateTimeOffset.UtcNow);
+        Assert.Equal(1, history.Import([Song("own"), Song("d")]).Value);
+        Assert.Equal(["own", "a", "b", "c", "d"], Titles());
+        var oldest = history.Page(null, 4, 1).Value.Items[0];
+        Assert.Equal(("", DateTimeOffset.UnixEpoch, ""), (oldest.Zone, oldest.Played, oldest.User));
+
+        // Cleared, then imported: a new play is still the newest.
+        history.Clear(null);
+        Assert.Equal(2, history.Import([Song("a"), Song("b")]).Value);
+        history.Record("living", Song("own"), DateTimeOffset.UtcNow);
+        Assert.Equal(["own", "a", "b"], Titles());
+
+        Assert.Equal(LibraryError.InvalidArgument, history.Import([]).Failure.Code);
+        Assert.Equal(LibraryError.InvalidArgument, history.Import([Song("x"), Song("")]).Failure.Code);
+        Assert.Equal(["own", "a", "b"], Titles());
+    }
+
+    [Fact]
+    public void The_history_holds_every_kind_and_answers_it_as_it_was()
+    {
+        Assert.True(_database.Migrate().IsSuccess);
+        var history = new PlayHistoryStore(_database);
+        // Alike in their ids: the kind tells them apart.
+        MediaItem[] items =
+        [
+            new Track("fake", "1", "Song"), new Album("fake", "1", "Album", "Band"), new RadioStation("fake", "1", "Radio"),
+            new PlaylistRef(1, "Mine"), new MediaNode("fake", "1", "Folder"),
+        ];
+        Assert.Equal(5, history.Import(items).Value);
+        Assert.Equal(0, history.Import(items).Value);
+        Assert.Equal(items, history.Page(null, 0, 10).Value.Items.Select(p => p.Item));
+        Assert.Equal(new Track("fake", "1", "Song"), Assert.Single(history.RecentTracks(10).Value));
+        Assert.Equal(LibraryError.InvalidArgument, history.Import([new Artist("fake", "1", "Band")]).Failure.Code);
+    }
+
+    [Fact]
+    public void An_import_only_fills_what_room_the_history_has()
+    {
+        Assert.True(_database.Migrate().IsSuccess);
+        var history = new PlayHistoryStore(_database);
+        Track[] many = [.. Enumerable.Range(0, PlayHistoryStore.MaxRows + 5).Select(i => new Track("fake", $"t{i}", $"T{i}"))];
+        Assert.Equal(PlayHistoryStore.MaxRows, history.Import(many).Value);
+        history.Record("living", new Track("fake", "own", "Own"), DateTimeOffset.UtcNow);
+        var page = history.Page(null, 0, 2).Value;
+        Assert.Equal((PlayHistoryStore.MaxRows, "Own", "T0"), (page.Total, ((Track)page.Items[0].Item).Title, ((Track)page.Items[1].Item).Title));
+        Assert.Equal(0, history.Import([new Track("fake", "late", "Late")]).Value);
+    }
+
+    [Fact]
     public void Plays_are_deleted_one_by_one_or_by_zone_and_by_whose_own_they_are()
     {
         Assert.True(_database.Migrate().IsSuccess);

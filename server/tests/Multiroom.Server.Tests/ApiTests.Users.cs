@@ -98,7 +98,7 @@ public sealed partial class ApiTests
         await Until(async () => (await Ok(HttpMethod.Get, "history?user=*"))["total"]!.GetValue<int>() == 1);
         Assert.Equal(0, (await Ok(HttpMethod.Get, "history"))["total"]!.GetValue<int>());
         var hers = await Ok(HttpMethod.Get, "history?user=Alice");
-        Assert.Equal(("Song A", "Alice"), (hers["items"]![0]!["track"]!["title"]!.GetValue<string>(),
+        Assert.Equal(("Song A", "Alice"), (hers["items"]![0]!["item"]!["title"]!.GetValue<string>(),
             hers["items"]![0]!["user"]!.GetValue<string>()));
 
         await using (var mcp = await McpAsync(await NamedClient("users", "read", "modify")))
