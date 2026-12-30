@@ -73,8 +73,13 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // Every room the server knows (Timed plays picks among them).
     public IReadOnlyList<RoomView> AllRooms => _snapshot.Rooms;
     public string ZoneNameOf(string zone) => _snapshot.Zones.FirstOrDefault(z => z.Zone == zone)?.DisplayName ?? zone;
-    public string ZonePosition => Loc.T("Playback.ZonePosition", Zones.ToList().IndexOf(SelectedZone ?? "") + 1, Zones.Count, ZoneName);
-    public IReadOnlyList<bool> ZoneIndicators => Zones.Select(zone => zone == SelectedZone).ToArray();
+    // The zones the bottom selector steps through: not those whose rooms are all offline (deep sleep is not, the core
+    // wakes it), except the selected one. Zone Setup still lists every zone.
+    private List<string> SwipeZones => Zones.Where(zone => zone == SelectedZone
+        || _snapshot.Rooms.Where(r => r.Desired.Zone == zone).ToArray() is var rooms
+            && (rooms.Length == 0 || rooms.Any(r => r.Actual?.CanPlay == true))).ToList();
+    public string ZonePosition => Loc.T("Playback.ZonePosition", SwipeZones.IndexOf(SelectedZone ?? "") + 1, SwipeZones.Count, ZoneName);
+    public IReadOnlyList<bool> ZoneIndicators => SwipeZones.Select(zone => zone == SelectedZone).ToArray();
     public ZoneDesired? ZoneSettings => _snapshot.Zones.FirstOrDefault(z => z.Zone == SelectedZone)?.Desired;
     public bool ZoneMuted => ZoneSettings?.Muted == true;
     public string ZoneMuteLabel => Loc.T(ZoneMuted ? "Playback.UnmuteZone" : "Playback.MuteZone");
@@ -455,8 +460,9 @@ public sealed partial class PlaybackViewModel : ObservableObject
          });
     private string? NeighbourZone(string direction)
     {
-        var index = Zones.ToList().IndexOf(SelectedZone ?? "");
-        return index < 0 ? null : Zones[(index + (direction == "next" ? 1 : -1) + Zones.Count) % Zones.Count];
+        var zones = SwipeZones;
+        var index = zones.IndexOf(SelectedZone ?? "");
+        return index < 0 || zones.Count < 2 ? null : zones[(index + (direction == "next" ? 1 : -1) + zones.Count) % zones.Count];
     }
     /// <summary>The track and zone name the bottom bar's carousel shows for the zone a swipe would change to.</summary>
     public (string Title, string Subtitle, string ZoneName)? PeekZone(string direction)

@@ -435,6 +435,31 @@ public sealed class ZoneBarTests
     }
 
     [Fact]
+    public void Swiping_skips_zones_whose_rooms_are_all_offline()
+    {
+        var vm = new PlaybackViewModel(_ => throw new InvalidOperationException("Unexpected network"));
+        static RoomView Room(string zone, bool connected, string? power = null) =>
+            new(zone, new(Zone: zone), new(zone, connected, connected, PowerState: power));
+        PlaybackSnapshot With(params RoomView[] rooms) => new([new("a"), new("b"), new("c")], rooms);
+
+        vm.Apply(With(Room("a", true), Room("b", false), Room("c", true)));
+        Assert.Equal([true, false], vm.ZoneIndicators); Assert.Equal("Zone 1 of 2: a", vm.ZonePosition);
+        Assert.Equal("c", vm.PeekZone("next")?.ZoneName); Assert.Equal("c", vm.PeekZone("previous")?.ZoneName);
+        vm.ChangeZoneCommand.Execute("next"); Assert.Equal("c", vm.SelectedZone);
+        Assert.Equal(3, vm.ZoneChoices.Count); // Zone Setup still lists it.
+
+        // One room of the zone is enough, and so is one in deep sleep.
+        vm.Apply(With(Room("a", false, "sleep"), Room("b", false), Room("b", true), Room("c", true)));
+        Assert.Equal(3, vm.ZoneIndicators.Count);
+
+        // The selected zone going offline stays until it is swiped away; nothing else online, nowhere to swipe.
+        vm.Apply(With(Room("a", true), Room("b", false), Room("c", false)));
+        Assert.Equal("c", vm.SelectedZone); Assert.Equal([false, true], vm.ZoneIndicators);
+        vm.ChangeZoneCommand.Execute("next"); Assert.Equal("a", vm.SelectedZone);
+        Assert.Null(vm.PeekZone("next")); vm.ChangeZoneCommand.Execute("next"); Assert.Equal("a", vm.SelectedZone);
+    }
+
+    [Fact]
     public async Task Play_with_every_device_off_fails_without_a_request()
     {
         var paths = new List<string>();
@@ -674,7 +699,7 @@ public sealed class ZoneBarTests
         var snapshot = PlaybackTests.Snapshot() with { Rooms = [
             new("a", new(Zone: "living", Volume: 0.8, Muted: false), Name: "Sofa"),
             new("b", new(Zone: "living", Volume: 0.5, Muted: true)),
-            new("c", new(Zone: "kitchen", Volume: 0.2))] };
+            new("c", new(Zone: "kitchen", Volume: 0.2), new("c", Connected: true, Member: true))] };
         var vm = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken)); vm.Apply(snapshot);
         Assert.Equal(["a", "b"], vm.RoomVolumes.Select(r => r.Client));
         var sofa = vm.RoomVolumes[0];

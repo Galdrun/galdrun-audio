@@ -88,7 +88,7 @@ public partial class ZoneBar : UserControl
 
     private bool ShowPeek(string direction)
     {
-        if ((DataContext as ShellViewModel)?.Playback is not { Zones.Count: > 1 } playback || playback.PeekZone(direction) is not { } peek) return false;
+        if ((DataContext as ShellViewModel)?.Playback.PeekZone(direction) is not { } peek) return false;
         PeekTitle.Text = peek.Title; PeekSubtitle.Text = peek.Subtitle; PeekZoneName.Text = peek.ZoneName;
         MediaPeek.IsVisible = ZonePeek.IsVisible = true;
         return true;
