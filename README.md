@@ -8,7 +8,7 @@
 Galdrun is a self-hosted multiroom audio system: a server on your network plays
 your music, and your rooms play it in sync.
 
-[Website](https://example.com/galdrun) (coming soon) · [Download](https://github.com/Galdrun/galdrun-audio/releases) · [Patreon](https://example.com/galdrun-patreon) (coming soon)
+[Website](https://example.com/galdrun) (coming soon) · [Download](https://github.com/Galdrun/galdrun-audio/releases) · [Patreon](https://www.patreon.com/Galdrun)
 
 > **Early 0.x version.** Expect rough edges, and back up your config before you update.
 
