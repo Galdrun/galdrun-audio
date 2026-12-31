@@ -8,7 +8,7 @@
 Galdrun is a self-hosted multiroom audio system: a server on your network plays
 your music, and your rooms play it in sync.
 
-[Website](https://example.com/galdrun) (coming soon) · [Download](https://github.com/Galdrun/galdrun-audio/releases) · [Patreon](https://www.patreon.com/Galdrun)
+[Website](https://galdrun.github.io/galdrun-webpage/) · [Download](https://galdrun.github.io/galdrun-webpage/#server) · [Documentation](https://galdrun.github.io/galdrun-webpage/docs/) · [Patreon](https://www.patreon.com/Galdrun)
 
 > **Early 0.x version.** Expect rough edges, and back up your config before you update.
 
@@ -19,8 +19,12 @@ your music, and your rooms play it in sync.
 - **Rooms and zones**: group rooms, with one queue per zone and volume and
   equalizer per room.
 - **In sync**, and bit-perfect where the sound card allows.
-- **Control** in the browser or with an AI assistant (MCP). A
-  [mobile app](mobile-gui/README.md) is in early development.
+- **Bluetooth**: play from your phone to a room, or from a room to Bluetooth
+  headphones, on [devices that support it](https://galdrun.github.io/galdrun-webpage/#client).
+- **UPnP speakers** can be added as rooms, but do not play in sync with other rooms.
+- **Control** in the browser, with the [Android app](mobile-gui/README.md) (early
+  development), with an AI assistant (MCP) or through the
+  [API](https://galdrun.github.io/galdrun-webpage/docs/#/api/).
 
 ## Supported devices
 
@@ -37,13 +41,16 @@ your music, and your rooms play it in sync.
 ¹ The Connector 1 is picky about USB sticks: install it from an old USB 2.0 stick of
 at most 4 GB. [What to do if the stick is not accepted](releases/client/raumfeld/connector1/README.md#if-the-stick-does-not-work)
 
+The info button of each device on the [website](https://galdrun.github.io/galdrun-webpage/#client)
+shows its DAC, audio formats, Bluetooth support and more.
+
 On the Raumfeld and Teufel devices, Galdrun **replaces** the original software.
 Teufel's official reinstallation brings it back.
 
 ## Getting started
 
 1. Download the **server bundle** for your system from the
-   [releases page](https://github.com/Galdrun/galdrun-audio/releases), unpack it
+   [website](https://galdrun.github.io/galdrun-webpage/#server), unpack it
    and run `start.cmd` (Windows) or `./start.sh` (Linux). For a Raspberry Pi 3,
    4 or 5 there is also a ready SD card image.
 2. Open `http://127.0.0.1:4723/` on that machine. With the SD card image, open
@@ -51,14 +58,16 @@ Teufel's official reinstallation brings it back.
 3. Install a **client** on the device in each room. The server finds it by
    itself; attach it to the server, give it a name and add it to a zone.
 
-Every download contains a README with the details.
+Every download contains a README with the details. All files of every version are on
+the [releases page](https://github.com/Galdrun/galdrun-audio/releases).
 
 ## Moving from Teufel Raumfeld
 
 The [migration app](migration/README.md) (Windows and Linux) copies your
-playlists and favourites from a Raumfeld system to Galdrun. You choose what to
-copy, and Raumfeld itself is only read. Run it, or save your lists to a file with
-it, **before** you replace the software on your Raumfeld devices.
+playlists, favourites and last played music from a Raumfeld system to Galdrun. You
+choose what to copy, and Raumfeld itself is only read. Run it, or save your lists to a file with
+it, **before** you replace the software on your Raumfeld devices. The
+[Raumfeld guide](https://galdrun.github.io/galdrun-webpage/docs/#/migration/raumfeld) covers the whole move step by step.
 
 ## Tidal and Qobuz
 
