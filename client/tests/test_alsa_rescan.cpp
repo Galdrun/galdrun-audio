@@ -88,7 +88,7 @@ int main()
     std::string error;
     auto scan = [&](const std::string& keepDeviceId = std::string()) {
         AudioDeviceCacheData cache = original;
-        assert(rescanAudioDevices(path, I2sSettings(), cache, error, keepDeviceId));
+        assert(rescanAudioDevices(path, ClientConfig(), cache, error, keepDeviceId));
         AudioDeviceCacheData saved;
         assert(device_cache::load(path, saved, error) == device_cache::LoadResult::Ok);
         return saved;

@@ -47,6 +47,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../shared/branding/Branding.cmake")
 # The image header's version (esp_app_desc_t) is the client's, not whatever
 # tag git describe finds.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../CMakeLists.txt" client_cmake)
+# Configure again when it changes, so an incremental build does not keep the old version.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../CMakeLists.txt")
 string(REGEX MATCH "VERSION ([0-9]+\\.[0-9]+\\.[0-9]+)" unused "${client_cmake}")
 set(PROJECT_VER "${CMAKE_MATCH_1}")
 project(${MULTIROOM_BRAND_SLUG}-client)
