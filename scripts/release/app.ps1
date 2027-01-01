@@ -136,7 +136,7 @@ if (-not $released) {
     & git -C $root push --quiet origin main
     Invoke-Checked 'git push'
     $notes = Join-Path $out 'notes.md'
-    [IO.File]::WriteAllText($notes, "The Galdrun app for Android 6.0 or newer, released on its own. Server and clients stay as they are.`n`n## Changes`n`n$Changes`n`nDownload ``$apkName`` on the phone and open it; it updates an installed v0.2.0 or later and keeps its settings.`n", $utf8)
+    [IO.File]::WriteAllText($notes, "The Galdrun app for Android 7.0 or newer, released on its own. Server and clients stay as they are.`n`n## Changes`n`n$Changes`n`nDownload ``$apkName`` on the phone and open it; it updates an installed v0.2.0 or later and keeps its settings.`n", $utf8)
     & gh release create $tag $apk --repo $repo --target (git -C $root rev-parse HEAD) --prerelease --latest=false --title "Galdrun app v$Version" --notes-file $notes
     Invoke-Checked 'Publishing the release'
 }

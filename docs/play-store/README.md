@@ -31,7 +31,8 @@ What the Play Console asks for, and the answers for this app. Policies read on
    ([policy](https://support.google.com/googleplay/android-developer/answer/13985936)). Google's examples are apps with
    the chatbot as a central feature; here it is a side feature, off by default. A reviewer may still ask for it.
 4. **Screenshots:** 2 to 8 of a phone, the long side at most 2.3 times the short one. No covers, artist photos or
-   station logos without permission, and no test rooms. Take them in the demo mode: its music and covers are invented.
+   station logos without permission, and no test rooms. The ones in `screenshots/`
+   show the demo mode: its music and covers are invented.
 5. **Closed test:** required here, as for every personal account created after 13 November 2023: 12 testers, opted in
    for 14 days in a row, before production access can be requested
    ([rules](https://support.google.com/googleplay/android-developer/answer/14151465)).
@@ -78,7 +79,7 @@ the user's own server. The careful answer:
 
 ## Store listing
 
-Graphics: `icon-512.png`, `feature-1024x500.png`.
+Graphics: `icon-512.png`, `feature-1024x500.png`, `screenshots/en` and `screenshots/de` (1080x2160).
 
 ### English
 
