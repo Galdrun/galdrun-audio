@@ -8,7 +8,7 @@
 Galdrun is a self-hosted multiroom audio system: a server on your network plays
 your music, and your rooms play it in sync.
 
-[Website](https://galdrun.github.io/galdrun-webpage/) · [Download](https://galdrun.github.io/galdrun-webpage/#server) · [Documentation](https://galdrun.github.io/galdrun-webpage/docs/) · [Patreon](https://www.patreon.com/Galdrun)
+[Website](https://galdrun.github.io/galdrun-webpage/) · [Download](https://galdrun.github.io/galdrun-webpage/#server) · [Documentation](https://galdrun.github.io/galdrun-webpage/docs/) · [Roadmap](#roadmap) · [Patreon](https://www.patreon.com/Galdrun)
 
 > **Early 0.x version.** Expect rough edges, and back up your config before you update.
 
@@ -79,6 +79,22 @@ Both are off at first. Enter your keys and activate them on the server's own pag
 for it: `http://<server>:4723/activation.html`, or **Online services > Service
 activation** in the web interface.
 
+## Roadmap
+
+The dates are estimates, not promises: plans can move, change or be dropped.
+
+| Planned | Type | Estimated |
+|---|---|---|
+| Raumfeld Speaker M "by ADAM Audio" | Device | February 2027 |
+| Raumfeld One S | Device | March 2027 |
+| Teufel One S | Device | March 2027 |
+| Amazon Echo Dot (5th generation), experimental ² | Device | May 2027 |
+| Galdrun Player, hardware prototype | Galdrun hardware | December 2027 |
+| More music services | Music service | no date yet |
+| Official integrations with music services | Music service | no date yet |
+
+² We will try it, but it may turn out not to be possible.
+
 ## License
 
 Free for any **noncommercial** use under the
@@ -87,6 +103,6 @@ author. [Third-party components](THIRD_PARTY.md) keep their own licenses, and
 the name and logos are covered by [TRADEMARK.md](TRADEMARK.md).
 
 Galdrun is not affiliated with, endorsed by or supported by Lautsprecher Teufel
-GmbH, TIDAL or Qobuz. Their names are trademarks of their owners.
+GmbH, TIDAL, Qobuz or any other company named here. Their names are trademarks of their owners.
 
 For developers: [components and build](docs/BUILDING.md).
