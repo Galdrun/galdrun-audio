@@ -22,7 +22,7 @@ public sealed class HeldChoiceTests
         Desired: new(Volume: 0.5, Muted: false), Queue: new("living", [new(1, new Track("local", "t", "First"))], repeat, shuffle, QueueTransport.Playing, Current: 1),
         AutoFill: new(false))], []);
 
-    [Fact]
+    [AvaloniaFact] // On the UI thread, as in the app: the four values are released at the same moment.
     public async Task Zone_buttons_keep_the_new_value_over_an_old_snapshot()
     {
         var gate = new TaskCompletionSource<bool>();
