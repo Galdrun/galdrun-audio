@@ -437,7 +437,7 @@ public sealed class ZoneBarTests
     [Fact]
     public void Swiping_skips_zones_whose_rooms_are_all_offline()
     {
-        var vm = new PlaybackViewModel(_ => throw new InvalidOperationException("Unexpected network"));
+        var vm = new PlaybackViewModel(_ => throw new InvalidOperationException("Unexpected network")) { OfflineRooms = OfflineRooms.No };
         static RoomView Room(string zone, bool connected, string? power = null) =>
             new(zone, new(Zone: zone), new(zone, connected, connected, PowerState: power));
         PlaybackSnapshot With(params RoomView[] rooms) => new([new("a"), new("b"), new("c")], rooms);
@@ -457,6 +457,88 @@ public sealed class ZoneBarTests
         Assert.Equal("c", vm.SelectedZone); Assert.Equal([false, true], vm.ZoneIndicators);
         vm.ChangeZoneCommand.Execute("next"); Assert.Equal("a", vm.SelectedZone);
         Assert.Null(vm.PeekZone("next")); vm.ChangeZoneCommand.Execute("next"); Assert.Equal("a", vm.SelectedZone);
+    }
+
+    [Fact]
+    public async Task Offline_rooms_show_hide_or_grey_out_and_keep_their_zone()
+    {
+        var sent = new List<string>();
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp(async (r, ct) =>
+        { if (r.Content is not null) sent.Add(await r.Content.ReadAsStringAsync(ct)); return FakeHttp.Json("{}"); }));
+        static RoomView Room(string client, string zone, bool connected) => new(client, new(Zone: zone), new(client, connected, connected));
+        // "a" comes first and is offline; "b" has one room of two offline.
+        var snapshot = new PlaybackSnapshot([new("a"), new("b")], [Room("a1", "a", false), Room("b1", "b", true), Room("b2", "b", false)]);
+
+        // Greyed out, the default: all are there. None remembered, an online zone opens.
+        var vm = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken)); vm.Apply(snapshot);
+        Assert.Equal("b", vm.SelectedZone); Assert.False(vm.ZoneGreyed); Assert.Equal(2, vm.ZoneIndicators.Count);
+        Assert.True(vm.PeekZone("next")!.Value.Greyed);
+        Assert.Equal([true, false, true], vm.ShownRooms.Select(r => r.Greyed));
+        vm.ChangeZoneCommand.Execute("next"); Assert.Equal("a", vm.SelectedZone); Assert.True(vm.ZoneGreyed);
+
+        // Yes: as the others.
+        vm.OfflineRooms = OfflineRooms.Yes;
+        Assert.False(vm.ZoneGreyed); Assert.Equal(2, vm.ZoneIndicators.Count); Assert.Equal(3, vm.ShownRooms.Count); Assert.DoesNotContain(vm.ShownRooms, r => r.Greyed);
+
+        // No: gone from both, but saving the zone's rooms keeps the one not shown.
+        vm.ChangeZoneCommand.Execute("next"); vm.OfflineRooms = OfflineRooms.No;
+        Assert.Equal([true], vm.ZoneIndicators); Assert.Equal(["b1"], vm.ShownRooms.Select(r => r.Client));
+        await vm.SaveMembershipCommand.ExecuteAsync(null);
+        Assert.Contains("b1", sent[^1]); Assert.Contains("b2", sent[^1]); Assert.DoesNotContain("a1", sent[^1]);
+
+        // A remembered zone that is offline opens unless such are hidden.
+        foreach (var (mode, zone) in new[] { (OfflineRooms.GreyedOut, "a"), (OfflineRooms.No, "b") })
+        {
+            var again = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken)) { OfflineRooms = mode, PreferredZone = "a" };
+            again.Apply(snapshot); Assert.Equal(zone, again.SelectedZone);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Offline_rooms_are_greyed_in_the_bar_and_zone_setup()
+    {
+        var view = new MainView(loadPreferences: false); var model = (ShellViewModel)view.DataContext!;
+        var window = new Window { Width = 390, Height = 844, Content = view };
+        try
+        {
+            window.Show();
+            static RoomView Room(string client, bool connected) => new(client, new(Zone: client), new(client, connected, connected));
+            model.Playback.Apply(new([new("a"), new("b")], [Room("a", false), Room("b", true)]));
+            void Layout() { window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            model.SelectedPage = "Home"; Layout();
+            var bar = view.FindControl<ZoneBar>("BottomZoneBar")!;
+            double Name() => bar.FindControl<StackPanel>("ZoneLabel")!.Opacity;
+            Assert.Equal(1, Name());
+            model.Playback.ChangeZoneCommand.Execute("next"); Layout();
+            Assert.Equal(0.4, Name()); Assert.Equal(0.4, bar.FindControl<StackPanel>("MediaText")!.Opacity);
+            model.SelectedPage = "Zone Setup"; Layout();
+            double[] Rows() => [.. view.FindControl<ZoneSetupView>("ZoneSetupContent")!.FindControl<ItemsControl>("AllRooms")!.GetVisualDescendants()
+                .OfType<Avalonia.Controls.Primitives.ToggleButton>().Select(r => r.Opacity)];
+            Assert.Equal([0.4, 1], Rows());
+            model.Playback.OfflineRooms = OfflineRooms.Yes; Layout(); Assert.Equal([1, 1], Rows()); Assert.Equal(1, Name());
+            model.Playback.OfflineRooms = OfflineRooms.No; Layout(); Assert.Equal([1], Rows());
+            model.SelectedPage = "Settings"; model.Settings.Section = SettingsViewModel.App; Layout();
+            var picker = Assert.Single(view.GetVisualDescendants().OfType<ListBox>(), l => l.Name == "OfflineRoomsPicker");
+            Assert.Equal(2, picker.SelectedIndex); picker.SelectedIndex = 0; Assert.Equal(OfflineRooms.Yes, model.OfflineRooms);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task Show_offline_rooms_is_kept_with_the_settings()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "galdrun-offline-" + Guid.NewGuid().ToString("N")); var path = Path.Combine(folder, "s.json");
+        try
+        {
+            var model = new ShellViewModel(preferencesPath: path);
+            Assert.Equal(OfflineRooms.GreyedOut, model.OfflineRooms); Assert.Equal("Greyed out", model.OfflineRoomsChoice!.Label);
+            model.OfflineRoomsChoice = ShellViewModel.OfflineRoomsChoices[1];
+            Assert.Equal(OfflineRooms.No, model.Playback.OfflineRooms);
+            Preferences? saved = null;
+            for (var i = 0; i < 100 && saved is null; i++) { await Task.Delay(20, TestContext.Current.CancellationToken); saved = await Preferences.LoadAsync(path, TestContext.Current.CancellationToken); }
+            Assert.Equal(OfflineRooms.No, saved!.OfflineRooms);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
 
     [Fact]
@@ -520,7 +602,7 @@ public sealed class ZoneBarTests
     public async Task A_room_slider_is_not_moved_back_by_a_snapshot_right_after_its_send()
     {
         using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => Task.FromResult(FakeHttp.Json("{}"))));
-        var vm = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken));
+        var vm = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken)) { PreferredZone = "living" };
         var snapshot = PlaybackTests.Snapshot() with { Rooms = [new("kitchen", new(Zone: "living", Volume: 0.8))] };
         vm.Apply(snapshot);
         var room = Assert.Single(vm.RoomVolumes); Assert.Equal(80, room.Volume);
@@ -539,7 +621,7 @@ public sealed class ZoneBarTests
             using var json = System.Text.Json.JsonDocument.Parse(await r.Content!.ReadAsStringAsync(ct));
             return BrowserTests.Reply(new ZoneView("living", Desired: new ZoneDesired([], json.RootElement.GetProperty("volume").GetDouble(), false)));
         }));
-        var vm = new PlaybackViewModel(a => a(api, CancellationToken.None));
+        var vm = new PlaybackViewModel(a => a(api, CancellationToken.None)) { PreferredZone = "living" };
         var snapshot = PlaybackTests.Snapshot();
         vm.Apply(snapshot with { Zones = snapshot.Zones.Select(z => z with { Desired = new ZoneDesired([], 0.5, false) }).ToArray(),
             Rooms = [new("a", new(Zone: "living", Volume: 0.8)), new("b", new(Zone: "living", Volume: 0.4))] });
@@ -700,7 +782,7 @@ public sealed class ZoneBarTests
             new("a", new(Zone: "living", Volume: 0.8, Muted: false), Name: "Sofa"),
             new("b", new(Zone: "living", Volume: 0.5, Muted: true)),
             new("c", new(Zone: "kitchen", Volume: 0.2), new("c", Connected: true, Member: true))] };
-        var vm = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken)); vm.Apply(snapshot);
+        var vm = new PlaybackViewModel(a => a(api, TestContext.Current.CancellationToken)) { PreferredZone = "living" }; vm.Apply(snapshot);
         Assert.Equal(["a", "b"], vm.RoomVolumes.Select(r => r.Client));
         var sofa = vm.RoomVolumes[0];
         Assert.Equal(80, sofa.Volume); Assert.False(sofa.Muted); Assert.True(vm.RoomVolumes[1].Muted);

@@ -42,6 +42,12 @@
        <ComboBox x:Name="LanguageChoice" ItemsSource="{Binding Shell.Languages}" SelectedItem="{Binding Shell.Language}" DisplayMemberBinding="{Binding Name, x:DataType=vm:Loc+Language}"
         AutomationProperties.Name="{vm:Tr Settings.Language}" />
       </StackPanel></Border>
+      <Border Classes="setting"><StackPanel Classes="field">
+       <TextBlock Classes="label" Text="{vm:Tr Settings.ShowOfflineRooms}" />
+       <ListBox x:Name="OfflineRoomsPicker" Classes="segments" ItemsSource="{x:Static vm:ShellViewModel.OfflineRoomsChoices}" SelectedItem="{Binding Shell.OfflineRoomsChoice}"
+        AutomationProperties.Name="{vm:Tr Settings.ShowOfflineRooms}" />
+       <TextBlock Text="{vm:Tr Settings.ShowOfflineRoomsNote}" Classes="note" />
+      </StackPanel></Border>
       <Border Classes="setting">
        <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4">

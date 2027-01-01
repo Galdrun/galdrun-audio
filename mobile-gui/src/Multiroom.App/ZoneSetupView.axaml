@@ -15,6 +15,7 @@
    <Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="{Binding $parent[ToggleButton].BorderBrush}" /><Setter Property="Foreground" Value="#EEF1ED" />
   </Style>
   <Style Selector="ToggleButton.room:pressed"><Setter Property="RenderTransform" Value="{x:Null}" /></Style>
+  <Style Selector="ToggleButton.room.greyed"><Setter Property="Opacity" Value="0.4" /></Style>
   <Style Selector="Border.check"><Setter Property="BorderBrush" Value="#50575A" /><Setter Property="Background" Value="Transparent" /></Style>
   <Style Selector="ToggleButton.room:checked Border.check"><Setter Property="BorderBrush" Value="#CBEC97" /><Setter Property="Background" Value="#CBEC97" /></Style>
  </UserControl.Styles>
@@ -26,9 +27,9 @@
   <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden">
    <StackPanel>
     <TextBlock Text="{vm:Tr ZoneSetup.NoRoomsYet}" Classes="note" IsVisible="{Binding !Membership.Count}" />
-    <ItemsControl x:Name="AllRooms" ItemsSource="{Binding Membership}">
+    <ItemsControl x:Name="AllRooms" ItemsSource="{Binding ShownRooms}">
      <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:RoomChoice">
-      <ToggleButton Classes="room" IsChecked="{Binding Assigned}" AutomationProperties.Name="{Binding Name}">
+      <ToggleButton Classes="room" Classes.greyed="{Binding Greyed}" IsChecked="{Binding Assigned}" AutomationProperties.Name="{Binding Name}">
        <Grid ColumnDefinitions="Auto,*,Auto">
         <Border Width="40" Height="40" CornerRadius="8" ClipToBounds="True" Background="#252D30">
          <Image Source="{Binding Picture}" Stretch="UniformToFill" />

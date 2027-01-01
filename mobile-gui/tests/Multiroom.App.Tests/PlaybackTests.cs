@@ -99,7 +99,7 @@ public sealed class PlaybackTests
     public void Grouping_a_upnp_speaker_with_another_room_warns()
     {
         var late = new RoomActual("roomB", true, false, Capabilities: JsonSerializer.Deserialize<JsonElement>("{\"unsynchronized\":true}"));
-        var vm = new PlaybackViewModel(_ => Task.CompletedTask);
+        var vm = new PlaybackViewModel(_ => Task.CompletedTask) { PreferredZone = "living" };
         vm.Apply(Snapshot() with { Rooms = [new("roomA", new(Zone: "living")), new("roomB", new(), late)] });
         Assert.True(vm.Membership[1].Unsynchronized); Assert.False(vm.GroupsUnsynchronized);
         vm.Membership[1].Assigned = true; Assert.True(vm.GroupsUnsynchronized);
@@ -115,7 +115,7 @@ public sealed class PlaybackTests
             Assert.Equal("{\"clients\":[\"roomB\"]}", await request.Content!.ReadAsStringAsync(ct)); return FakeHttp.Json("{}");
         }));
         var snapshot = Snapshot() with { Rooms = [new("roomA", new(Zone: "living")), new("roomB", new())] };
-        var vm = new PlaybackViewModel(action => action(api, TestContext.Current.CancellationToken)); vm.Apply(snapshot);
+        var vm = new PlaybackViewModel(action => action(api, TestContext.Current.CancellationToken)) { PreferredZone = "living" }; vm.Apply(snapshot);
         vm.Membership[0].Assigned = false; vm.Membership[1].Assigned = true; vm.Apply(snapshot);
         Assert.False(vm.Membership[0].Assigned); Assert.True(vm.Membership[1].Assigned);
         await vm.SaveMembershipCommand.ExecuteAsync(null);
@@ -132,7 +132,7 @@ public sealed class PlaybackTests
             await preferences.SaveAsync(path, TestContext.Current.CancellationToken);
             Assert.Equal(preferences, await Preferences.LoadAsync(path, TestContext.Current.CancellationToken));
             using var json = JsonDocument.Parse(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
-            Assert.Equal(["Address", "ActiveZone", "ServerId", "ShowPerformance", "PlayNowKeepsQueue", "RecentSearches", "ShowAssistant", "ShowCommandSteps", "CloseMenuOnPick", "ClearStopsPlaying", "Language"], json.RootElement.EnumerateObject().Select(p => p.Name));
+            Assert.Equal(["Address", "ActiveZone", "ServerId", "ShowPerformance", "PlayNowKeepsQueue", "RecentSearches", "ShowAssistant", "ShowCommandSteps", "CloseMenuOnPick", "ClearStopsPlaying", "Language", "OfflineRooms"], json.RootElement.EnumerateObject().Select(p => p.Name));
             Assert.Null(json.RootElement.GetProperty("ServerId").GetString()); // a manual address has no id
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }

@@ -250,6 +250,20 @@ public partial class ShellViewModel : ObservableObject
         Playback.ClearStopsPlaying = value;
         if (value != (_stored?.ClearStopsPlaying ?? false)) _ = SavePreferencesAsync();
     }
+    // Rooms that are offline in the zone switcher and Zone Setup.
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(OfflineRoomsChoice))] private OfflineRooms _offlineRooms = OfflineRooms.GreyedOut;
+    partial void OnOfflineRoomsChanged(OfflineRooms value)
+    {
+        Playback.OfflineRooms = value;
+        if (value != (_stored?.OfflineRooms ?? OfflineRooms.GreyedOut)) _ = SavePreferencesAsync();
+    }
+    public static IReadOnlyList<SettingOption> OfflineRoomsChoices { get; } = [new(nameof(OfflineRooms.Yes), "Option.Yes"),
+        new(nameof(OfflineRooms.No), "Option.No"), new(nameof(OfflineRooms.GreyedOut), "Option.GreyedOut")];
+    public SettingOption? OfflineRoomsChoice
+    {
+        get => OfflineRoomsChoices.First(o => o.Value == OfflineRooms.ToString());
+        set { if (value is not null) OfflineRooms = Enum.Parse<OfflineRooms>(value.Value); }
+    }
     // Talking to Galdrun's AI: the header's microphone, shown only when switched on (Settings → App).
     [ObservableProperty] private bool _showAssistant;
     partial void OnShowAssistantChanged(bool value) { if (value != (_stored?.ShowAssistant ?? false)) _ = SavePreferencesAsync(); }
@@ -819,6 +833,7 @@ public partial class ShellViewModel : ObservableObject
                 ShowAssistant = preferences.ShowAssistant;
                 ShowCommandSteps = preferences.ShowCommandSteps;
                 CloseMenuOnPick = preferences.CloseMenuOnPick;
+                OfflineRooms = preferences.OfflineRooms;
                 if (preferences.RecentSearches is { } recent) Search.Recent = recent;
             }
         }
@@ -834,10 +849,10 @@ public partial class ShellViewModel : ObservableObject
     {
         // Not connected, a setting changes alone: the server remembered stays.
         var settings = _connectedAddress is { } address
-            ? new Preferences(address, Playback.SelectedZone ?? Playback.PreferredZone, _connectedServerId, ShowPerformance, PlayNowKeepsQueue, RecentSearches, ShowAssistant, ShowCommandSteps, CloseMenuOnPick, ClearStopsPlaying, _chosenLanguage)
+            ? new Preferences(address, Playback.SelectedZone ?? Playback.PreferredZone, _connectedServerId, ShowPerformance, PlayNowKeepsQueue, RecentSearches, ShowAssistant, ShowCommandSteps, CloseMenuOnPick, ClearStopsPlaying, _chosenLanguage, OfflineRooms)
             : (_stored ?? new Preferences(Address)) with { ShowPerformance = ShowPerformance, PlayNowKeepsQueue = PlayNowKeepsQueue, RecentSearches = RecentSearches,
                 ShowAssistant = ShowAssistant, ShowCommandSteps = ShowCommandSteps, CloseMenuOnPick = CloseMenuOnPick, ClearStopsPlaying = ClearStopsPlaying,
-                Language = _chosenLanguage };
+                Language = _chosenLanguage, OfflineRooms = OfflineRooms };
         await _settings.WaitAsync();
         try { await settings.SaveAsync(_preferencesPath, CancellationToken.None); _stored = settings; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -73,11 +73,16 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // Every room the server knows (Timed plays picks among them).
     public IReadOnlyList<RoomView> AllRooms => _snapshot.Rooms;
     public string ZoneNameOf(string zone) => _snapshot.Zones.FirstOrDefault(z => z.Zone == zone)?.DisplayName ?? zone;
-    // The zones the bottom selector steps through: not those whose rooms are all offline (deep sleep is not, the core
-    // wakes it), except the selected one. Zone Setup still lists every zone.
-    private List<string> SwipeZones => Zones.Where(zone => zone == SelectedZone
-        || _snapshot.Rooms.Where(r => r.Desired.Zone == zone).ToArray() is var rooms
-            && (rooms.Length == 0 || rooms.Any(r => r.Actual?.CanPlay == true))).ToList();
+    // How the zone switcher and Zone Setup show what is offline (Settings → App, the shell sets it).
+    private OfflineRooms _offlineRooms = OfflineRooms.GreyedOut;
+    public OfflineRooms OfflineRooms { get => _offlineRooms; set { if (_offlineRooms == value) return; _offlineRooms = value; Update(); } }
+    // A room in deep sleep is not offline: the core wakes it. A zone is when all its rooms are.
+    private static bool IsOffline(RoomView room) => room.Actual?.CanPlay != true;
+    private bool IsOffline(string? zone) => _snapshot.Rooms.Where(r => r.Desired.Zone == zone).ToArray() is { Length: > 0 } rooms && rooms.All(IsOffline);
+    private bool IsGreyed(string? zone) => OfflineRooms == OfflineRooms.GreyedOut && IsOffline(zone);
+    public bool ZoneGreyed => IsGreyed(SelectedZone);
+    // The zones the bottom selector steps through; with offline rooms hidden, the selected one stays until it is left.
+    private List<string> SwipeZones => Zones.Where(zone => OfflineRooms != OfflineRooms.No || zone == SelectedZone || !IsOffline(zone)).ToList();
     public string ZonePosition => Loc.T("Playback.ZonePosition", SwipeZones.IndexOf(SelectedZone ?? "") + 1, SwipeZones.Count, ZoneName);
     public IReadOnlyList<bool> ZoneIndicators => SwipeZones.Select(zone => zone == SelectedZone).ToArray();
     public ZoneDesired? ZoneSettings => _snapshot.Zones.FirstOrDefault(z => z.Zone == SelectedZone)?.Desired;
@@ -113,6 +118,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
     // AutoFill was switched from here: on or off (the shell says so for a moment).
     public event Action<bool>? AutoFillSwitched;
     public ObservableCollection<RoomChoice> Membership { get; } = [];
+    // Zone Setup's rows. A hidden offline room stays in Membership: saving sends the zone's whole list, and it must keep its place.
+    [ObservableProperty] private IReadOnlyList<RoomChoice> _shownRooms = [];
     public string? CurrentArtwork => Current?.Item.ArtworkId;
     public bool CanSeekCurrent => IsSeekCandidate(Current);
     public ItemRef? CurrentMarkItem => Current?.Track is { } track ? new(LikeKind.Track, track.ProviderId, track.ProviderItemId)
@@ -187,7 +194,8 @@ public sealed partial class PlaybackViewModel : ObservableObject
         var choices = snapshot.Zones.Select(z => new ZoneChoice(z.Zone, z.DisplayName)).ToArray();
         if (!ZoneChoices.SequenceEqual(choices)) ZoneChoices = choices;
         if (SelectedZone is null || !Zones.Contains(SelectedZone))
-            SelectedZone = PreferredZone is { } preferred && Zones.Contains(preferred) ? preferred : Zones.FirstOrDefault();
+            SelectedZone = PreferredZone is { } preferred && Zones.Contains(preferred) && (OfflineRooms != OfflineRooms.No || !IsOffline(preferred)) ? preferred
+                : Zones.FirstOrDefault(zone => !IsOffline(zone)) ?? Zones.FirstOrDefault();
         if (SelectedZone is not null) PreferredZone = SelectedZone;
         Update();
     }
@@ -247,15 +255,19 @@ public sealed partial class PlaybackViewModel : ObservableObject
             if (choice is null) Membership.Add(NewRoomChoice(room));
             else if (choice.Name != room.DisplayName) choice.Name = room.DisplayName;
             else if (!choice.Dirty) choice.Reset(room.Desired.Zone == SelectedZone);
-            Membership.First(c => c.Client == room.Client).Unsynchronized = ClientRow.Unsynchronized(room.Actual);
+            choice = Membership.First(c => c.Client == room.Client);
+            choice.Unsynchronized = ClientRow.Unsynchronized(room.Actual);
+            choice.Greyed = OfflineRooms == OfflineRooms.GreyedOut && IsOffline(room);
         }
         for (var i = Membership.Count - 1; i >= 0; i--)
             if (!_snapshot.Rooms.Any(r => r.Client == Membership[i].Client)) Membership.RemoveAt(i);
+        var shown = Membership.Where(c => OfflineRooms != OfflineRooms.No || !IsOffline(_snapshot.Rooms.First(r => r.Client == c.Client))).ToArray();
+        if (!ShownRooms.SequenceEqual(shown)) ShownRooms = shown;
         OnPropertyChanged(nameof(GroupsUnsynchronized));
         OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(HasZone));
         OnPropertyChanged(nameof(CurrentArtwork));
         OnPropertyChanged(nameof(CanSeekCurrent));
-        foreach (var property in new[] { nameof(IsPlaying), nameof(PlayPauseLabel), nameof(ZoneName), nameof(ZonePosition), nameof(ZoneIndicators),
+        foreach (var property in new[] { nameof(IsPlaying), nameof(PlayPauseLabel), nameof(ZoneName), nameof(ZonePosition), nameof(ZoneIndicators), nameof(ZoneGreyed),
             nameof(ZoneMuted), nameof(ZoneMuteLabel), nameof(CanSetZoneVolume), nameof(CanMuteZone),
             nameof(CanAutoFill), nameof(IsAutoFillOn), nameof(AutoFillLabel),
             nameof(TrackLengthSeconds), nameof(ProgressMaximum), nameof(CanScrub), nameof(HasPosition),
@@ -465,12 +477,12 @@ public sealed partial class PlaybackViewModel : ObservableObject
         return index < 0 || zones.Count < 2 ? null : zones[(index + (direction == "next" ? 1 : -1) + zones.Count) % zones.Count];
     }
     /// <summary>The track and zone name the bottom bar's carousel shows for the zone a swipe would change to.</summary>
-    public (string Title, string Subtitle, string ZoneName)? PeekZone(string direction)
+    public (string Title, string Subtitle, string ZoneName, bool Greyed)? PeekZone(string direction)
     {
         if (NeighbourZone(direction) is not { } name) return null;
         var zone = _snapshot.Zones.FirstOrDefault(z => z.Zone == name);
         var (title, subtitle) = Describe(zone, zone?.Queue?.Items.FirstOrDefault(i => i.Id == zone.Queue.Current));
-        return (title, subtitle, ZoneNameOf(name));
+        return (title, subtitle, ZoneNameOf(name), IsGreyed(name));
     }
     [RelayCommand] private void ChangeZone(string direction)
     {
@@ -843,6 +855,8 @@ public sealed partial class RoomChoice(string client, bool assigned) : Observabl
     public bool Dirty { get; set; }
     // A UPnP speaker: 1 to 2 s behind the other rooms.
     [ObservableProperty] private bool _unsynchronized;
+    // Offline, and such rooms are shown greyed out; it can still be ticked.
+    [ObservableProperty] private bool _greyed;
     [ObservableProperty] private bool _assigned = assigned;
     partial void OnAssignedChanged(bool value) => Dirty = true;
     public void Reset(bool assigned) { Assigned = assigned; Dirty = false; }

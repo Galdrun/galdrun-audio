@@ -60,6 +60,10 @@ web interface.
   dispatched only while a client's page shows; each measure is drawn with
   `Sparkline.cs` over the samples since the page opened. Capabilities shows
   the same features and format grid for every client, marked where it has them.
+- Show offline rooms (Settings → App, `OfflineRooms`: `Yes`, `No`, `GreyedOut` by default, in `Preferences`) is for the
+  zone switcher (`PlaybackViewModel.SwipeZones`, `ZoneGreyed`) and Zone Setup (`ShownRooms`). Offline: `RoomActual.CanPlay`
+  false (deep sleep is not); a zone: all its rooms. Hidden rooms stay in `Membership`, since saving sends the whole list.
+  With no zone remembered, the first online one opens.
 - Android's volume keys (`MainActivity.DispatchKeyEvent` → `App.VolumeKey` →
   `ShellViewModel.StepZoneVolume`) set the selected zone's volume while the
   app is in front; with no zone the phone sets its own.

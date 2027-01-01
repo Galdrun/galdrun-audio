@@ -90,6 +90,7 @@ public partial class ZoneBar : UserControl
     {
         if ((DataContext as ShellViewModel)?.Playback.PeekZone(direction) is not { } peek) return false;
         PeekTitle.Text = peek.Title; PeekSubtitle.Text = peek.Subtitle; PeekZoneName.Text = peek.ZoneName;
+        MediaPeek.Classes.Set("greyed", peek.Greyed); ZonePeek.Classes.Set("greyed", peek.Greyed);
         MediaPeek.IsVisible = ZonePeek.IsVisible = true;
         return true;
     }

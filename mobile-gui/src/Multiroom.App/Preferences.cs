@@ -1,6 +1,11 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Multiroom.App;
+
+// Show offline rooms (Settings → App), in the zone switcher and Zone Setup: as the others, not at all, or greyed out.
+[JsonConverter(typeof(JsonStringEnumConverter<OfflineRooms>))]
+public enum OfflineRooms { Yes, No, GreyedOut }
 
 // Only presentation preferences. Bearer tokens never enter this type or file.
 // The server id is the mDNS instance name of the chosen server; the address
@@ -9,7 +14,8 @@ namespace Multiroom.App;
 // is absent until one is picked (the phone's then).
 public sealed record Preferences(string Address, string? ActiveZone = null, string? ServerId = null, bool ShowPerformance = false,
     bool PlayNowKeepsQueue = false, IReadOnlyDictionary<string, IReadOnlyList<string>>? RecentSearches = null, bool ShowAssistant = false,
-    bool ShowCommandSteps = true, bool CloseMenuOnPick = true, bool ClearStopsPlaying = false, string? Language = null)
+    bool ShowCommandSteps = true, bool CloseMenuOnPick = true, bool ClearStopsPlaying = false, string? Language = null,
+    OfflineRooms OfflineRooms = OfflineRooms.GreyedOut)
 {
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Branding.Name, "Controller", "settings.json");
     public static async Task<Preferences?> LoadAsync(string path, CancellationToken ct)
