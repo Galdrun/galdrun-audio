@@ -12,8 +12,8 @@ public enum QobuzQuality
 }
 
 // providers.qobuz, resolved. A class, not a record: a record's ToString would
-// print the app secret (rule 7). The provider is registered only with an
-// app id; the secret signs the file URL requests, the private key trades a
+// print the app secret (rule 7). An empty app id is none: one
+// entered later is used; the secret signs the file URL requests, the private key trades a
 // sign-in's code for the user token (null: the account cannot be signed in).
 public sealed class QobuzSettings(string appId, string appSecret, QobuzQuality quality, long artworkCacheBytes,
     string? privateKey = null)

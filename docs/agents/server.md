@@ -205,8 +205,12 @@ Keep ownership straight when changing settings:
   function, and frees a track on release. New streaming providers must use
   it instead of buffering or caching whole files themselves.
   `Web/Media/MediaHandles.cs` retires handles after the core is done.
-- Online service providers keep their app credentials in the config file only
-  (`providers.tidal`, `providers.qobuz`); the account is linked through REST
+- Online service providers take their app credentials from the config file
+  (`providers.tidal`, `providers.qobuz`; it wins and is read-only) or through REST
+  (`Providers/ProviderCredentials.cs`, kept in `<dataDirectory>/provider-credentials.json`,
+  owner-only): `GET providers/setup` names each field and whether it is set, never its
+  value; `PUT providers/{id}/setup {"values": {…}}` takes effect at once (a field left out
+  stays, an empty one is cleared). The account is linked through REST
   (`Web/Api/ApiEndpoint.Tidal.cs` device code; `ApiEndpoint.Qobuz.cs` Qobuz's own
   sign-in page, as its web player: `POST providers/qobuz/login` starts it, Qobuz
   returns to `GET providers/qobuz/login/callback` (no bearer token; our single-use
@@ -215,7 +219,13 @@ Keep ownership straight when changing settings:
   `providers.qobuz.privateKey` via `oauth/callback`, and only Qobuz's user token is
   kept in `<dataDirectory>/qobuz/token.json`). Qobuz no longer accepts email and
   password sign-in.
-  Qobuz is registered only with an app id. Encrypted (DRM) streams are refused,
+  Both need activating first (`ProviderRegistration.LinkedBefore`, `Providers/ProviderActivation.cs`, kept in
+  `<dataDirectory>/providers.json`): until then `ProviderRegistry` leaves them out of every list and answers
+  `unavailable`, login included. `GET providers/activation` lists them, `PUT providers/{id}/activation
+  {"active": true}` switches one, event `provider.activationChanged`; the GUI has a page of its own
+  for it, without menus, where the credentials are entered too (`www/activation.html`, opened by a button in Online
+  services, not in the menu); the app only offers what `GET providers` lists. An account linked before activation existed counts as activated.
+  Without its credentials (Tidal: client id; Qobuz: app id and secret) a provider cannot be activated. Encrypted (DRM) streams are refused,
   never decrypted: that is why Deezer, whose full streams are all encrypted, has
   no provider.
 - `Web/Media/MediaEndpoint.cs` serves `/media/{handle}` on its own listener:

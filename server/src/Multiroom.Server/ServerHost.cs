@@ -126,14 +126,15 @@ public static partial class ServerHost
         // are disposed last. One AddXxx() per provider.
         builder.Services.AddLocalFiles(Path.Combine(settings.DataDirectory, "local"));
         builder.Services.AddWebRadio(Path.Combine(settings.DataDirectory, "webradio"));
-        // Tidal's apps are the config's alone: a change is an edit of the file.
+        // Tidal and Qobuz only with their application's ids: the config's, or those entered on the activation page.
         // Every on-demand streaming provider takes the one streaming setting.
         builder.Services.AddTidal(settings.Tidal, settings.Streaming, Path.Combine(settings.DataDirectory, "tidal"));
-        // Qobuz only with an app id in the config, as Tidal's apps.
-        if (settings.Qobuz is not null)
-            builder.Services.AddQobuz(settings.Qobuz, settings.Streaming, Path.Combine(settings.DataDirectory, "qobuz"));
+        builder.Services.AddQobuz(settings.Qobuz, settings.Streaming, Path.Combine(settings.DataDirectory, "qobuz"));
         if (settings.TuneIn is not null)
             builder.Services.AddTuneIn(settings.TuneIn, Path.Combine(settings.DataDirectory, "tunein"));
+        // Tidal and Qobuz only once the owner activated them (providers/activation).
+        builder.Services.AddSingleton(new ProviderActivation(Path.Combine(settings.DataDirectory, "providers.json")));
+        builder.Services.AddSingleton(new ProviderCredentials(Path.Combine(settings.DataDirectory, "provider-credentials.json")));
         builder.Services.AddSingleton<ProviderRegistry>();
         builder.Services.AddHostedService(services => services.GetRequiredService<ProviderRegistry>());
 

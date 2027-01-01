@@ -72,7 +72,7 @@ public sealed partial class ApiEndpoint
             WithBody<AiSettingsPatch, AiSettingsView, AiError>(c, p =>
             {
                 // Song providers are music providers, which the AI registry does not know.
-                if (p.SongProviders?.FirstOrDefault(id => !providers.Ids.Contains(id)) is { } unknown)
+                if (p.SongProviders?.FirstOrDefault(id => !providers.Knows(id)) is { } unknown)
                 {
                     return Task.FromResult<Result<AiSettingsView, AiError>>(
                         Result.Fail(AiError.NotFound, $"songProviders: no provider {unknown}"));

@@ -5,17 +5,56 @@ using Multiroom.Server.Providers;
 
 namespace Multiroom.Server.Web.Api;
 
+public sealed record ProviderActivationRequest(bool? Active = null);
+
+// Prints without the values (rule 7).
+public sealed record ProviderSetupRequest(IReadOnlyDictionary<string, string?> Values)
+{
+    public override string ToString() => nameof(ProviderSetupRequest);
+}
+
 public sealed partial class ApiEndpoint
 {
     private void MapCatalog(WebApplication app)
     {
         app.MapGet("/api/v1/providers", (Delegate)(async (HttpContext c) =>
             Json(await search.ProvidersAsync(withRoot: true, c.RequestAborted).ConfigureAwait(false))));
+        // The providers the owner activates first (Tidal, Qobuz): while one is
+        // not active, it is in no list and cannot be signed in to or played
+        // from. A change publishes provider.activationChanged.
+        app.MapGet("/api/v1/providers/activation", () => Json(providers.Activations));
+        app.MapPut("/api/v1/providers/{id}/activation", ActivateAsync);
+        // The same with their applications' credentials: which are set, never
+        // the values. PUT sets some (an empty one is cleared) and starts the
+        // provider with them; those in the config file are changed there.
+        app.MapGet("/api/v1/providers/setup", () => Json(providers.Setups));
+        app.MapPut("/api/v1/providers/{id}/setup", ConfigureAsync);
         app.MapGet("/api/v1/providers/{id}/browse", BrowseAsync);
         app.MapGet("/api/v1/providers/{id}/search", SearchOneAsync);
         app.MapGet("/api/v1/providers/{id}/artwork", ArtworkAsync);
         app.MapGet("/api/v1/search", (Delegate)SearchAllAsync);
     }
+
+    private Task<IResult> ActivateAsync(string id, HttpContext context) =>
+        WithBody<ProviderActivationRequest, ProviderActivationView, ProviderError>(context, r =>
+        {
+            var before = providers.Ids.Contains(id);
+            var after = r.Active is { } active
+                ? providers.Activate(id, active)
+                : Result.Fail(ProviderError.InvalidArgument, "active: true or false");
+            if (after.IsSuccess && after.Value.Active != before)
+                events.Publish("provider.activationChanged", after.Value);
+            return Task.FromResult(after);
+        });
+
+    private Task<IResult> ConfigureAsync(string id, HttpContext context) =>
+        WithBody<ProviderSetupRequest, ProviderSetupView, ProviderError>(context, async r =>
+        {
+            var after = await providers.ConfigureAsync(id, r.Values, context.RequestAborted).ConfigureAwait(false);
+            if (after.IsSuccess)
+                events.Publish("provider.activationChanged", new { after.Value.Id, after.Value.DisplayName, after.Value.Active });
+            return after;
+        });
 
     // The page of a node, with the options it takes: a sort, a text filter,
     // a letter to start at. The provider refuses what the node does not take.

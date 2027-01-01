@@ -6675,6 +6675,10 @@ function activateClient(client) {
     tt('clients.activated', { name: clientName(client) }), (state) => state !== 'inactive');
 }
 
+// The music services that need activating have a page of their own (activation.html): until then the server lists
+// one nowhere, and neither this page nor the app can sign in to it.
+$('#openActivation').addEventListener('click', () => { location.href = 'activation.html'; });
+
 // TIDAL sign-in by device code. The applications it signs in and plays through
 // are the server's config file's (providers.tidal); nothing here sets them.
 let tidalLoginTimer, tidalLoginPopup;
@@ -6908,6 +6912,7 @@ $('#useConfigured').addEventListener('click', () => selectCore(null));
 // Keep the account status compact; the server's full detail remains available on hover.
 function renderTidalState(st) {
   const p = st.providers.find((x) => x.id === 'tidal');
+  $('#tidalRow').hidden = !p;
   const label = { ready: 'services.tidal.ready', authRequired: 'services.tidal.authRequired', unavailable: 'services.tidal.unavailable', disabled: 'services.tidal.disabled' };
   patch($('#tidalState'), p
     ? h('span', { class: p.state === 'ready' ? 'good' : 'warn', title: p.detail }, tt(label[p.state] ?? p.state))
@@ -6920,6 +6925,7 @@ function renderTidalState(st) {
 let qobuzLoginTimer = null;
 function renderQobuzState(st) {
   const p = st.providers.find((x) => x.id === 'qobuz');
+  $('#qobuzRow').hidden = !p;
   const label = { ready: 'services.tidal.ready', authRequired: 'services.tidal.authRequired', unavailable: 'services.tidal.unavailable', disabled: 'services.tidal.disabled' };
   patch($('#qobuzState'), p
     ? h('span', { class: p.state === 'ready' ? 'good' : 'warn', title: p.detail }, tt(label[p.state] ?? p.state))
@@ -7812,6 +7818,7 @@ const EVENT_TYPES = [
   'room.imageChanged', 'room.name', 'room.forgotten', // server phase 39
   'artwork.changed', // server phase 40
   'timedPlay.changed',
+  'provider.activationChanged',
   'zone.sleepTimerChanged',
 ];
 const evCounts = new Map();
@@ -7875,6 +7882,9 @@ function onEvent(type, e) {
   } else if (type === 'zone.sleepTimerChanged') {
     const zone = S.zones.find((z) => z.zone === data.zone);
     if (zone) { zone.sleepTimer = data.sleepTimer; renderZones(); }
+  } else if (type === 'provider.activationChanged') {
+    act(loadSources);
+    refreshSoon(); // status: providers
   } else if (type === 'timedPlay.changed') {
     onTimedPlayChanged(data);
   } else if (type === 'favorite.changed') {

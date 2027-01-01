@@ -12,16 +12,32 @@ namespace Multiroom.Server.Providers.Qobuz;
 public static class QobuzServiceCollectionExtensions
 {
     // `directory` holds the token and the artwork cache: <dataDirectory>/qobuz.
-    // Tracks are streamed through a StreamWindow under `streaming`.
+    // Tracks are streamed through a StreamWindow under `streaming`. The
+    // application is the config's, else the one entered (ProviderCredentials);
+    // without either there is no provider.
     public static IServiceCollection AddQobuz(this IServiceCollection services, QobuzSettings settings,
-        StreamingSettings streaming, string directory) =>
-        services.AddProvider(QobuzProvider.ProviderId, s =>
+        StreamingSettings streaming, string directory)
+    {
+        var fromConfig = settings.AppId.Length > 0;
+        return services.AddProvider(QobuzProvider.ProviderId, s =>
         {
-            var provider = new QobuzProvider(settings, streaming, directory,
+            var app = settings;
+            if (!fromConfig)
+            {
+                var set = s.GetRequiredService<ProviderCredentials>().Of(QobuzProvider.ProviderId);
+                if (!set.ContainsKey("appId"))
+                    return null;
+                app = new QobuzSettings(set["appId"], set["appSecret"], settings.Quality, settings.ArtworkCacheBytes,
+                    set.GetValueOrDefault("privateKey"));
+            }
+            var provider = new QobuzProvider(app, streaming, directory,
                 s.GetRequiredService<ILoggerFactory>().CreateLogger<QobuzProvider>());
             provider.Start();
             return provider;
-        });
+        }, linkedBefore: () => File.Exists(Path.Combine(directory, "token.json")),
+            setup: new ProviderSetup("Qobuz", fromConfig,
+                [new("appId", Required: true), new("appSecret", Required: true), new("privateKey")]));
+    }
 }
 
 // Qobuz, through the API its own apps use (www.qobuz.com/api.json/0.2):

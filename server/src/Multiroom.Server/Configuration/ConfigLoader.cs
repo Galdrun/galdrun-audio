@@ -44,6 +44,7 @@ public sealed record ServerSettings(
     ApiEndpointOptions Api,
     LibrarySettings Library,
     TidalSettings Tidal,
+    QobuzSettings Qobuz,
     bool AutoResume,
     StreamingSettings Streaming,
     TuneInSettings? TuneIn = null,
@@ -51,8 +52,7 @@ public sealed record ServerSettings(
     IReadOnlyList<AiProviderConfig>? AiProviders = null,
     ArtworkSettings? Artwork = null,
     GuiEndpointOptions? Gui = null,
-    IReadOnlyList<string>? Warnings = null,
-    QobuzSettings? Qobuz = null);
+    IReadOnlyList<string>? Warnings = null);
 
 // Config is the JSON file, then GALDRUN_-prefixed environment variables
 // (GALDRUN_logging__level=debug), then the command line (--logging:level=debug),
@@ -295,12 +295,12 @@ public static class ConfigLoader
 
         return new ServerSettings(configPath, dataDirectory, logging.Level, logFile, logging.MaxBytes, core.Host,
             core.Port, new MediaEndpointOptions(mediaBind, media.Port, mediaToken), api.Value, library.Value,
-            tidal.Value, options.Playback.AutoResume,
+            tidal.Value, qobuz.Value, options.Playback.AutoResume,
             new StreamingSettings(streaming.TrackBuffer, streaming.TrackWindowBytes, Path.Combine(dataDirectory, "streams")),
             tuneIn.Value, core.DiscoveryPort,
             ai.Value, new ArtworkSettings(options.Artwork.MusicBrainz,
                 string.IsNullOrWhiteSpace(options.Artwork.FanartTvKey) ? null : options.Artwork.FanartTvKey.Trim()),
-            gui.Value, warnings, qobuz.Value);
+            gui.Value, warnings);
     }
 
     // The same ports as the API's are refused, and the API's own. This
@@ -449,20 +449,16 @@ public static class ConfigLoader
             string.IsNullOrEmpty(tidal.PlaybackClientSecret) ? null : tidal.PlaybackClientSecret);
     }
 
-    // Null without an app id. An app id needs its secret, which signs every
+    // An empty app id without one. An app id needs its secret, which signs every
     // stream request, and a secret without an app id would be ignored. The
     // private key is optional: without it the sign-in is refused by name.
-    private static Result<QobuzSettings?, ConfigError> ResolveQobuz(QobuzOptions qobuz)
+    private static Result<QobuzSettings, ConfigError> ResolveQobuz(QobuzOptions qobuz)
     {
         var appId = string.IsNullOrWhiteSpace(qobuz.AppId) ? null : qobuz.AppId.Trim();
         var secret = string.IsNullOrWhiteSpace(qobuz.AppSecret) ? null : qobuz.AppSecret.Trim();
-        if (appId is null)
-        {
-            return secret is null
-                ? (QobuzSettings?)null
-                : Result.Fail(ConfigError.MissingValue, "providers.qobuz.appId");
-        }
-        if (secret is null)
+        if (appId is null && secret is not null)
+            return Result.Fail(ConfigError.MissingValue, "providers.qobuz.appId");
+        if (appId is not null && secret is null)
             return Result.Fail(ConfigError.MissingValue, "providers.qobuz.appSecret");
         if (!Enum.IsDefined(qobuz.Quality))
             return Result.Fail(ConfigError.OutOfRange, $"providers.qobuz.quality: {qobuz.Quality}");
@@ -471,7 +467,7 @@ public static class ConfigLoader
             return Result.Fail(ConfigError.OutOfRange,
                 $"providers.qobuz.artworkCacheBytes: at least {QobuzSettings.MinimumArtworkCacheBytes}, was {qobuz.ArtworkCacheBytes}");
         }
-        return new QobuzSettings(appId, secret, qobuz.Quality, qobuz.ArtworkCacheBytes,
+        return new QobuzSettings(appId ?? "", secret ?? "", qobuz.Quality, qobuz.ArtworkCacheBytes,
             string.IsNullOrWhiteSpace(qobuz.PrivateKey) ? null : qobuz.PrivateKey.Trim());
     }
 

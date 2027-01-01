@@ -16,8 +16,7 @@ public sealed partial class ApiTests
         tidal.Seed(directory);
         await StartAsync(services: services =>
         {
-            services.Remove(services.Single(d => d.ImplementationInstance is ProviderRegistration { Id: "tidal" }));
-            services.AddProvider("tidal", _ =>
+            services.ReplaceProvider("tidal", _ =>
             {
                 var provider = new TidalProvider(
                     new TidalSettings(FakeTidal.ClientId, FakeTidal.ClientSecret, TidalQuality.Lossless, 1024 * 1024),
@@ -45,9 +44,7 @@ public sealed partial class ApiTests
         await using var tidal = await FakeTidal.StartAsync();
         await StartAsync(services: services =>
         {
-            var registration = services.Single(d => d.ImplementationInstance is ProviderRegistration { Id: "tidal" });
-            services.Remove(registration);
-            services.AddProvider("tidal", _ =>
+            services.ReplaceProvider("tidal", _ =>
             {
                 var provider = new TidalProvider(new TidalSettings(FakeTidal.ClientId, FakeTidal.ClientSecret, TidalQuality.Lossless,
                     1024 * 1024), new StreamingSettings(TrackBuffer.Memory, StreamingSettings.DefaultWindowBytes,

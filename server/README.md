@@ -12,6 +12,8 @@ You control everything in the browser, through the API, or by asking an AI.
   favourites, likes, play history, audiobook positions and AutoFill when a queue
   runs out.
 - **Per room**: volume, equalizer with profiles, and how the room is kept in sync.
+- **Service activation** at `/activation.html` of the web interface: your own Tidal and Qobuz IDs, and
+  switching each service on ([how](../docs/server/StreamingServices.md#service-activation))
 - **Web interface** on port 4723 for everything above, including the client
   devices' settings.
 - **API and MCP**: a REST API under `/api/v1` for apps, and an MCP server so AI

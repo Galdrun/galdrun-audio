@@ -92,7 +92,7 @@ public sealed partial class ApiTests : IAsyncDisposable
         Assert.Equal($"reachable at {baseUri}", status["media"]!["reachability"]!.GetValue<string>());
         Assert.Equal(35, status["library"]!["schemaVersion"]!.GetValue<int>());
         Assert.NotNull(status["library"]!["indexer"]!["queueDepth"]);
-        Assert.Equal(["local", "webradio", "tidal", "fake", "slow"],
+        Assert.Equal(["local", "webradio", "fake", "slow"],
             status["providers"]!.AsArray().Select(p => p!["id"]!.GetValue<string>()));
         var addIns = status["addIns"]!["registered"]!.AsArray();
         Assert.Equal(["library", "artwork", SleepyAddIn.AddInId], addIns.Select(a => a!["id"]!.GetValue<string>()));
@@ -174,6 +174,67 @@ public sealed partial class ApiTests : IAsyncDisposable
     }
 
     // --- providers and search -------------------------------------------------
+
+    // Without a client id in the config there is no Tidal to activate.
+    [Fact]
+    public async Task Tidal_is_not_offered_for_activation_without_a_client_id()
+    {
+        await StartAsync();
+        Assert.Equal("[]", (await Ok(HttpMethod.Get, "providers/activation")).ToJsonString());
+        await Refused(HttpMethod.Put, "providers/tidal/activation", """{"active":true}""", HttpStatusCode.NotFound, "notFound");
+    }
+
+    // The applications' ids entered through the API: the provider is there at once, its secrets are never answered.
+    [Fact]
+    public async Task A_providers_credentials_are_set_without_a_restart_and_never_answered()
+    {
+        await StartAsync(sections: """, "providers": { "tidal": { "clientId": "from-config" } }""");
+        async Task<JsonNode> Setup(string id) => (await Ok(HttpMethod.Get, "providers/setup")).AsArray().Single(p => p!["id"]!.GetValue<string>() == id)!;
+        Assert.Equal("config", (await Setup("tidal"))["origin"]!.GetValue<string>());
+        await Refused(HttpMethod.Put, "providers/tidal/setup", """{"values":{"clientId":"x"}}""", HttpStatusCode.BadRequest, "invalidArgument");
+
+        Assert.False((await Setup("qobuz"))["configured"]!.GetValue<bool>());
+        await Refused(HttpMethod.Put, "providers/qobuz/activation", """{"active":true}""", HttpStatusCode.NotFound, "notFound");
+        await Refused(HttpMethod.Put, "providers/qobuz/setup", """{"values":{"appId":"1"}}""", HttpStatusCode.BadRequest, "invalidArgument", "appSecret is required");
+        await Refused(HttpMethod.Put, "providers/qobuz/setup", """{"values":{"nope":"1"}}""", HttpStatusCode.BadRequest, "invalidArgument");
+
+        var set = await Ok(HttpMethod.Put, "providers/qobuz/setup", """{"values":{"appId":"app-1","appSecret":"hush-1","privateKey":"hush-2"}}""");
+        Assert.True(set["configured"]!.GetValue<bool>());
+        Assert.False(set["active"]!.GetValue<bool>());
+        Assert.DoesNotContain("hush", set.ToJsonString() + (await Ok(HttpMethod.Get, "providers/setup")).ToJsonString(), StringComparison.Ordinal);
+        await Ok(HttpMethod.Put, "providers/qobuz/activation", """{"active":true}""");
+        Assert.Contains("qobuz", (await Ok(HttpMethod.Get, "providers")).AsArray().Select(p => p!["id"]!.GetValue<string>()));
+
+        // A value left out stays; all cleared, and the provider is gone.
+        Assert.Equal([true, true, false], (await Ok(HttpMethod.Put, "providers/qobuz/setup", """{"values":{"privateKey":""}}"""))["fields"]!
+            .AsArray().Select(f => f!["set"]!.GetValue<bool>()));
+        await Ok(HttpMethod.Put, "providers/qobuz/setup", """{"values":{"appId":"","appSecret":""}}""");
+        Assert.DoesNotContain("qobuz", (await Ok(HttpMethod.Get, "providers")).AsArray().Select(p => p!["id"]!.GetValue<string>()));
+    }
+
+    // Tidal is in no list and cannot be signed in to until the owner activates it.
+    [Fact]
+    public async Task A_provider_that_needs_it_is_listed_and_set_up_only_once_activated()
+    {
+        await StartAsync(sections: """, "providers": { "tidal": { "clientId": "test" } }""");
+        async Task<bool> Listed() => (await Ok(HttpMethod.Get, "providers")).AsArray().Any(p => p!["id"]!.GetValue<string>() == "tidal");
+        async Task<string> Activation() => (await Ok(HttpMethod.Get, "providers/activation")).ToJsonString();
+
+        Assert.Equal("""[{"id":"tidal","displayName":"Tidal","active":false}]""", await Activation());
+        Assert.False(await Listed());
+        await Refused(HttpMethod.Post, "providers/tidal/login", HttpStatusCode.ServiceUnavailable, "unavailable", "provider tidal is not activated on this server");
+        await Refused(HttpMethod.Get, "providers/tidal/login", HttpStatusCode.ServiceUnavailable, "unavailable");
+        await Refused(HttpMethod.Get, "providers/tidal/search?q=x", HttpStatusCode.ServiceUnavailable, "unavailable");
+
+        Assert.True((await Ok(HttpMethod.Put, "providers/tidal/activation", """{"active":true}"""))["active"]!.GetValue<bool>());
+        Assert.True(await Listed());
+        Assert.Equal("authRequired", (await Ok(HttpMethod.Get, "providers/tidal/login"))["status"]!["state"]!.GetValue<string>());
+
+        await Ok(HttpMethod.Put, "providers/tidal/activation", """{"active":false}""");
+        Assert.False(await Listed());
+        await Refused(HttpMethod.Put, "providers/local/activation", """{"active":false}""", HttpStatusCode.NotFound, "notFound");
+        await Refused(HttpMethod.Put, "providers/tidal/activation", "{}", HttpStatusCode.BadRequest, "invalidArgument");
+    }
 
     [Fact]
     public async Task Providers_are_listed_with_their_capabilities_and_browsed_searched_and_asked_for_artwork()

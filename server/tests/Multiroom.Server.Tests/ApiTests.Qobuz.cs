@@ -16,7 +16,7 @@ public sealed partial class ApiTests
     {
         const string token = "api-token";
         await using var qobuz = await FakeQobuz.StartAsync();
-        await StartAsync($$""", "token": "{{token}}" """, services: services => services.AddProvider(QobuzProvider.ProviderId, _ =>
+        await StartAsync($$""", "token": "{{token}}" """, services: services => services.ReplaceProvider(QobuzProvider.ProviderId, _ =>
         {
             var provider = new QobuzProvider(new QobuzSettings(FakeQobuz.AppId, FakeQobuz.AppSecret, QobuzQuality.Lossless, 1024 * 1024,
                     FakeQobuz.PrivateKey),

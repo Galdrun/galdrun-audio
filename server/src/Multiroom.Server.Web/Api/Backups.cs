@@ -84,10 +84,10 @@ public sealed partial class Backups(BackupOptions options, LibraryDatabase datab
         new("timedPlays", "server", false, ["timed_play"], []),
         new("libraryFolders", "server", false, ["library_folder"], []),
         new("playback", "server", false, [], ["playback.json", "playback-positions.json"]),
-        new("settings", "server", false, [], ["logging.json", "gui-settings.json", "core.json", "artwork/settings.json"]),
+        new("settings", "server", false, [], ["logging.json", "gui-settings.json", "providers.json", "core.json", "artwork/settings.json"]),
         new("ai", "server", false, [], ["ai/settings.json", "ai/instructions.json", "ai/mcp.json"]),
         new("secrets", "server", true, [],
-            ["tidal/token.json", "qobuz/token.json", "ai/credentials.json", "ai/chatgpt-host.json", "library/credentials.json"]),
+            ["tidal/token.json", "qobuz/token.json", "provider-credentials.json", "ai/credentials.json", "ai/chatgpt-host.json", "library/credentials.json"]),
         new(CorePart, "core", false, [], []),
         new(RoomsPart, "clients", false, [], []),
     ];

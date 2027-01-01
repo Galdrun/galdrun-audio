@@ -24,6 +24,7 @@ public sealed record ApiEventsStatus(int Subscribers, int Held, long Dropped);
 // `library.folderChanged`, `zone.autoFillChanged` and `queue.autoFilled`
 // (phase 26), `favorite.changed` and `zone.userChanged` (phase 36),
 // `timedPlay.changed` (the timed play, or its id once deleted),
+// `provider.activationChanged` (the provider, active or not),
 // `zone.sleepTimerChanged` (the zone and its sleep timer), `ai.request`
 // (every call sent to an AI vendor, its prompt included) and, every
 // second, `system.metrics` and `rooms.sync` (SystemMonitor).

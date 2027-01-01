@@ -51,13 +51,13 @@ public sealed class ConfigLoaderTests : IDisposable
     [Fact]
     public void Qobuz_is_there_only_with_an_app_and_its_secret_is_in_no_ToString()
     {
-        Assert.Null(ConfigLoader.Load(["--config", Config("{}")], _dir.Path).Value.Qobuz);
+        Assert.Equal("", ConfigLoader.Load(["--config", Config("{}")], _dir.Path).Value.Qobuz.AppId);
         var result = ConfigLoader.Load(["--config", Config("""
             { "providers": { "qobuz": { "appId": " 123 ", "appSecret": "app-secret", "privateKey": " key-1 ", "quality": "hiRes192" } } }
             """)], _dir.Path);
 
         Assert.True(result.IsSuccess, result.ToString());
-        var qobuz = result.Value.Qobuz!;
+        var qobuz = result.Value.Qobuz;
         Assert.Equal(("123", "app-secret", "key-1", QobuzQuality.HiRes192), (qobuz.AppId, qobuz.AppSecret, qobuz.PrivateKey, qobuz.Quality));
         Assert.Equal(QobuzSettings.DefaultArtworkCacheBytes, qobuz.ArtworkCacheBytes);
         Assert.DoesNotContain("app-secret", result.Value.ToString(), StringComparison.Ordinal);

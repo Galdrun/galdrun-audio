@@ -118,6 +118,34 @@ public sealed class ProviderRegistryTests : IAsyncDisposable
         Assert.Equal("provider id fake is registered twice", refused.Message);
     }
 
+    [Fact]
+    public async Task Activation_is_kept_and_an_account_linked_before_it_stays_active_until_switched_off()
+    {
+        using var dir = new TempDirectory();
+        var path = Path.Combine(dir.Path, "providers.json");
+        async Task<ProviderRegistry> Restart(bool linked)
+        {
+            var registry = new ProviderRegistry([new(FakeProvider.ProviderId, _ => new FakeProvider(), () => linked)], _services,
+                NullLogger<ProviderRegistry>.Instance, new ProviderActivation(path));
+            _registries.Add(registry);
+            await registry.StartAsync(Ct);
+            return registry;
+        }
+
+        var registry = await Restart(linked: false);
+        Assert.Empty(registry.Ids);
+        Assert.Empty(await registry.GetStatusesAsync(Ct));
+        Assert.Equal(ProviderError.Unavailable, registry.Get<IProvider>(FakeProvider.ProviderId).Failure.Code);
+        Assert.True(registry.Knows(FakeProvider.ProviderId));
+
+        Assert.Equal([FakeProvider.ProviderId], (await Restart(linked: true)).Ids);
+        // Its account lost since: still the owner's to switch off.
+        registry = await Restart(linked: false);
+        Assert.Equal([FakeProvider.ProviderId], registry.Ids);
+        Assert.False(registry.Activate(FakeProvider.ProviderId, false).Value.Active);
+        Assert.Empty((await Restart(linked: true)).Ids);
+    }
+
     private async Task<ProviderRegistry> Start(params ProviderRegistration[] registrations)
     {
         var registry = new ProviderRegistry(registrations, _services, NullLogger<ProviderRegistry>.Instance);

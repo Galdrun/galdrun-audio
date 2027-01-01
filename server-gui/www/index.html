@@ -483,13 +483,16 @@
     </section>
 
     <section class="page settings-page" data-page="services" data-title="nav.onlineServices" hidden>
-      <div class="page-heading">
-        <h1 data-i18n="services.onlineServices"></h1>
-        <p class="subtitle" data-i18n="services.credentialsAndSwitches"></p>
+      <div class="page-heading with-tools">
+        <div>
+          <h1 data-i18n="services.onlineServices"></h1>
+          <p class="subtitle" data-i18n="services.credentialsAndSwitches"></p>
+        </div>
+        <button type="button" id="openActivation" data-i18n="nav.activation"></button>
       </div>
 
       <div class="room-rows">
-      <section class="room-row">
+      <section class="room-row" id="tidalRow" hidden>
         <div class="room-row-intro">
           <div class="card-icon"><i data-icon="cloud"></i></div>
           <div><h2 data-i18n="services.tidal"></h2><p data-i18n="services.signInOnce"></p></div>
@@ -504,7 +507,7 @@
             <p id="tidalLoginLink" class="small"></p>
           </div>
       </section>
-      <section class="room-row">
+      <section class="room-row" id="qobuzRow" hidden>
         <div class="room-row-intro">
           <div class="card-icon"><i data-icon="cloud"></i></div>
           <div><h2 data-i18n="services.qobuz"></h2><p data-i18n="services.qobuzSignIn"></p></div>

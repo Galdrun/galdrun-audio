@@ -7,13 +7,19 @@ namespace Multiroom.Server.Providers;
 
 // One provider to be started: its id, and how to make it. Each provider ships
 // an AddXxx() extension that calls AddProvider; the host calls that and
-// nothing else changes.
-public sealed record ProviderRegistration(string Id, Func<IServiceProvider, IProvider> Create);
+// nothing else changes. With LinkedBefore the owner activates it first
+// (ProviderActivation); true from it says its account was linked already, which
+// activates one never chosen, so an update takes no account away. With Setup
+// Create answers null while no application's credentials are set: then there
+// is no such provider until they are entered (ConfigureAsync).
+public sealed record ProviderRegistration(string Id, Func<IServiceProvider, IProvider?> Create,
+    Func<bool>? LinkedBefore = null, ProviderSetup? Setup = null);
 
 public static class ProviderServiceCollectionExtensions
 {
     public static IServiceCollection AddProvider(this IServiceCollection services, string id,
-        Func<IServiceProvider, IProvider> create) => services.AddSingleton(new ProviderRegistration(id, create));
+        Func<IServiceProvider, IProvider?> create, Func<bool>? linkedBefore = null, ProviderSetup? setup = null) =>
+        services.AddSingleton(new ProviderRegistration(id, create, linkedBefore, setup));
 }
 
 // Every registered provider, started once when the host starts, in
@@ -25,13 +31,23 @@ public static class ProviderServiceCollectionExtensions
 // with the reason, and asked for nothing. An id registered twice is a
 // composition bug, so the server refuses to start and names it.
 //
-// The list is fixed once started; readers never lock.
+// One that needs activating is started all the same, but while it is not
+// active it is in no list and answers nothing: only Activations names it.
+//
+// The list changes only as a provider's credentials are entered, replaced
+// whole; readers never lock.
 public sealed partial class ProviderRegistry(
     IEnumerable<ProviderRegistration> registrations,
     IServiceProvider services,
-    ILogger<ProviderRegistry> log) : IHostedService, IAsyncDisposable
+    ILogger<ProviderRegistry> log,
+    ProviderActivation? activation = null,
+    ProviderCredentials? credentials = null) : IHostedService, IAsyncDisposable
 {
-    private IReadOnlyList<Entry> _entries = [];
+    private readonly SemaphoreSlim _configuring = new(1);
+    // Replaced by one with other credentials, but perhaps still asked: disposed with the registry.
+    private readonly List<IProvider> _retired = [];
+    private List<ProviderRegistration> _all = [];
+    private volatile IReadOnlyList<Entry> _entries = [];
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -42,14 +58,96 @@ public sealed partial class ProviderRegistry(
 
         var entries = new List<Entry>(all.Count);
         foreach (var registration in all)
-            entries.Add(await Start(registration).ConfigureAwait(false));
+        {
+            if (await Start(registration).ConfigureAwait(false) is not { } entry)
+                continue;
+            entries.Add(entry);
+            if (activation is not null && registration.LinkedBefore?.Invoke() == true && activation.Chosen(registration.Id) is null)
+                activation.Set(registration.Id, true);
+        }
+        _all = all;
         _entries = entries;
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    // Every registered id, disabled ones included, in registration order.
-    public IReadOnlyList<string> Ids => [.. _entries.Select(e => e.Id)];
+    // Every active id, disabled ones included, in registration order.
+    public IReadOnlyList<string> Ids => [.. _entries.Where(IsActive).Select(e => e.Id)];
+
+    // Registered, active or not: a setting that names it stays valid.
+    public bool Knows(string id) => _entries.Any(e => e.Id == id);
+
+    // The providers the owner activates first, in registration order.
+    public IReadOnlyList<ProviderActivationView> Activations =>
+        [.. _entries.Where(e => e.Activated).Select(View)];
+
+    public Result<ProviderActivationView, ProviderError> Activate(string id, bool active)
+    {
+        if (_entries.FirstOrDefault(e => e.Id == id && e.Activated) is not { } entry || activation is null)
+            return Result.Fail(ProviderError.NotFound, $"no provider {id} to activate");
+        var set = activation.Set(id, active);
+        return set.IsSuccess ? View(entry) : set.Failure;
+    }
+
+    // The providers that need an application's credentials, set or not.
+    public IReadOnlyList<ProviderSetupView> Setups => [.. _all.Where(r => r.Setup is not null).Select(SetupView)];
+
+    // Sets the application's credentials and starts the provider with them, at
+    // once. A value left out stays, an empty one is cleared; with none left
+    // the provider is gone.
+    public async Task<Result<ProviderSetupView, ProviderError>> ConfigureAsync(string id, IReadOnlyDictionary<string, string?> values,
+        CancellationToken cancellationToken)
+    {
+        if (_all.FirstOrDefault(r => r.Id == id) is not { Setup: { } setup } registration || credentials is null)
+            return Result.Fail(ProviderError.NotFound, $"no provider {id} to set up");
+        if (setup.FromConfig)
+            return Result.Fail(ProviderError.InvalidArgument, $"{id} is set up in the config file; change it there");
+        if (values.Keys.FirstOrDefault(k => setup.Fields.All(f => f.Name != k)) is { } unknown)
+            return Result.Fail(ProviderError.InvalidArgument, $"{unknown}: not a value of {id}");
+        await _configuring.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var next = new Dictionary<string, string>(credentials.Of(id));
+            foreach (var (name, value) in values)
+            {
+                if (string.IsNullOrWhiteSpace(value))
+                    next.Remove(name);
+                else
+                    next[name] = value.Trim();
+            }
+            if (next.Count > 0 && setup.Fields.FirstOrDefault(f => f.Required && !next.ContainsKey(f.Name)) is { } missing)
+                return Result.Fail(ProviderError.InvalidArgument, $"{missing.Name} is required");
+            var set = credentials.Set(id, next);
+            if (!set.IsSuccess)
+                return set.Failure;
+            var entry = await Start(registration).ConfigureAwait(false);
+            var old = _entries.FirstOrDefault(e => e.Id == id);
+            if (old?.Provider is { } replaced)
+                _retired.Add(replaced);
+            _entries = [.. _all.Select(r => r.Id == id ? entry : _entries.FirstOrDefault(e => e.Id == r.Id)).OfType<Entry>()];
+            return SetupView(registration);
+        }
+        finally
+        {
+            _configuring.Release();
+        }
+    }
+
+    private ProviderSetupView SetupView(ProviderRegistration registration)
+    {
+        var setup = registration.Setup!;
+        var stored = credentials?.Of(registration.Id);
+        var entry = _entries.FirstOrDefault(e => e.Id == registration.Id);
+        return new ProviderSetupView(registration.Id, setup.DisplayName, entry is not null, entry is not null && IsActive(entry),
+            setup.FromConfig ? "config" : stored is { Count: > 0 } ? "api" : "none",
+            [.. setup.Fields.Select(f => new ProviderFieldView(f.Name, f.Required, !setup.FromConfig && stored?.ContainsKey(f.Name) == true))]);
+    }
+
+    private bool IsActive(Entry entry) =>
+        !entry.Activated || activation is null || activation.Chosen(entry.Id) == true;
+
+    private ProviderActivationView View(Entry entry) =>
+        new(entry.Id, entry.Provider?.DisplayName ?? entry.Id, IsActive(entry));
 
     // The provider as the capability asked for: IProvider itself, or one of the
     // capability interfaces.
@@ -59,6 +157,8 @@ public sealed partial class ProviderRegistry(
         var entry = _entries.FirstOrDefault(e => e.Id == id);
         if (entry is null)
             return Result.Fail(ProviderError.NotFound, $"no provider {id}");
+        if (!IsActive(entry))
+            return Result.Fail(ProviderError.Unavailable, $"provider {id} is not activated on this server");
         if (entry.Provider is null)
             return Result.Fail(ProviderError.Unavailable, $"provider {id} is disabled: {entry.Reason}");
         if (entry.Provider is not T capability)
@@ -66,11 +166,11 @@ public sealed partial class ProviderRegistry(
         return capability;
     }
 
-    // Every registered provider's status, in registration order, disabled ones
+    // Every active provider's status, in registration order, disabled ones
     // included. A provider whose status call throws is reported Unavailable.
     public async Task<IReadOnlyList<(string Id, ProviderStatus Status)>> GetStatusesAsync(
         CancellationToken cancellationToken) =>
-        await Task.WhenAll(_entries.Select(async e =>
+        await Task.WhenAll(_entries.Where(IsActive).Select(async e =>
             (e.Id, e.Provider is null
                 ? new ProviderStatus(ProviderState.Disabled, e.Reason)
                 : await StatusOf(e.Provider, cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false);
@@ -79,12 +179,17 @@ public sealed partial class ProviderRegistry(
     {
         foreach (var entry in _entries)
             await DisposeProvider(entry.Provider).ConfigureAwait(false);
+        foreach (var provider in _retired)
+            await DisposeProvider(provider).ConfigureAwait(false);
+        _retired.Clear();
         _entries = [];
+        _configuring.Dispose();
     }
 
-    private async Task<Entry> Start(ProviderRegistration registration)
+    // Null for a provider without its credentials.
+    private async Task<Entry?> Start(ProviderRegistration registration)
     {
-        IProvider provider;
+        IProvider? provider;
         try
         {
             provider = registration.Create(services);
@@ -93,8 +198,11 @@ public sealed partial class ProviderRegistry(
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            return Disable(registration.Id, e.Message);
+            return Disable(registration, e.Message);
         }
+
+        if (provider is null)
+            return null;
 
         var refusal = provider.Id != registration.Id
             ? $"registered as {registration.Id} but reports {provider.Id}"
@@ -102,17 +210,17 @@ public sealed partial class ProviderRegistry(
         if (refusal is not null)
         {
             await DisposeProvider(provider).ConfigureAwait(false);
-            return Disable(registration.Id, refusal);
+            return Disable(registration, refusal);
         }
 
         LogStarted(log, provider.Id, provider.DisplayName, provider.Capabilities);
-        return new Entry(provider.Id, provider, "");
+        return new Entry(provider.Id, provider, "", registration.LinkedBefore is not null);
     }
 
-    private Entry Disable(string id, string reason)
+    private Entry Disable(ProviderRegistration registration, string reason)
     {
-        LogDisabled(log, id, reason);
-        return new Entry(id, null, reason);
+        LogDisabled(log, registration.Id, reason);
+        return new Entry(registration.Id, null, reason, registration.LinkedBefore is not null);
     }
 
     private static string? Disagreement(IProvider provider)
@@ -160,6 +268,6 @@ public sealed partial class ProviderRegistry(
     [LoggerMessage(Level = LogLevel.Warning, Message = "provider {Id} failed to start and is disabled: {Reason}")]
     private static partial void LogDisabled(ILogger log, string id, string reason);
 
-    // Provider is null when disabled; Reason says why.
-    private sealed record Entry(string Id, IProvider? Provider, string Reason);
+    // Provider is null when disabled; Reason says why. Activated: only after the owner activated it.
+    private sealed record Entry(string Id, IProvider? Provider, string Reason, bool Activated);
 }

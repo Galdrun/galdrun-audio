@@ -1298,6 +1298,8 @@ main:has(> .page[data-page="client"]:not([hidden])) { padding: 0; }
 .room-rows { position: relative; z-index: 1; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--card) 70%, transparent); }
 .room-row { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 28px; padding: 16px 20px; }
 .room-row + .room-row { border-top: 1px solid var(--line); }
+.room-row[hidden] { display: none; }
+#tidalRow[hidden] + .room-row, #tidalRow[hidden] + #qobuzRow[hidden] + .room-row { border-top: 0; }
 .room-row-intro { display: grid; align-items: start; grid-template-columns: 42px minmax(0, 1fr); gap: 14px; }
 .room-rows .card-icon { width: 42px; height: 42px; }
 .room-rows .card-icon svg { width: 20px; height: 20px; }

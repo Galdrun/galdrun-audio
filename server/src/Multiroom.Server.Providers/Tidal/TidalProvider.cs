@@ -11,16 +11,32 @@ namespace Multiroom.Server.Providers.Tidal;
 public static class TidalServiceCollectionExtensions
 {
     // `directory` holds the tokens and the artwork cache: <dataDirectory>/tidal.
-    // Tracks are streamed through a StreamWindow under `streaming`.
+    // Tracks are streamed through a StreamWindow under `streaming`. The
+    // application is the config's, else the one entered (ProviderCredentials);
+    // without either there is no provider.
     public static IServiceCollection AddTidal(this IServiceCollection services, TidalSettings settings,
-        StreamingSettings streaming, string directory) =>
-        services.AddProvider(TidalProvider.ProviderId, s =>
+        StreamingSettings streaming, string directory)
+    {
+        var fromConfig = settings.ClientId is not null;
+        return services.AddProvider(TidalProvider.ProviderId, s =>
         {
-            var provider = new TidalProvider(settings, streaming, directory,
+            var app = settings;
+            if (!fromConfig)
+            {
+                var set = s.GetRequiredService<ProviderCredentials>().Of(TidalProvider.ProviderId);
+                if (!set.ContainsKey("clientId"))
+                    return null;
+                app = new TidalSettings(set["clientId"], set.GetValueOrDefault("clientSecret"), settings.Quality,
+                    settings.ArtworkCacheBytes, set.GetValueOrDefault("playbackClientId"), set.GetValueOrDefault("playbackClientSecret"));
+            }
+            var provider = new TidalProvider(app, streaming, directory,
                 s.GetRequiredService<ILoggerFactory>().CreateLogger<TidalProvider>());
             provider.Start();
             return provider;
-        });
+        }, linkedBefore: () => File.Exists(Path.Combine(directory, "token.json")),
+            setup: new ProviderSetup("Tidal", fromConfig,
+                [new("clientId", Required: true), new("clientSecret"), new("playbackClientId"), new("playbackClientSecret")]));
+    }
 }
 
 // Tidal, through the API its own apps use (api.tidal.com/v1): search, the

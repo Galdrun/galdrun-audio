@@ -12,7 +12,7 @@ public enum TidalQuality
 }
 
 // providers.tidal, resolved. A class, not a record: a record's ToString would
-// print the client secrets (rule 7). Without a client id, login is unavailable.
+// print the client secrets (rule 7). A client id is the config's or one entered later.
 //
 // The client signs in by device code. The optional playback client, when
 // set, refreshes the tokens instead.

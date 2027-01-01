@@ -75,6 +75,10 @@ Both integrations are **unofficial** and can stop working at any time. You need
 your own paid subscription and your own API keys, and you use them at your own
 risk. Please read the [details](docs/server/StreamingServices.md) first.
 
+Both are off at first. Enter your keys and activate them on the server's own page
+for it: `http://<server>:4723/activation.html`, or **Online services > Service
+activation** in the web interface.
+
 ## License
 
 Free for any **noncommercial** use under the

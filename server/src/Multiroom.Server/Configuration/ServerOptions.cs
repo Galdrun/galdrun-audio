@@ -79,8 +79,8 @@ public sealed class TuneInOptions
     public string? Locale { get; set; }
 }
 
-// The client id and optional secret are those of a Tidal app supporting device authorization; they are never logged (rule 7). They are
-// only ever read from here: without a client id, Tidal waits for one. The optional playback client, when set, refreshes the tokens.
+// The client id and optional secret are those of a Tidal app supporting device authorization; they are never logged (rule 7). They win
+// over those entered on the activation page (ProviderCredentials): without either, there is no Tidal. The optional playback client, when set, refreshes the tokens.
 public sealed class TidalOptions
 {
     public string? ClientId { get; set; }
@@ -100,10 +100,10 @@ public sealed class TidalOptions
     public long ArtworkCacheBytes { get; set; } = TidalSettings.DefaultArtworkCacheBytes;
 }
 
-// Qobuz is registered only with an app id. The app id and secret are those of
+// Without an app id here or entered on the activation page there is no Qobuz. The app id and secret are those of
 // a Qobuz app; the secret signs the stream requests and the private key
-// trades a sign-in's code for the user token. None is ever logged (rule 7) and
-// all are only ever read from here; the account signs in on Qobuz's page,
+// trades a sign-in's code for the user token. None is ever logged (rule 7);
+// the account signs in on Qobuz's page,
 // started by POST /api/v1/providers/qobuz/login.
 public sealed class QobuzOptions
 {

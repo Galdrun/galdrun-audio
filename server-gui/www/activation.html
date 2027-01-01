@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title data-i18n="activation.pageTitle"></title>
+<link rel="stylesheet" href="/assets/theme.css">
+<style>
+.topbar { position: static; }
+.card-content { display: grid; gap: 16px; align-content: start; }
+.card-content .fields { grid-template-columns: 210px minmax(0, 1fr); }
+.switch { display: flex; align-items: center; gap: 10px; padding: 0; color: var(--fg); font-size: 16px; }
+.switch input { width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.message { min-height: 1.45em; margin: 0; font-size: 14px; color: var(--accent); }
+.message.bad { color: var(--bad); }
+.card-content p.note { margin: 0; }
+h2 { margin-top: 0; }
+@media (max-width: 760px) {
+  .settings-card, .card-content .fields { grid-template-columns: minmax(0, 1fr); }
+  .card-content { border-left: 0; padding: 16px 0 0; }
+  .fields label { padding-top: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner">
+  <span class="brand"><svg class="wordmark" viewBox="300 50 600 200" role="img" aria-label="Galdrun"><path fill="#152B3A" d="M361.02 129.91Q353.52 129.91 347.19 127.47Q340.85 125.04 336.18 120.57Q331.51 116.1 328.92 110.06Q326.33 104.01 326.33 96.8Q326.33 89.59 328.92 83.54Q331.51 77.5 336.23 73.03Q340.94 68.56 347.29 66.13Q353.64 63.69 361.24 63.69Q369.37 63.69 375.95 66.35Q382.52 69.01 387.08 74.19L379.52 81.54Q375.76 77.72 371.38 75.93Q366.99 74.13 361.79 74.13Q356.68 74.13 352.38 75.8Q348.08 77.46 344.93 80.5Q341.79 83.54 340.08 87.68Q338.38 91.83 338.38 96.8Q338.38 101.67 340.08 105.82Q341.79 109.97 344.93 113.05Q348.08 116.13 352.33 117.8Q356.57 119.47 361.67 119.47Q366.47 119.47 370.93 117.95Q375.39 116.42 379.42 112.83L386.2 121.72Q381.19 125.76 374.53 127.84Q367.87 129.91 361.02 129.91ZM386.2 121.72 374.95 120.16V96.09H386.2ZM402.86 129 431.81 64.6H443.63L472.66 129H460.14L435.27 70.98H440.05L415.17 129ZM416.24 114.09 419.44 104.7H454.19L457.47 114.09ZM490.92 129V64.6H502.86V118.89H536.5V129ZM556.03 129V64.6H584.17Q594.61 64.6 602.52 68.63Q610.43 72.66 614.87 79.88Q619.31 87.09 619.31 96.8Q619.31 106.5 614.87 113.72Q610.43 120.94 602.52 124.97Q594.61 129 584.17 129ZM567.97 118.88H583.57Q590.81 118.88 596.1 116.13Q601.4 113.38 604.33 108.41Q607.26 103.44 607.26 96.8Q607.26 90.07 604.33 85.14Q601.4 80.22 596.1 77.47Q590.81 74.72 583.57 74.72H567.97ZM642.02 129V64.6H668.34Q681.23 64.6 688.56 70.69Q695.89 76.78 695.89 87.53Q695.89 94.58 692.58 99.68Q689.27 104.78 683.14 107.51Q677 110.24 668.46 110.24H648.63L653.96 104.85V129ZM684.1 129 667.79 105.62H680.62L697.03 129ZM653.96 106.12 648.63 100.36H667.96Q675.84 100.36 679.84 96.97Q683.84 93.59 683.84 87.53Q683.84 81.39 679.84 78.04Q675.84 74.7 667.96 74.7H648.63L653.96 68.86ZM746.89 129.91Q733.68 129.91 726.2 122.47Q718.72 115.02 718.72 100.9V64.6H730.66V100.5Q730.66 110.42 734.93 114.94Q739.2 119.47 747 119.47Q754.8 119.47 759.06 114.94Q763.33 110.42 763.33 100.5V64.6H775.06V100.9Q775.06 115.02 767.58 122.47Q760.1 129.91 746.89 129.91ZM801.86 129V64.6H811.7L852.06 114.21H847.15V64.6H859.02V129H849.18L808.82 79.39H813.73V129Z"/><g transform="translate(397 202)" stroke="#91ABB5" stroke-width="3.2" fill="none" stroke-linejoin="miter" stroke-linecap="square"><path d="M 7 6 L 37 38 M 37 6 L 7 38"/><path transform="translate(61 0)" d="M 10 38 L 10 6 M 10 10 L 38 24 M 10 22 L 38 36"/><path transform="translate(122 0)" d="M 10 6 L 10 38 M 10 6 L 36 20"/><path transform="translate(183 0)" d="M 6 6 L 6 38 M 38 6 L 38 38 M 6 6 L 38 38 M 6 38 L 38 6"/><path transform="translate(244 0)" d="M 10 38 L 10 6 L 32 6 L 39 15 L 32 24 L 10 24 M 27 24 L 39 38"/><path transform="translate(305 0)" d="M 10 6 L 10 38 L 37 38 L 37 6"/><path transform="translate(366 0)" d="M 10 38 L 10 6 M 5 29 L 39 15"/></g></svg></span>
+  <div id="language" class="language" data-i18n-aria-label="nav.language"></div>
+</div></header>
+<main>
+  <div class="page-heading">
+    <h1 data-i18n="nav.activation"></h1>
+    <p class="subtitle" data-i18n="activation.intro"></p>
+  </div>
+  <p id="loadError" class="message bad" role="alert"></p>
+  <div id="services"></div>
+  <p class="note" data-i18n="activation.unofficial"></p>
+</main>
+<script src="/assets/i18n.js"></script>
+<script src="app.en.js"></script>
+<script src="app.de.js"></script>
+<script>
+'use strict';
+// A page of its own, without the menu: the music services' application ids
+// (GET providers/setup, PUT providers/{id}/setup) and their activation. The
+// server answers only which values are set, never the values.
+i18n.translate();
+i18n.bind(document.getElementById('language'));
+
+async function api(method, path, body) {
+  const res = await fetch(`/api/v1/${path}`, {
+    method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body),
+  });
+  const answer = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(answer?.message ?? `${res.status}`);
+  return answer;
+}
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(Boolean));
+  return e;
+}
+
+function card(s) {
+  const message = el('p', { className: 'message' });
+  message.setAttribute('role', 'status');
+  const run = async (action, done) => {
+    message.className = 'message';
+    message.textContent = '';
+    for (const c of box.querySelectorAll('input, button')) c.disabled = true;
+    try {
+      await action();
+      await load(s.id, done);
+    } catch (e) {
+      await load(s.id, e.message, true);
+    }
+  };
+  const active = el('input', { type: 'checkbox', checked: s.active, disabled: !s.configured });
+  active.addEventListener('change', () => run(() => api('PUT', `providers/${s.id}/activation`, { active: active.checked }),
+    tt(active.checked ? 'activation.on' : 'activation.off', { name: s.displayName })));
+  const fixed = s.origin === 'config';
+  const form = !fixed && el('form', { className: 'card-content', autocomplete: 'off', style: 'padding: 0; border: 0' });
+  if (form) {
+    const fields = el('div', { className: 'fields' });
+    for (const f of s.fields) {
+      const input = el('input', {
+        id: `${s.id}-${f.name}`, name: f.name, type: 'password', autocomplete: 'new-password', spellcheck: false,
+        required: f.required && !f.set, placeholder: tt(f.set ? 'activation.isSet' : f.required ? 'activation.required' : 'activation.optional'),
+      });
+      fields.append(el('label', { htmlFor: input.id, textContent: tt(`activation.field.${f.name}`) }), input);
+    }
+    form.append(fields, el('div', { className: 'actions' },
+      el('button', { className: 'primary', textContent: tt('activation.save') }),
+      s.origin === 'api' && el('button', {
+        type: 'button', textContent: tt('activation.remove'),
+        onclick: () => confirm(tt('activation.removeSure', { name: s.displayName })) && run(() => api('PUT', `providers/${s.id}/setup`,
+          { values: Object.fromEntries(s.fields.map((f) => [f.name, ''])) }), tt('activation.removed')),
+      })));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      // An empty field keeps what is stored.
+      const values = Object.fromEntries([...new FormData(form)].filter(([, v]) => v.trim()));
+      if (Object.keys(values).length === 0) { message.className = 'message bad'; message.textContent = tt('activation.nothing'); return; }
+      run(() => api('PUT', `providers/${s.id}/setup`, { values }), tt('activation.saved'));
+    });
+  }
+  const box = el('section', { className: 'settings-card', id: `service-${s.id}` },
+    el('div', {}, el('h2', { textContent: s.displayName }),
+      el('p', { className: 'note', textContent: tt(fixed ? 'activation.fromConfig' : s.configured ? 'activation.entered' : 'activation.missing') })),
+    el('div', { className: 'card-content' },
+      el('label', { className: 'switch' }, active, tt('activation.active')), form, message));
+  box.message = message;
+  return box;
+}
+
+async function load(id, text, bad = false) {
+  const error = document.getElementById('loadError');
+  try {
+    const list = await api('GET', 'providers/setup');
+    error.textContent = '';
+    // Only the card acted on is drawn anew: what is typed into the other stays.
+    for (const s of list) {
+      const old = document.getElementById(`service-${s.id}`);
+      if (old && id && id !== s.id) continue;
+      const box = card(s);
+      if (old) old.replaceWith(box); else document.getElementById('services').append(box);
+      if (id && text) { box.message.textContent = text; box.message.classList.toggle('bad', bad); }
+    }
+  } catch (e) {
+    error.textContent = e.message;
+  }
+}
+load();
+</script>
+</body>
+</html>
