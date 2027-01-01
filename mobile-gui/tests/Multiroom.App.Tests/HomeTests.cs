@@ -483,6 +483,27 @@ public sealed class HomeTests
         Assert.True(model.GoBack()); Assert.Null(model.Home.OpenShelf);
     }
 
+    [AvaloniaTheory]
+    [InlineData("Settings", "Zone Setup")]
+    [InlineData("Settings", "Volume")]
+    [InlineData("Providers", "Zone Setup")]
+    [InlineData("Providers", "Volume")]
+    public void Back_from_a_page_opened_on_a_section_returns_to_the_section(string page, string over)
+    {
+        var model = new ShellViewModel { SelectedPage = "Home" }; model.Playback.Apply(PlaybackTests.Snapshot());
+        model.NavigateCommand.Execute(page);
+        SectionedViewModel sections = page == "Settings" ? model.Settings : model.ProviderSettings;
+        var key = sections.Sections[0].Key;
+        sections.OpenSectionCommand.Execute(key);
+        if (over == "Volume") model.OpenVolumeCommand.Execute(null); else model.NavigateCommand.Execute(over);
+        Assert.Equal(over, model.SelectedPage);
+        Assert.True(model.GoBack()); Assert.Equal(page, model.SelectedPage); Assert.Equal(key, sections.Section);
+        Assert.True(model.GoBack()); Assert.Equal(page, model.SelectedPage); Assert.Null(sections.Section);
+        // Opened from the menu, the page shows its overview.
+        sections.OpenSectionCommand.Execute(key); model.NavigateCommand.Execute("Queue"); model.NavigateCommand.Execute(page);
+        Assert.Null(sections.Section);
+    }
+
     [AvaloniaFact]
     public void Covers_open_the_item_sheet_and_albums_in_browse()
     {

@@ -547,7 +547,7 @@ public partial class ShellViewModel : ObservableObject
         if (!Playback.HasZone) return;
         _beforeVolume = SelectedPage; SelectedPage = "Volume";
     }
-    [RelayCommand] private void CloseVolume() => SelectedPage = _beforeVolume;
+    [RelayCommand] private void CloseVolume() => BackTo(_beforeVolume);
     // The system back (Android's, or a right click on the desktop) steps out of what is open, innermost first;
     // false leaves it to the system.
     [RelayCommand] private void Back() => GoBack();
@@ -583,11 +583,14 @@ public partial class ShellViewModel : ObservableObject
         if (_history.Count > 0) { BackTo(_history[^1]); return true; }
         return false;
     }
+    // A page as it was left: Home's shelf and the section of Settings or Providers open again (the page opens on its overview).
     private void BackTo(string page)
     {
         var shelf = _homeShelf;
+        var section = page switch { "Settings" => Settings.Section, "Providers" => ProviderSettings.Section, _ => null };
         SelectedPage = page;
         if (page == "Home") Home.OpenShelf = shelf;
+        if (section is not null) Sectioned?.OpenSectionCommand.Execute(section);
     }
 
     // The Manual page's Connect: the address as typed (a bare host or IP is the server's HTTP address on its usual
