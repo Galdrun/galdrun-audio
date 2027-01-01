@@ -164,6 +164,30 @@ public sealed class SettingsPagesTests
         Assert.Equal(("Ready", ""), (providers.QobuzState, providers.QobuzNote));
     }
 
+    // A music service not activated on the server is not offered, and its page closes when it is deactivated.
+    [Fact]
+    public async Task Providers_offer_only_the_music_services_the_server_lists()
+    {
+        var list = """[{"id":"local","state":"ready"}]""";
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((r, _) => Task.FromResult(r.RequestUri!.AbsolutePath == "/api/v1/providers"
+            ? FakeHttp.Json(list) : FakeHttp.Json("""{"error":"notFound","message":"no"}""", HttpStatusCode.NotFound))));
+        var providers = new ProvidersViewModel(a => a(api, Ct)) { SendDelay = TimeSpan.Zero };
+        string[] Keys() => [.. providers.Sections.Select(s => s.Key)];
+        string[] without = [ProvidersViewModel.Library, ProvidersViewModel.Artwork, ProvidersViewModel.AiProviders];
+        Assert.Equal(without, Keys());
+        await providers.LoadAsync();
+        Assert.Equal(without, Keys());
+
+        list = """[{"id":"local","state":"ready"},{"id":"tidal","state":"authRequired"}]""";
+        await providers.LoadAsync();
+        Assert.Equal([ProvidersViewModel.Library, ProvidersViewModel.Tidal, ProvidersViewModel.Artwork, ProvidersViewModel.AiProviders], Keys());
+        providers.OpenSectionCommand.Execute(ProvidersViewModel.Tidal);
+
+        list = """[{"id":"local","state":"ready"}]""";
+        await providers.LoadAsync();
+        Assert.Equal(without, Keys()); Assert.Null(providers.Section);
+    }
+
     [Fact]
     public async Task Providers_read_the_server_and_send_one_setting_at_a_time()
     {

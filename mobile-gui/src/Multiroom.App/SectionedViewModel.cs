@@ -19,7 +19,7 @@ public abstract partial class SectionedViewModel(Func<Func<MultiroomClient, Canc
     // no other request waiting. A wait inside Execute stopped play and the volume for as long as it took.
     protected Func<Func<MultiroomClient, CancellationToken, Task>, Task> Query { get; } = read ?? execute;
     public abstract string Title { get; }
-    public IReadOnlyList<ClientSection> Sections { get; protected init; } = [];
+    [ObservableProperty] private IReadOnlyList<ClientSection> _sections = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsOverview), nameof(Heading), nameof(SectionIcon))] private string? _section;
     public bool IsOverview => Section is null;
     public virtual string Heading => Section is null ? Title : Sections.FirstOrDefault(s => s.Key == Section)?.Title ?? Section;

@@ -108,6 +108,11 @@
          AutomationProperties.Name="{vm:Tr Settings.ShowWhatGaldrunDoes}" />
        </Grid>
       </Border>
+      <!-- Google Play wants the privacy policy in the app too. -->
+      <Border Classes="setting">
+       <HyperlinkButton x:Name="PrivacyPolicyLink" Content="{vm:Tr Settings.PrivacyPolicy}" Foreground="#CBEC97" Padding="0,10"
+        NavigateUri="https://galdrun.github.io/galdrun-webpage/privacy.html" />
+      </Border>
      </StackPanel>
 
      <!-- Server core: the cores this server hears; the one connected is lit. -->

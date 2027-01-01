@@ -75,6 +75,16 @@
  </UserControl.Styles>
  <Grid RowDefinitions="Auto,*,Auto">
    <Border Grid.Row="0" Background="#1B2123">
+    <StackPanel>
+    <!-- The demo: always said, over every page, with the way out. -->
+    <Border x:Name="DemoBar" IsVisible="{Binding IsDemo}" Background="#CBEC97" Padding="16,0,4,0">
+     <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{vm:Tr Demo.Note}" Foreground="#101315" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <Button x:Name="LeaveDemoButton" Grid.Column="1" Command="{Binding LeaveDemoCommand}" Background="Transparent" CornerRadius="0" Padding="12,0" Height="44">
+       <TextBlock Text="{vm:Tr Demo.Leave}" Foreground="#101315" FontSize="13" FontWeight="SemiBold" TextDecorations="Underline" VerticalAlignment="Center" />
+      </Button>
+     </Grid>
+    </Border>
     <Grid MinHeight="48">
      <Grid ColumnDefinitions="48,*,Auto,1,Auto" IsVisible="{Binding !IsSetup}">
     <Button x:Name="HamburgerButton" Command="{Binding ToggleMenuCommand}" IsVisible="{Binding !ShowBack}" Width="48" Height="48" Background="Transparent" CornerRadius="0" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.Name="{vm:Tr Main.OpenNavigationMenu}" ToolTip.Tip="{vm:Tr Main.OpenNavigationMenu}">
@@ -273,6 +283,7 @@
     <TextBlock Text="GALDRUN" IsVisible="{Binding IsSetup}" HorizontalAlignment="Center" VerticalAlignment="Center"
      FontSize="18" FontWeight="Bold" LetterSpacing="5" TextAlignment="Center" />
     </Grid>
+    </StackPanel>
    </Border>
    <Grid x:Name="BodyHost" Grid.Row="1" IsVisible="{Binding !IsChooser}" Classes.shifted="{Binding IsMenuOpen}">
   <Grid ColumnDefinitions="190,*,Auto" x:Name="Body" Classes="top">
@@ -368,6 +379,8 @@
        <Button x:Name="ServersManualButton" Grid.Column="2" Classes="galdrun" Content="{vm:Tr Main.Manual}" HorizontalAlignment="Stretch"
         Command="{Binding NavigateCommand}" CommandParameter="Server" AutomationProperties.Name="{vm:Tr Main.EnterAServerAddressManually}" />
       </Grid>
+      <Button x:Name="ServersDemoButton" Classes="galdrun" Content="{vm:Tr Demo.Try}" HorizontalAlignment="Stretch"
+       Command="{Binding StartDemoCommand}" IsVisible="{Binding !IsDemo}" />
      </StackPanel>
      </Grid>
      <!-- Manual: on the page's own background. The address may be a plain host or IP (ShellViewModel.ManualAddress). -->
@@ -723,9 +736,11 @@
       <TextBlock x:Name="ConnectingText" Text="{Binding ConnectingText}" Classes="muted" TextAlignment="Center" TextWrapping="Wrap" FontSize="15" LetterSpacing="1" HorizontalAlignment="Center" />
      </StackPanel>
      <!-- After four seconds without a server: the search goes on, and the address can be entered by hand. -->
-     <Button x:Name="ManualButton" Classes="galdrun" Content="{vm:Tr Main.Manual}" IsVisible="{Binding ShowManual}" Command="{Binding OpenManualCommand}"
-      HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40" MinWidth="160"
-      AutomationProperties.Name="{vm:Tr Main.EnterAServerAddressManually}" />
+     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Spacing="12" Margin="0,0,0,40" IsVisible="{Binding ShowManual}">
+      <Button x:Name="DemoButton" Classes="galdrun" Content="{vm:Tr Demo.Try}" Command="{Binding StartDemoCommand}" HorizontalAlignment="Stretch" MinWidth="160" />
+      <Button x:Name="ManualButton" Classes="galdrun" Content="{vm:Tr Main.Manual}" Command="{Binding OpenManualCommand}" HorizontalAlignment="Stretch" MinWidth="160"
+       AutomationProperties.Name="{vm:Tr Main.EnterAServerAddressManually}" />
+     </StackPanel>
     </Grid>
     <!-- Settings → Show performance: the app's CPU use over every page, top right, never taking a tap. -->
     <vm:PerformanceView x:Name="Performance" Grid.Row="1" IsVisible="{Binding ShowPerformance}"

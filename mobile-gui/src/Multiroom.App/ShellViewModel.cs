@@ -192,6 +192,27 @@ public partial class ShellViewModel : ObservableObject
     [ObservableProperty] private bool _isWide;
     [ObservableProperty] private bool _isCompact;
     [ObservableProperty] private bool _connected;
+    // The demo (DemoServer): a made-up home inside the app, until it is left or a real server is connected. Nothing of it
+    // is saved, and the app's settings are then as they were before.
+    [ObservableProperty] private bool _isDemo;
+    [RelayCommand] private async Task StartDemoAsync()
+    {
+        StopSearch();
+        await ConnectCoreAsync(null, demo: true);
+    }
+    [RelayCommand] private async Task LeaveDemoAsync()
+    {
+        if (!IsDemo) return;
+        await DisconnectAsync();
+        EndDemo();
+        SelectedPage = "Servers"; _history.Clear();
+    }
+    private void EndDemo()
+    {
+        ApplyPreferences(_stored ?? new Preferences(Address));
+        _chosenLanguage = _stored?.Language; Loc.Use(_chosenLanguage ?? Loc.SystemLanguage());
+        IsDemo = false;
+    }
     partial void OnConnectedChanged(bool value) => ShowConnectedServer();
     private void ShowConnectedServer() =>
         Servers.Current = Connected && _connectedAddress is { } address ? new(_connectedServerId, address) : null;
@@ -628,14 +649,14 @@ public partial class ShellViewModel : ObservableObject
     // A start, a server picked or a manual address opens Home on what that server has. resume: the same server
     // found again after the connection dropped (the phone slept): what each page holds stays, the page shown with it,
     // and it is read again.
-    private async Task ConnectCoreAsync(string? serverId, bool resume = false)
+    private async Task ConnectCoreAsync(string? serverId, bool resume = false, bool demo = false)
     {
         var (text, online, replaced) = (Connection, Connected, false);
         await RunAsync(async ct =>
         {
             // The server connected now is given up only once the new one has answered: a wrong address or a server that
             // is off left the app with none.
-            var client = _newClient(Address, Token);
+            var client = demo ? new MultiroomClient(DemoServer.Address, handler: new DemoServer()) : _newClient(Address, Token);
             Connection = Loc.T("Shell.Connecting");
             ServerStatus status; IReadOnlyList<ProviderView> providers;
             try
@@ -656,16 +677,18 @@ public partial class ShellViewModel : ObservableObject
             var previous = _session; _session = null; HasSession = false;
             if (previous is not null) await previous.DisposeAsync();
             ForgetLibraryProgress();
+            if (IsDemo && !demo) EndDemo();
+            IsDemo = demo;
             Browser.Artwork?.Dispose();
             if (!again) { Browser.Reset(); Search.Reset(); Playback.Apply(new([], [])); Collections.Reset(); Playlists.Reset(); Stations.Reset(); Clients.Reset(); Home.Reset(); }
             var session = new ControllerSession(client); _session = session; HasSession = true;
             // Each server keeps its pictures in its own folder beside the preferences; ids are unique per server only.
             var artworkFolder = Path.Combine(Path.GetDirectoryName(_preferencesPath)!, "Artwork", Convert.ToHexStringLower(
                 System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(serverId ?? client.BaseUri.Authority)))[..16]);
-            Browser.Artwork = new ArtworkCache(client, artworkFolder); Playback.Artwork = Search.Artwork = Clients.Artwork = Browser.Artwork;
+            Browser.Artwork = new ArtworkCache(client, demo ? null : artworkFolder); Playback.Artwork = Search.Artwork = Clients.Artwork = Browser.Artwork;
             Providers = providers;
             Connection = Loc.T(status.Core.Connected ? "Shell.Connected" : "Shell.CoreOffline"); Connected = true;
-            _connectedAddress = client.BaseUri.AbsoluteUri;
+            _connectedAddress = demo ? null : client.BaseUri.AbsoluteUri;
             ShowConnectedServer();
             session.ConnectionChanged += online => Dispatch(session, () =>
             {
@@ -718,6 +741,8 @@ public partial class ShellViewModel : ObservableObject
                     });
                 else if (type == "timedPlay.changed")
                     Dispatch(session, () => { if (IsTimedPlays) TimedPlays.OnChanged(); });
+                else if (type == "provider.activationChanged")
+                    Dispatch(session, () => { if (IsProviders) _ = ProviderSettings.LoadAsync(); });
                 else if (type == "library.folderChanged")
                     Dispatch(session, RefreshLibraryPage);
             };
@@ -829,15 +854,7 @@ public partial class ShellViewModel : ObservableObject
             {
                 _stored = preferences;
                 Address = MultiroomClient.NormalizeAddress(preferences.Address).AbsoluteUri;
-                Playback.PreferredZone = preferences.ActiveZone;
-                ShowPerformance = preferences.ShowPerformance;
-                PlayNowKeepsQueue = preferences.PlayNowKeepsQueue;
-                ClearStopsPlaying = preferences.ClearStopsPlaying;
-                ShowAssistant = preferences.ShowAssistant;
-                ShowCommandSteps = preferences.ShowCommandSteps;
-                CloseMenuOnPick = preferences.CloseMenuOnPick;
-                OfflineRooms = preferences.OfflineRooms;
-                if (preferences.RecentSearches is { } recent) Search.Recent = recent;
+                ApplyPreferences(preferences);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException)
@@ -846,10 +863,23 @@ public partial class ShellViewModel : ObservableObject
         // picker for several. The search runs on by itself, behind the connecting page.
         _ = SearchAsync(preferences?.ServerId, startup: true);
     }
+    private void ApplyPreferences(Preferences preferences)
+    {
+        Playback.PreferredZone = preferences.ActiveZone;
+        ShowPerformance = preferences.ShowPerformance;
+        PlayNowKeepsQueue = preferences.PlayNowKeepsQueue;
+        ClearStopsPlaying = preferences.ClearStopsPlaying;
+        ShowAssistant = preferences.ShowAssistant;
+        ShowCommandSteps = preferences.ShowCommandSteps;
+        CloseMenuOnPick = preferences.CloseMenuOnPick;
+        OfflineRooms = preferences.OfflineRooms;
+        Search.Recent = preferences.RecentSearches ?? new Dictionary<string, IReadOnlyList<string>>();
+    }
     // None saved yet stays absent from the file.
     private IReadOnlyDictionary<string, IReadOnlyList<string>>? RecentSearches => Search.Recent.Count == 0 ? null : Search.Recent;
     private async Task SavePreferencesAsync()
     {
+        if (IsDemo) return;
         // Not connected, a setting changes alone: the server remembered stays.
         var settings = _connectedAddress is { } address
             ? new Preferences(address, Playback.SelectedZone ?? Playback.PreferredZone, _connectedServerId, ShowPerformance, PlayNowKeepsQueue, RecentSearches, ShowAssistant, ShowCommandSteps, CloseMenuOnPick, ClearStopsPlaying, _chosenLanguage, OfflineRooms)

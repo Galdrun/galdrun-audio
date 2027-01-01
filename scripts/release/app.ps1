@@ -13,6 +13,8 @@
 #      if 2 or 3 fails, the projects get their old version back
 #   4. commits "Release app v<version>", pushes, publishes the release app-v<version>
 #   5. sets appRelease.version in the website's downloads.json, pushes, and checks the download
+# Step 3 also leaves the signed app bundle (.aab) for the Google Play Console beside the APK, on this computer only:
+# upload it there by hand (docs/play-store/README.md).
 # Run again with the same version after a failure in step 4 or 5: what is already done is skipped.
 #
 # Needs: the .NET android workload, the Android SDK in %LOCALAPPDATA%\Android\Sdk, a JDK 21, and the release
@@ -30,6 +32,7 @@ $repo = 'Galdrun/galdrun-audio'
 $Version = $Version.TrimStart('v')
 $tag = "app-v$Version"
 $apkName = "galdrun-app-v$Version-android.apk"
+$bundleName = "galdrun-app-v$Version-play.aab"
 $keyDigest = 'd6430f7a3c723ec58e086f410f46c4be78a962a8bbdb6b543934d1fe9f27c2c8' # CN=Galdrun, since v0.2.0
 $utf8 = New-Object Text.UTF8Encoding $false
 
@@ -93,13 +96,13 @@ if (-not $released) {
         foreach ($folder in "$android\bin\Release", "$android\obj\Release") {
             if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
         }
-        & dotnet.exe publish $android -f net10.0-android -c Release -p:AndroidPackageFormat=apk "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$($jdk.FullName)" -v q
-        Invoke-Checked 'Building the APK'
+        & dotnet.exe publish $android -f net10.0-android -c Release "-p:AndroidPackageFormats=aab%3Bapk" "-p:AndroidSdkDirectory=$sdk" "-p:JavaSdkDirectory=$($jdk.FullName)" -v q
+        Invoke-Checked 'Building the APK and the bundle'
         $env:JAVA_HOME = $jdk.FullName
         $signer = Join-Path $tools.FullName 'apksigner.bat'
         New-Item -ItemType Directory -Force $out | Out-Null
         & $signer sign --ks (Join-Path $keys 'galdrun-release.p12') --ks-key-alias galdrun --ks-pass "file:$keys\password.txt" `
-            --v4-signing-enabled false --out $apk "$android\bin\Release\net10.0-android\publish\audio.galdrun.controller-Signed.apk"
+            --v4-signing-enabled false --out $apk "$android\bin\Release\net10.0-android\audio.galdrun.controller-Signed.apk"
         Invoke-Checked 'Signing'
         $certificate = (& $signer verify --print-certs $apk | Out-String)
         Invoke-Checked 'Verifying the signature'
@@ -107,6 +110,15 @@ if (-not $released) {
         $badging = (& (Join-Path $tools.FullName 'aapt2.exe') dump badging $apk | Select-Object -First 1)
         if (-not $badging.Contains("versionCode='$code' versionName='$Version'")) { throw "The APK has another version: $badging" }
         Write-Host "Built $apk (version code $code)"
+
+        # The bundle for Google Play: the same build and key. Play signs what it delivers with the key it was given.
+        $bundle = Join-Path $out $bundleName
+        & (Join-Path $jdk.FullName 'bin\jarsigner.exe') -keystore (Join-Path $keys 'galdrun-release.p12') -storetype PKCS12 -storepass:file (Join-Path $keys 'password.txt') `
+            -signedjar $bundle "$android\bin\Release\net10.0-android\audio.galdrun.controller.aab" galdrun | Out-Null
+        Invoke-Checked 'Signing the bundle'
+        $certificate = (& (Join-Path $jdk.FullName 'bin\keytool.exe') -J'-Duser.language=en' -printcert -jarfile $bundle | Out-String).Replace(':', '')
+        if (-not $certificate.Contains($keyDigest.ToUpper())) { throw "The bundle is not signed with the release key:`n$certificate" }
+        Write-Host "Built $bundle"
     }
     catch {
         foreach ($project in $projects) { [IO.File]::WriteAllText($project, $before[$project], $utf8) }

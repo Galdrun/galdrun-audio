@@ -133,7 +133,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     public ProvidersViewModel(Func<Func<MultiroomClient, CancellationToken, Task>, Task> execute,
         Func<Func<MultiroomClient, CancellationToken, Task>, Task>? read = null) : base(execute, read)
     {
-        Sections =
+        _allSections =
         [
             new(Library, "Prov.Section.Library", "M 3,7 L 9,7 L 11,9 L 21,9 L 21,19 L 3,19 Z"),
             new(Tidal, "TIDAL", "M 7,18 a 4,4 0 0,1 0,-8 a 6,6 0 0,1 11,1 a 3.5,3.5 0 0,1 0,7 Z"),
@@ -141,6 +141,7 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
             new(Artwork, "Prov.Section.Artwork", "M 3,5 L 21,5 L 21,19 L 3,19 Z M 3,16 L 9,11 L 14,15 L 17,12 L 21,16 M 15,9 m -1.5,0 a 1.5,1.5 0 1,0 3,0 a 1.5,1.5 0 1,0 -3,0"),
             new(AiProviders, "Prov.Section.Ai", "M 8,15 a 4,4 0 1,1 0.01,0 M 11,12 L 21,12 L 21,15 M 17,12 L 17,15"),
         ];
+        Sections = Offered();
         _tidalPoll = new UiTimer(() => _ = PollTidalAsync());
         // The sign-in is asked after only while TIDAL's page shows.
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Section) && Section != Tidal) _tidalPoll.Stop(); };
@@ -157,6 +158,10 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
         TokenBudget = new(Loc.T("Prov.TokenBudget"), 10000, 1000000, 10000, "", _ => SaveAgentSoon(), Loc.T("Prov.TokenBudgetHint"));
         Concurrent = new(Loc.T("Prov.AtOnce"), 1, 8, 1, "", _ => SaveAgentSoon(), Loc.T("Prov.AtOnceHint"));
     }
+
+    // TIDAL and Qobuz only while the server lists them: each is activated on the server first, never here.
+    private readonly ClientSection[] _allSections;
+    private ClientSection[] Offered() => [.. _allSections.Where(s => s.Key switch { Tidal => HasTidal, Qobuz => HasQobuz, _ => true })];
 
     protected override void OnSectionOpened(string key)
     {
@@ -312,9 +317,14 @@ public sealed partial class ProvidersViewModel : SectionedViewModel
     } + (ClientRow.Text(p, "state") != "ready" && ClientRow.Text(p, "detail") is { Length: > 0 } d ? $": {d.Split(';')[0]}" : "");
     private void ApplyServices(JsonElement? providers)
     {
+        if (providers is null) return; // Not read: what was offered stays.
         JsonElement? Find(string id) => providers is { ValueKind: JsonValueKind.Array } l ? l.EnumerateArray().Where(x => ClientRow.Text(x, "id") == id).Select(x => (JsonElement?)x.Clone()).FirstOrDefault() : null;
         var tidal = Find("tidal"); var qobuz = Find("qobuz");
         HasTidal = tidal is not null; HasQobuz = qobuz is not null;
+        var offered = Offered();
+        if (!offered.SequenceEqual(Sections)) Sections = offered;
+        // Deactivated while its page was open.
+        if (Section is Tidal && !HasTidal || Section is Qobuz && !HasQobuz) Section = null;
         TidalState = ServiceState(tidal); QobuzState = ServiceState(qobuz);
     }
     // TIDAL signs in by a device code: its page is opened, the code approved there, and the server asked until it is.

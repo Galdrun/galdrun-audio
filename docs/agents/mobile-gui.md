@@ -64,6 +64,13 @@ web interface.
   zone switcher (`PlaybackViewModel.SwipeZones`, `ZoneGreyed`) and Zone Setup (`ShownRooms`). Offline: `RoomActual.CanPlay`
   false (deep sleep is not); a zone: all its rooms. Hidden rooms stay in `Membership`, since saving sends the whole list.
   With no zone remembered, the first online one opens.
+- Demo mode (`ShellViewModel.IsDemo`, `StartDemoCommand`, `LeaveDemoCommand`), offered where no server is connected: the
+  app talks to `DemoServer.cs` (an `HttpMessageHandler` at `http://demo`, all state in memory, events as SSE) with the
+  invented music of `DemoMusic.cs` (covers drawn by code). Nothing of it is saved, and leaving it restores the saved
+  preferences. The bar on top always says that it is a demo without sound. A route the app newly uses needs an answer in
+  `DemoServer`; what needs a real server is refused with `Demo.NotAvailable`. Never offer TIDAL or Qobuz there. Reason:
+  Google's reviewers must reach every part ([play-store](../play-store/README.md)). `DemoTests` opens every page; build
+  the view with `new MainView(model, …)`, as a view given the model only as `DataContext` never opens the sliding pages.
 - Android's volume keys (`MainActivity.DispatchKeyEvent` → `App.VolumeKey` →
   `ShellViewModel.StepZoneVolume`) set the selected zone's volume while the
   app is in front; with no zone the phone sets its own.
@@ -95,6 +102,8 @@ web interface.
   connected server's row (`Servers.Current`) has a disabled "Connected" button.
   Its lists use a plain `StackPanel`: a virtualizing panel realized while the
   drawer was hidden kept only its first row until scrolled.
+- TIDAL and Qobuz are sections of Providers only while `GET providers` lists them: they are activated on the
+  server (its page `/activation.html`), never in the app.
 - Settings (`SettingsView`/`SettingsViewModel`) and Providers
   (`ProvidersView`/`ProvidersViewModel`) are pages of sections like a
   client's page (`SectionedViewModel.cs`, `SectionOverview`), in the shared

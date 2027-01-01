@@ -64,6 +64,8 @@ public sealed class ControllerSession : IAsyncDisposable
                 if (e.Type.StartsWith("zone.", StringComparison.Ordinal) || e.Type.StartsWith("room.", StringComparison.Ordinal) ||
                     e.Type.StartsWith("queue.", StringComparison.Ordinal) || e.Type is "events.lost" or "core.eventsLost" or "core.synchronised")
                     Refresh(e.Type is "events.lost" or "core.eventsLost" or "core.synchronised");
+                // A music service switched on or off on the server: the sources are read again.
+                if (e.Type == "provider.activationChanged") Refresh(full: true);
                 if (e.Type == "artwork.changed" && ArtworkId(e.Data) is { } artwork) ArtworkFound?.Invoke(artwork);
                 if (e.Type == "indexer.progress" && Indexer(e.Data) is { } indexer) IndexerChanged?.Invoke(indexer);
                 if (e.Type == "rooms.sync") RoomsSync?.Invoke(e.Data);
