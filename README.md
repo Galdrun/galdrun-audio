@@ -22,8 +22,8 @@ your music, and your rooms play it in sync.
 - **Bluetooth**: play from your phone to a room, or from a room to Bluetooth
   headphones, on [devices that support it](https://galdrun.github.io/galdrun-webpage/#client).
 - **UPnP speakers** can be added as rooms, but do not play in sync with other rooms.
-- **Control** in the browser, with the [Android app](mobile-gui/README.md) (early
-  development), with an AI assistant (MCP) or through the
+- **Control** in the browser, with the [Android app](mobile-gui/README.md) (nearly
+  complete, in testing), with an AI assistant (MCP) or through the
   [API](https://galdrun.github.io/galdrun-webpage/docs/#/api/).
 
 ## Supported devices
