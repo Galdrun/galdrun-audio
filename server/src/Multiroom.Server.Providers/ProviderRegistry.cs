@@ -94,14 +94,12 @@ public sealed partial class ProviderRegistry(
 
     // Sets the application's credentials and starts the provider with them, at
     // once. A value left out stays, an empty one is cleared; with none left
-    // the provider is gone.
+    // the config file's are used again, and without those the provider is gone.
     public async Task<Result<ProviderSetupView, ProviderError>> ConfigureAsync(string id, IReadOnlyDictionary<string, string?> values,
         CancellationToken cancellationToken)
     {
         if (_all.FirstOrDefault(r => r.Id == id) is not { Setup: { } setup } registration || credentials is null)
             return Result.Fail(ProviderError.NotFound, $"no provider {id} to set up");
-        if (setup.FromConfig)
-            return Result.Fail(ProviderError.InvalidArgument, $"{id} is set up in the config file; change it there");
         if (values.Keys.FirstOrDefault(k => setup.Fields.All(f => f.Name != k)) is { } unknown)
             return Result.Fail(ProviderError.InvalidArgument, $"{unknown}: not a value of {id}");
         await _configuring.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -139,8 +137,8 @@ public sealed partial class ProviderRegistry(
         var stored = credentials?.Of(registration.Id);
         var entry = _entries.FirstOrDefault(e => e.Id == registration.Id);
         return new ProviderSetupView(registration.Id, setup.DisplayName, entry is not null, entry is not null && IsActive(entry),
-            setup.FromConfig ? "config" : stored is { Count: > 0 } ? "api" : "none",
-            [.. setup.Fields.Select(f => new ProviderFieldView(f.Name, f.Required, !setup.FromConfig && stored?.ContainsKey(f.Name) == true))]);
+            stored is { Count: > 0 } ? "api" : setup.InConfig ? "config" : "none", setup.InConfig,
+            [.. setup.Fields.Select(f => new ProviderFieldView(f.Name, f.Required, stored?.ContainsKey(f.Name) == true))]);
     }
 
     private bool IsActive(Entry entry) =>

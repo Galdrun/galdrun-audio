@@ -191,7 +191,11 @@ public sealed partial class ApiTests : IAsyncDisposable
         await StartAsync(sections: """, "providers": { "tidal": { "clientId": "from-config" } }""");
         async Task<JsonNode> Setup(string id) => (await Ok(HttpMethod.Get, "providers/setup")).AsArray().Single(p => p!["id"]!.GetValue<string>() == id)!;
         Assert.Equal("config", (await Setup("tidal"))["origin"]!.GetValue<string>());
-        await Refused(HttpMethod.Put, "providers/tidal/setup", """{"values":{"clientId":"x"}}""", HttpStatusCode.BadRequest, "invalidArgument");
+        // Those entered win over the config's, which are used again once they are removed.
+        var entered = await Ok(HttpMethod.Put, "providers/tidal/setup", """{"values":{"clientId":"x"}}""");
+        Assert.Equal(("api", true), (entered["origin"]!.GetValue<string>(), entered["inConfig"]!.GetValue<bool>()));
+        var removed = await Ok(HttpMethod.Put, "providers/tidal/setup", """{"values":{"clientId":""}}""");
+        Assert.Equal(("config", true), (removed["origin"]!.GetValue<string>(), removed["configured"]!.GetValue<bool>()));
 
         Assert.False((await Setup("qobuz"))["configured"]!.GetValue<bool>());
         await Refused(HttpMethod.Put, "providers/qobuz/activation", """{"active":true}""", HttpStatusCode.NotFound, "notFound");

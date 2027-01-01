@@ -34,6 +34,7 @@ h2 { margin-top: 0; }
     <h1 data-i18n="nav.activation"></h1>
     <p class="subtitle" data-i18n="activation.intro"></p>
   </div>
+  <p class="note" data-i18n="activation.priority"></p>
   <p id="loadError" class="message bad" role="alert"></p>
   <div id="services"></div>
   <p class="note" data-i18n="activation.unofficial"></p>
@@ -81,35 +82,32 @@ function card(s) {
   const active = el('input', { type: 'checkbox', checked: s.active, disabled: !s.configured });
   active.addEventListener('change', () => run(() => api('PUT', `providers/${s.id}/activation`, { active: active.checked }),
     tt(active.checked ? 'activation.on' : 'activation.off', { name: s.displayName })));
-  const fixed = s.origin === 'config';
-  const form = !fixed && el('form', { className: 'card-content', autocomplete: 'off', style: 'padding: 0; border: 0' });
-  if (form) {
-    const fields = el('div', { className: 'fields' });
-    for (const f of s.fields) {
-      const input = el('input', {
-        id: `${s.id}-${f.name}`, name: f.name, type: 'password', autocomplete: 'new-password', spellcheck: false,
-        required: f.required && !f.set, placeholder: tt(f.set ? 'activation.isSet' : f.required ? 'activation.required' : 'activation.optional'),
-      });
-      fields.append(el('label', { htmlFor: input.id, textContent: tt(`activation.field.${f.name}`) }), input);
-    }
-    form.append(fields, el('div', { className: 'actions' },
-      el('button', { className: 'primary', textContent: tt('activation.save') }),
-      s.origin === 'api' && el('button', {
-        type: 'button', textContent: tt('activation.remove'),
-        onclick: () => confirm(tt('activation.removeSure', { name: s.displayName })) && run(() => api('PUT', `providers/${s.id}/setup`,
-          { values: Object.fromEntries(s.fields.map((f) => [f.name, ''])) }), tt('activation.removed')),
-      })));
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      // An empty field keeps what is stored.
-      const values = Object.fromEntries([...new FormData(form)].filter(([, v]) => v.trim()));
-      if (Object.keys(values).length === 0) { message.className = 'message bad'; message.textContent = tt('activation.nothing'); return; }
-      run(() => api('PUT', `providers/${s.id}/setup`, { values }), tt('activation.saved'));
+  const form = el('form', { className: 'card-content', autocomplete: 'off', style: 'padding: 0; border: 0' });
+  const fields = el('div', { className: 'fields' });
+  for (const f of s.fields) {
+    const input = el('input', {
+      id: `${s.id}-${f.name}`, name: f.name, type: 'password', autocomplete: 'new-password', spellcheck: false,
+      required: f.required && !f.set, placeholder: tt(f.set ? 'activation.isSet' : f.required ? 'activation.required' : 'activation.optional'),
     });
+    fields.append(el('label', { htmlFor: input.id, textContent: tt(`activation.field.${f.name}`) }), input);
   }
+  form.append(fields, el('div', { className: 'actions' },
+    el('button', { className: 'primary', textContent: tt('activation.save') }),
+    s.origin === 'api' && el('button', {
+      type: 'button', textContent: tt('activation.remove'),
+      onclick: () => confirm(tt(s.inConfig ? 'activation.removeToConfig' : 'activation.removeSure', { name: s.displayName })) && run(() => api('PUT', `providers/${s.id}/setup`,
+        { values: Object.fromEntries(s.fields.map((f) => [f.name, ''])) }), tt('activation.removed')),
+    })));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    // An empty field keeps what is stored.
+    const values = Object.fromEntries([...new FormData(form)].filter(([, v]) => v.trim()));
+    if (Object.keys(values).length === 0) { message.className = 'message bad'; message.textContent = tt('activation.nothing'); return; }
+    run(() => api('PUT', `providers/${s.id}/setup`, { values }), tt('activation.saved'));
+  });
   const box = el('section', { className: 'settings-card', id: `service-${s.id}` },
     el('div', {}, el('h2', { textContent: s.displayName }),
-      el('p', { className: 'note', textContent: tt(fixed ? 'activation.fromConfig' : s.configured ? 'activation.entered' : 'activation.missing') })),
+      el('p', { className: 'note', textContent: tt(`activation.origin.${s.origin}`) })),
     el('div', { className: 'card-content' },
       el('label', { className: 'switch' }, active, tt('activation.active')), form, message));
   box.message = message;

@@ -223,7 +223,7 @@ Keep ownership straight when changing settings:
   `<dataDirectory>/providers.json`): until then `ProviderRegistry` leaves them out of every list and answers
   `unavailable`, login included. `GET providers/activation` lists them, `PUT providers/{id}/activation
   {"active": true}` switches one, event `provider.activationChanged`; the GUI has a page of its own
-  for it, without menus, where the credentials are entered too (`www/activation.html`, opened by a button in Online
+  for it, without menus, where the credentials are entered too, which win over the config's as a whole (`www/activation.html`, opened by a button in Online
   services, not in the menu); the app only offers what `GET providers` lists. An account linked before activation existed counts as activated.
   Without its credentials (Tidal: client id; Qobuz: app id and secret) a provider cannot be activated. Encrypted (DRM) streams are refused,
   never decrypted: that is why Deezer, whose full streams are all encrypted, has

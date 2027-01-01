@@ -7,14 +7,15 @@ namespace Multiroom.Server.Providers;
 public sealed record ProviderField(string Name, bool Required = false);
 
 // A provider that runs only with an application's credentials: what they are
-// called, and whether the config file names them, which then wins.
-public sealed record ProviderSetup(string DisplayName, bool FromConfig, IReadOnlyList<ProviderField> Fields);
+// called, and whether the config file names them: those entered win over it, as a whole.
+public sealed record ProviderSetup(string DisplayName, bool InConfig, IReadOnlyList<ProviderField> Fields);
 
 // As the API answers it: which values are set, never the values (rule 7).
 public sealed record ProviderFieldView(string Name, bool Required, bool Set);
 
-// Origin: config (read-only here), api, or none while nothing is set.
-public sealed record ProviderSetupView(string Id, string DisplayName, bool Configured, bool Active, string Origin,
+// Origin of those in use: api (entered), config, or none while nothing is set. InConfig: the config
+// file has some too, used again once the entered ones are removed.
+public sealed record ProviderSetupView(string Id, string DisplayName, bool Configured, bool Active, string Origin, bool InConfig,
     IReadOnlyList<ProviderFieldView> Fields);
 
 // The applications' credentials entered through the API, in an owner-only

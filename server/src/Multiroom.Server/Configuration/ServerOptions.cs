@@ -79,8 +79,8 @@ public sealed class TuneInOptions
     public string? Locale { get; set; }
 }
 
-// The client id and optional secret are those of a Tidal app supporting device authorization; they are never logged (rule 7). They win
-// over those entered on the activation page (ProviderCredentials): without either, there is no Tidal. The optional playback client, when set, refreshes the tokens.
+// The client id and optional secret are those of a Tidal app supporting device authorization; they are never logged (rule 7). Those
+// entered on the activation page (ProviderCredentials) win over them: without either, there is no Tidal. The optional playback client, when set, refreshes the tokens.
 public sealed class TidalOptions
 {
     public string? ClientId { get; set; }
