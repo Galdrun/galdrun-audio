@@ -71,11 +71,12 @@ the user's own server. The careful answer:
 |---|---|
 | Collects or shares data | Yes, collects; shares none |
 | Encrypted in transit | No (HTTP in the home network) |
-| Types | App activity: in-app search history; other user-generated content (what is said to the assistant, playlists) |
+| Types | Personal info: name (people in the settings), user IDs (e.g. the user of a network share). Photos (own picture of a room). App activity: in-app search history; other user-generated content (what is said to the assistant, playlists) |
 | Required or optional | Optional |
 | Purpose | App functionality |
-| Accounts | The app creates none |
-| Deletion | On the user's own server |
+| Processed ephemerally | No |
+| Accounts | The app creates none and has no login of its own, also not with accounts made elsewhere |
+| Can users request deletion | No: the project holds no data; users delete it on their own server |
 
 ## Store listing
 
