@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using System.Text.Json;
 using Multiroom.App.Api;
 
@@ -137,7 +138,7 @@ public sealed class PlaybackTests
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
     }
 
-    [Theory]
+    [AvaloniaTheory]
     [InlineData(390, true, false)] [InlineData(900, false, false)] [InlineData(1440, false, true)]
     public void Responsive_layout_is_width_driven(double width, bool compact, bool wide)
     {

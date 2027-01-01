@@ -1,3 +1,4 @@
+using Avalonia.Headless.XUnit;
 using System.Net;
 using Multiroom.App.Api;
 
@@ -60,7 +61,7 @@ public sealed class HeldChoiceTests
         Assert.False(model.Shuffle);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Client_settings_keep_the_new_value_over_an_old_snapshot()
     {
         using var api = Api(Task.FromResult(true));

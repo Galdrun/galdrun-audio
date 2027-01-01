@@ -17,7 +17,7 @@ public sealed class HomeTests
     private static readonly Favorite Station = new(3, DateTimeOffset.UnixEpoch,
         new RadioStation("radio", "station:1", "Favourite radio", "Jazz"));
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Play_now_keeping_the_queue_adds_after_the_playing_track_and_plays_what_was_added()
     {
         Track[] album = [new("local", "track:1", "One"), new("local", "track:2", "Two")];
@@ -49,7 +49,7 @@ public sealed class HomeTests
         Assert.Equal("POST /api/v1/zones/living/play {\"item\":32}", requests[1]);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Play_now_queues_the_whole_list_in_the_selected_zone_and_starts_at_the_picked_track()
     {
         Track[] album = [new("local", "track:1", "One"), new("local", "track:2", "Two"), new("local", "track:3", "Three")];
@@ -81,7 +81,7 @@ public sealed class HomeTests
             Assert.Equal("track:2", Assert.Single(body.RootElement.GetProperty("tracks").EnumerateArray()).GetProperty("providerItemId").GetString());
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void A_refresh_with_the_same_items_keeps_the_shown_covers()
     {
         var shelf = new HomeShelf("Favourites", "M 0,0", "Nothing yet.");
@@ -96,7 +96,7 @@ public sealed class HomeTests
         Assert.Equal(10, shelf.Items.Single().Items.Favorite); Assert.Single(shelf.All);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Refresh_preserves_server_order_and_reads_external_changes()
     {
         Favorite[] favourites = [Song, Station];
@@ -123,7 +123,7 @@ public sealed class HomeTests
         home.Reset(); Assert.True(home.Favourites.IsEmpty);
     }
 
-    [Theory]
+    [AvaloniaTheory]
     [InlineData("end")] [InlineData("next")] [InlineData("replace")] [InlineData("keep")] [InlineData("playlist")]
     public async Task A_whole_tab_queues_its_albums_in_order_and_its_tracks_at_once(string action)
     {
@@ -171,7 +171,7 @@ public sealed class HomeTests
         Assert.Equal([Q("2 tracks")], requests);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Asking_for_new_proposals_starts_a_run_and_turns_until_it_ends()
     {
         var running = false; var refreshes = 0;
@@ -195,7 +195,7 @@ public sealed class HomeTests
         home.OpenShelf = home.Favourites; Assert.False(home.IsForYouOpen);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task For_you_hides_without_an_ai_unless_it_keeps_proposals()
     {
         var ai = false; ProposalItem[] tracks = [];
@@ -215,7 +215,7 @@ public sealed class HomeTests
         Assert.True(home.ForYou.IsShown);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task For_you_liked_and_recent_shelves_queue_what_each_item_is()
     {
         var album = new Album("tidal", "album:7", "Night", "Band");
@@ -252,7 +252,7 @@ public sealed class HomeTests
             (home.Recent.Items[1].Items.Node, home.Recent.Items[3].Items.Playlist, home.Recent.Items[4].Items.Node));
     }
 
-    [Theory]
+    [AvaloniaTheory]
     [InlineData("now")] [InlineData("next")] [InlineData("end")]
     public async Task Favourite_actions_queue_the_stored_reference_and_play_after_replace(string placement)
     {
@@ -279,7 +279,7 @@ public sealed class HomeTests
         if (play) Assert.EndsWith("/play", requests[1]);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task No_zone_and_rejected_queue_never_start_playback()
     {
         var calls = 0;
@@ -298,7 +298,7 @@ public sealed class HomeTests
         Assert.Equal(1, calls);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task A_cancelled_refresh_preserves_the_previous_shelf()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -400,7 +400,7 @@ public sealed class HomeTests
         finally { window.Close(); }
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Sheet_reads_marks_likes_plays_in_a_room_and_adds_to_a_playlist()
     {
         var requests = new List<string>(); var bodies = new List<string>(); var liked = false;
@@ -470,7 +470,7 @@ public sealed class HomeTests
         Assert.True(home.ShowAddAtEnd); Assert.True(home.ShowAddNext); Assert.True(home.ShowPlayNow);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public void Back_from_a_page_opened_on_see_all_returns_to_see_all()
     {
         var model = new ShellViewModel { SelectedPage = "Home" }; model.Playback.Apply(PlaybackTests.Snapshot());
@@ -570,7 +570,7 @@ public sealed class HomeTests
     }
 
     // Each shelf on its own: one slow or failing read leaves the others, and spins while it is read.
-    [Fact]
+    [AvaloniaFact]
     public async Task Each_shelf_shows_as_soon_as_its_own_read_is_in_and_spins_until_then()
     {
         var favourites = new TaskCompletionSource<HttpResponseMessage>();
@@ -592,7 +592,7 @@ public sealed class HomeTests
     }
 
     // A reconnect (after the phone slept) while Home shows: Reset empties it and no page change reads it again.
-    [Fact]
+    [AvaloniaFact]
     public async Task A_reconnect_while_on_home_reads_home_again()
     {
         var reads = 0;

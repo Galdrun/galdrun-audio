@@ -40,7 +40,7 @@ public sealed class SettingsPagesTests
 
     // Requests run one at a time (the shell's lock): Settings reads the AI's defaults and proposals within its own
     // request. Starting a second one from inside it waited for itself, and the page never finished loading.
-    [Fact]
+    [AvaloniaFact]
     public async Task Settings_read_the_ais_sections_within_their_own_request()
     {
         var (api, _) = Fake(); using var __ = api;
@@ -57,7 +57,7 @@ public sealed class SettingsPagesTests
         Assert.Equal("Every 24 h", settings.Sections.Single(s => s.Key == SettingsViewModel.Proposals).Summary);
     }
 
-    [Fact]
+    [AvaloniaFact]
     public async Task Settings_read_the_server_and_send_one_setting_at_a_time()
     {
         var (api, sent) = Fake(); using var _ = api;
@@ -94,7 +94,7 @@ public sealed class SettingsPagesTests
 
     // The core audio keys used after a restart: offered as choices and sliders, each sent on its own, the pending
     // ones named, and the restart asked once more first.
-    [Fact]
+    [AvaloniaFact]
     public async Task Core_audio_sends_the_settings_used_after_a_restart()
     {
         var sent = new List<string>();
