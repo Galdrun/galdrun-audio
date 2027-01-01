@@ -603,6 +603,9 @@ button.cover-art { cursor: zoom-in; }
 .room-label .dot, .room-add-popover .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .room-label .dot.on, .room-add-popover .dot.on { background: #3ccf6a; }
 .room-tile.offline > .room-image { filter: grayscale(1) opacity(.7); }
+.zone-tab.offline:not(.in-marker), .zone-choice.offline, .room-add-popover button.offline { opacity: .5; }
+.zone-tab.offline.in-marker { color: #ffffffb3; }
+.home-zone.offline > .cover-art, .home-zone.offline > .home-zone-text { filter: grayscale(1) opacity(.5); }
 .room-tile > .room-out { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 20px; height: 20px; min-width: 20px; min-height: 20px; padding: 0;
   border: 0; border-radius: 50%; background: #0b1520a0; color: white; opacity: 0; }
 .room-tile:hover > .room-out, .room-out:focus-visible { opacity: 1; }

@@ -589,6 +589,37 @@ $('#logLevel').addEventListener('change', (e) => act(async () => {
 // A zone's name (its rooms', from the server); the id while it is not known.
 const zoneName = (zone) => S.zones.find((z) => z.zone === zone)?.name ?? zone;
 
+// Offline rooms, as the Settings page's offlineRooms shows them: as the others,
+// not at all, or greyed out. A room in deep sleep is not offline: the core
+// wakes it. A zone is offline when all its rooms are.
+const roomOffline = (client) => {
+  const a = S.rooms.find((r) => r.client === client)?.actual;
+  return !a?.connected && a?.powerState !== 'sleep';
+};
+const zoneOffline = (z) => Boolean(z?.desired?.clients?.length) && z.desired.clients.every(roomOffline);
+const offlineClass = (offline) => (offline && guiSettings.offlineRooms === 'greyedOut' ? ' offline' : '');
+const shownRooms = (clients) => (guiSettings.offlineRooms === 'no' ? clients.filter((c) => !roomOffline(c)) : clients);
+// The picked zone stays until it is left, and one zone is always there.
+function shownZones() {
+  if (guiSettings.offlineRooms !== 'no') return S.zones;
+  const shown = S.zones.filter((z) => z.zone === S.target || !zoneOffline(z));
+  return shown.length ? shown : S.zones.slice(0, 1);
+}
+// With offline rooms hidden, the page does not start on an offline zone, nor
+// keep one when they become hidden: the first online one is picked.
+let targetChecked = false;
+function checkTarget() {
+  if (targetChecked || !guiSettingsLoaded || !S.zones.length || !S.rooms.length) return;
+  targetChecked = true;
+  if (guiSettings.offlineRooms !== 'no' || !zoneOffline(S.zones.find((z) => z.zone === S.target) ?? S.zones[0])) return;
+  const online = S.zones.find((z) => !zoneOffline(z));
+  if (!online) return;
+  S.target = online.zone;
+  store.set('vx.target', online.zone);
+}
+// The zones in the track, as drawn last: what its children and tabs stand for.
+let trackZones = [];
+
 // The zone picked: the one in view on the Zones page and the player bar's.
 // Picking it in one brings it into the other.
 function setTarget(zone) {
@@ -598,7 +629,8 @@ function setTarget(zone) {
 }
 
 function renderZones() {
-  render('zones', $('#zones'), () => (S.zones.length ? S.zones.map(zoneCard) : [h('p', { class: 'muted' }, tt('zones.noZonesYet'))]));
+  checkTarget();
+  render('zones', $('#zones'), () => ((trackZones = shownZones()).length ? trackZones.map(zoneCard) : [h('p', { class: 'muted' }, tt('zones.noZonesYet'))]));
   renderZoneTabs();
   followCurrentItem();
   renderPlayer();
@@ -620,7 +652,7 @@ function zoneInView() {
 // A tab or an arrow jumps to the zone at once; a swipe still scrolls.
 function showZone(index) {
   const track = $('#zones');
-  const card = track.children[Math.max(0, Math.min(index, S.zones.length - 1))];
+  const card = track.children[Math.max(0, Math.min(index, trackZones.length - 1))];
   if (card) track.scrollTo({ left: card.offsetLeft, behavior: 'instant' });
 }
 
@@ -647,7 +679,7 @@ for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
 }
 function followCurrentItem() {
   if (page !== 'zones') return;
-  const index = zoneInView(), z = S.zones[index];
+  const index = zoneInView(), z = trackZones[index];
   const current = z?.queue?.current;
   if (current == null || followedItem.get(z.zone) === current) return;
   const list = $('#zones').children[index]?.querySelector('.queue-list');
@@ -694,20 +726,20 @@ function centreZoneTab(index) {
 let zonesPlaced = false;
 function renderZoneTabs() {
   const current = zoneInView();
-  patch($('#zoneTabs'), S.zones.map((z, i) => h('button', {
-    type: 'button', class: 'zone-tab', title: zoneName(z.zone),
+  patch($('#zoneTabs'), trackZones.map((z, i) => h('button', {
+    type: 'button', class: 'zone-tab' + offlineClass(zoneOffline(z)), title: zoneName(z.zone),
     'aria-current': i === current ? 'true' : null,
     onclick: () => showZone(i),
     ...dropTarget((client) => moveRoom(client, z.zone), (items) => dropQueued(z.zone, items)),
   }, zoneName(z.zone))));
   $('#zonePrev').disabled = current <= 0;
-  $('#zoneNext').disabled = current >= S.zones.length - 1;
+  $('#zoneNext').disabled = current >= trackZones.length - 1;
   centreZoneTab(current);
   markZoneTab();
   // The track stays on the picked zone when zones come and go (a room taken
   // out into a zone of its own), before a scroll could pick the one now there.
-  if (S.zones.length && page === 'zones') {
-    const want = S.zones.findIndex((z) => z.zone === S.target);
+  if (trackZones.length && page === 'zones') {
+    const want = trackZones.findIndex((z) => z.zone === S.target);
     if (!zonesPlaced || (want >= 0 && want !== current)) {
       zonesPlaced = true;
       showZone(want);
@@ -728,7 +760,7 @@ function showLibrary(open, slide = true) {
   for (const p of document.querySelectorAll('.page-app')) p.classList.toggle('library-closed', !open);
   // The track keeps the zone in view while it changes width: its scroll is
   // not a swipe, and the zone is put back in place once it stops.
-  const index = S.zones.findIndex((z) => z.zone === S.target);
+  const index = trackZones.findIndex((z) => z.zone === S.target);
   clearTimeout(librarySliding);
   librarySliding = setTimeout(() => { librarySliding = null; showZone(index); }, slide ? LIBRARY_SLIDE_MS + 20 : 0);
 }
@@ -744,10 +776,10 @@ $('#zones').addEventListener('scroll', () => {
     if (i === current) tab.setAttribute('aria-current', 'true'); else tab.removeAttribute('aria-current');
   }
   $('#zonePrev').disabled = current <= 0;
-  $('#zoneNext').disabled = current >= S.zones.length - 1;
+  $('#zoneNext').disabled = current >= trackZones.length - 1;
   if (current !== centredTab) centreZoneTab(current);
   // The zone swiped to is the picked one, so the player bar follows it.
-  const inView = S.zones[current]?.zone;
+  const inView = trackZones[current]?.zone;
   if (inView && inView !== S.target) {
     S.target = inView;
     store.set('vx.target', inView);
@@ -790,7 +822,7 @@ function roomTile(client, extra) {
   const room = S.rooms.find((r) => r.client === client);
   const online = Boolean(room?.actual?.connected);
   return h('div', {
-    class: 'room-tile' + (online ? '' : ' offline'), draggable: 'true', title: tt(online ? 'zones.openItsSettings' : 'zones.notConnectedOpen', { name: roomName(client), client }),
+    class: 'room-tile' + offlineClass(roomOffline(client)), draggable: 'true', title: tt(online ? 'zones.openItsSettings' : 'zones.notConnectedOpen', { name: roomName(client), client }),
     role: 'link', tabindex: '0',
     // A click opens its settings page; its own buttons (take out) do not.
     onclick(e) { if (!e.target.closest('button')) openRoom(client); },
@@ -825,7 +857,7 @@ function roomAddTile(zone, others, pick = (c) => moveRoom(c, zone), empty = 'zon
         const room = S.rooms.find((r) => r.client === c);
         const from = room?.desired?.zone && zoneName(room.desired.zone);
         return h('button', {
-          type: 'button', title: c, onclick: (e) => { e.currentTarget.closest('[popover]').hidePopover(); pick(c); },
+          type: 'button', class: offlineClass(roomOffline(c)).trim() || null, title: c, onclick: (e) => { e.currentTarget.closest('[popover]').hidePopover(); pick(c); },
         }, h('span', { class: 'dot' + (room?.actual?.connected ? ' on' : '') }), h('span', { class: 'room-name' }, roomName(c)),
         // The zone it leaves, where that is more than the room on its own.
         from && from !== roomName(c) && h('span', { class: 'muted small' }, from));
@@ -1320,7 +1352,7 @@ function openArtwork(id) {
 // queue modes and its own volume. The zone is the picked one (setTarget), the
 // same as the one in view on the Zones page; with none, the first.
 function playerZone() {
-  return S.zones.find((z) => z.zone === S.target) ?? S.zones[0];
+  return S.zones.find((z) => z.zone === S.target) ?? shownZones()[0];
 }
 
 // The bar's progress line: the current item's length, null where there is
@@ -1360,8 +1392,8 @@ function zonePicker(z) {
         this.style.top = `${Math.max(8, b.top - this.offsetHeight - 8)}px`;
         this.querySelector('button.on, button')?.focus({ preventScroll: true });
       },
-    }, S.zones.map((x) => h('button', {
-      class: 'zone-choice' + (x.zone === z.zone ? ' on' : ''), 'aria-current': x.zone === z.zone ? 'true' : null,
+    }, shownZones().map((x) => h('button', {
+      class: 'zone-choice' + (x.zone === z.zone ? ' on' : '') + offlineClass(zoneOffline(x)), 'aria-current': x.zone === z.zone ? 'true' : null,
       onclick() { this.closest('[popover]').hidePopover(); setTarget(x.zone); },
     }, h('span', { class: 'grow' }, zoneName(x.zone)),
     h('span', { class: 'small muted' }, (x.queue?.transport === 'playing' ? tt('player.playing') : tv('state', x.actual?.transport)))))));
@@ -1776,7 +1808,9 @@ function zoneCard(z) {
     ...dropTarget((client) => moveRoom(client, z.zone), (items) => dropQueued(z.zone, items)),
   });
 
-  const others = S.rooms.map((r) => r.client).filter((c) => !desired.includes(c));
+  const others = S.rooms.map((r) => r.client).filter((c) => !desired.includes(c)), shownOthers = shownRooms(others);
+  // An offline zone still in view (shownZones) shows its rooms.
+  const rooms = zoneOffline(z) ? desired : shownRooms(desired);
   // Its members' health, live from rooms.sync (server phase 34): the core's
   // unstable and the server's degraded.
   const unwell = (a?.members ?? []).map((c) => [c, S.rooms.find((r) => r.client === c)?.actual?.health ?? a?.health?.[c]])
@@ -1801,8 +1835,8 @@ function zoneCard(z) {
     h('div', { class: 'zone-rooms', role: 'group', 'aria-label': tt('zones.rooms') },
       // One line of fixed tiles, scrolled sideways when they do not fit.
       h('div', { class: 'room-strip' },
-        roomAddTile(z.zone, others),
-        desired.map((c) => roomTile(c,
+        roomAddTile(z.zone, shownOthers, undefined, others.length && !shownOthers.length ? 'zones.othersOffline' : undefined),
+        rooms.map((c) => roomTile(c,
           // A room alone in its zone has nowhere to leave to.
           desired.length > 1 && h('button', { class: 'room-out', title: tt('zones.takeOutInto'), 'aria-label': tt('zones.takeOut', { name: roomName(c) }), onclick: () => moveRoom(c, null) }, icon('close'))))),
       // Who listens here (server phase 36), right of the rooms.
@@ -1946,7 +1980,7 @@ function closeZoneSetup() {
 // This page's own settings, the same in every browser: the server's GUI
 // listener keeps them whole (GET/PUT /gui/settings), not the API. Missing ones
 // take the defaults; a server without them leaves the General page disabled.
-const GUI_DEFAULTS = { zoneBackground: 'media' }; // zoneBackground: 'room' | 'media'
+const GUI_DEFAULTS = { zoneBackground: 'media', offlineRooms: 'greyedOut' }; // zoneBackground: 'room' | 'media'; offlineRooms: 'yes' | 'no' | 'greyedOut'
 let guiSettings = { ...GUI_DEFAULTS }, guiSettingsLoaded = false;
 async function loadGuiSettings() {
   try {
@@ -1957,18 +1991,21 @@ async function loadGuiSettings() {
   renderZones();
 }
 function renderGeneral() {
-  const select = $('#zoneBackground');
-  select.value = guiSettings.zoneBackground;
-  select.disabled = !guiSettingsLoaded;
+  for (const key of Object.keys(GUI_DEFAULTS)) {
+    const select = $(`#${key}`);
+    select.value = guiSettings[key];
+    select.disabled = !guiSettingsLoaded;
+  }
 }
-$('#zoneBackground').addEventListener('change', (e) => act(async () => {
+for (const key of Object.keys(GUI_DEFAULTS)) $(`#${key}`).addEventListener('change', (e) => act(async () => {
   const r = await fetch('/gui/settings', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...guiSettings, zoneBackground: e.target.value }),
+    body: JSON.stringify({ ...guiSettings, [key]: e.target.value }),
   });
   const answer = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(answer.message ?? `/gui/settings: HTTP ${r.status}`);
   guiSettings = { ...GUI_DEFAULTS, ...answer };
+  targetChecked = false;
   renderZones();
 }, 'settings.saved').finally(renderGeneral));
 
@@ -3952,20 +3989,20 @@ function homeHello() {
   const hour = new Date().getHours();
   const hello = tt(hour < 5 ? 'home.goodNight' : hour < 12 ? 'home.goodMorning' : hour < 18 ? 'home.goodAfternoon' : 'home.goodEvening');
   const who = S.user ? `, ${S.user}` : '';
-  const on = S.zones.filter((z) => z.queue?.transport === 'playing').length;
+  const zones = shownZones(), on = zones.filter((z) => z.queue?.transport === 'playing').length;
   return h('header', { class: 'home-hello' },
     h('h1', {}, hello, who),
-    h('p', {}, S.zones.length ? tt(on ? 'home.ofZonesPlaying' : S.zones.length === 1 ? 'home.zoneAllQuiet' : 'home.zonesAllQuiet', { on, n: S.zones.length }) : tt('home.noZonesYet')));
+    h('p', {}, zones.length ? tt(on ? 'home.ofZonesPlaying' : zones.length === 1 ? 'home.zoneAllQuiet' : 'home.zonesAllQuiet', { on, n: zones.length }) : tt('home.noZonesYet')));
 }
 
 function homeZones() {
   if (!S.zones.length) return null;
   return h('section', { class: 'home-section', 'aria-label': tt('common.zones') },
-    h('div', { class: 'home-zones' }, S.zones.map((z) => {
+    h('div', { class: 'home-zones' }, shownZones().map((z) => {
       const p = playing(z), on = z.queue?.transport === 'playing';
       const open = () => { setTarget(z.zone); location.hash = '#/zones'; };
       // A cover dropped on it goes to the end of its queue.
-      return h('div', { class: 'home-zone' + (on ? ' playing' : ''), onclick: open, ...dropTarget(null, (items) => dropQueued(z.zone, items)) },
+      return h('div', { class: 'home-zone' + (on ? ' playing' : '') + offlineClass(zoneOffline(z)), onclick: open, ...dropTarget(null, (items) => dropQueued(z.zone, items)) },
         // What plays, over its first room's picture: the room's where there is no artwork or it does not load.
         h('span', { class: 'cover-art' }, dropping.has(z.zone) ? h('span', { class: 'spinner', role: 'status', 'aria-label': tt('home.addingToQueue') })
           : z.desired?.clients?.[0] ? [roomImage(z.desired.clients[0]), art(p.item?.item.artworkId)] : p.cover()),

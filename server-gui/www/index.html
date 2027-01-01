@@ -400,8 +400,16 @@
       <div class="room-rows">
         <section class="room-row">
           <div class="room-row-intro"><span class="card-icon"><i data-icon="image"></i></span>
-            <div><h2 data-i18n="common.zones"></h2><p data-i18n="settings.pictureBehindEach"></p></div></div>
+            <div><h2 data-i18n="settings.webInterface"></h2><p data-i18n="settings.webInterfaceIntro"></p></div></div>
           <div class="room-row-content">
+            <label><span data-i18n="settings.showOfflineRooms"></span>
+              <select id="offlineRooms" disabled>
+                <option value="yes" data-i18n="settings.offlineYes"></option>
+                <option value="no" data-i18n="settings.offlineNo"></option>
+                <option value="greyedOut" data-i18n="settings.offlineGreyedOut"></option>
+              </select>
+            </label>
+            <p class="help" data-i18n="settings.showOfflineRoomsHelp"></p>
             <label><span data-i18n="settings.zoneBackgroundImage"></span>
               <select id="zoneBackground" disabled>
                 <option value="media" data-i18n="settings.mediaArt"></option>
