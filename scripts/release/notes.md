@@ -36,7 +36,7 @@ A minimal setup is **one server + one core** on the same machine, plus **one cli
 | | Raspberry Pi (ready SD card image, [below](#raspberry-pi-images)): Pi 1 / Zero / Zero W | `galdrun-client-{{TAG}}-rpi1.zip` |
 | | Pi 2 B / Pi 3 B, B+, A+ / Zero 2 W | `galdrun-client-{{TAG}}-rpi3.zip` |
 | | Pi 4 B / Pi 5 B | `galdrun-client-{{TAG}}-rpi4.zip` / `-rpi5.zip` |
-| **Mobile app** (remote control, early development) | Android 6.0 or newer | `galdrun-app-{{TAG}}-android.apk` |
+| **Mobile app** (remote control, early development) | Android 6.0 or newer | `galdrun-app-v<version>-android.apk` from the newest [app release](https://github.com/Galdrun/galdrun-audio/releases?q=app-v) |
 | **Migration app** (copies playlists and favourites from a Teufel Raumfeld system; run it before you replace the software on your Raumfeld devices) | Windows x64 / ARM64 | `galdrun-migration-{{TAG}}-windows-x64.zip` / `-windows-armv8.zip` |
 | | Linux x64 / ARMv8 (64-bit desktop) | `galdrun-migration-{{TAG}}-linux-x64.tar.gz` / `-linux-armv8.tar.gz` |
 
