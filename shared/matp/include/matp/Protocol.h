@@ -235,7 +235,9 @@ private:
 
 // Section 12 names a byte layout, not a bit depth: s24le3 (three packed bytes)
 // and s24le (24 valid bits in a 32-bit container) are different layouts, and
-// reporting the wrong one produces noise rather than a quiet defect.
+// reporting the wrong one produces noise rather than a quiet defect. s24le holds
+// the sample in the low three bytes, as ALSA's S24_LE does; FFmpeg and others
+// use the same name for the packed layout, which is s24le3 here.
 const char* sampleFormatName(AudioFormat::SampleType type);
 bool parseSampleFormat(const std::string& name, AudioFormat::SampleType& out);
 
@@ -250,6 +252,18 @@ struct Identity
     std::string platform;
 };
 
+// The optional messages a peer has to know before the other end may use them
+// (section 11): each changes what the audio connection carries, or is waited
+// on, so a peer that does not know it cannot simply ignore it. On the wire
+// `features` is an array of these names. A peer that sends none is from before
+// the field and is taken to have them all, as it was before.
+struct PeerFeatures
+{
+    bool flush = true;         // FLUSH and the afterFlush packet flag (section 54)
+    bool discardStream = true; // DISCARD_STREAM (section 62)
+};
+
+// Names every feature this build has.
 json::Value makeHello(const Identity& identity);
 
 // HELLO as the server reads it (section 11).
@@ -269,6 +283,7 @@ struct Hello
 {
     uint32_t protocolVersion = 0;
     Identity identity;
+    PeerFeatures features;
 };
 
 bool parseHello(const json::Value& payload, Hello& out, std::string& error);
@@ -378,22 +393,21 @@ const size_t kMaxCapabilityFormats = 256;
 bool parseAudioCapabilities(const json::Value& payload, CapabilityReport& out,
                             std::string& error);
 
-// The protocol does not fix HELLO_ACK's contents, so only the one field that
-// decides whether to continue is read. A missing version means "the server did
-// not say", not "version 0".
+// A missing version means "the server did not say", not "version 0".
 struct HelloAck
 {
     bool hasProtocolVersion = false;
     uint32_t protocolVersion = 0;
+    PeerFeatures features;
 };
 
 bool parseHelloAck(const json::Value& payload, HelloAck& out, std::string& error);
 
 // HELLO_ACK as the server writes it. A version is always sent -- `HelloAck`
 // models a server that stayed silent because the protocol allows one, not
-// because this one does -- and it is the only field, because a handshake that
-// has not yet heard AUDIO_CAPABILITIES has nothing else to say that would be
-// true (section 12). A version mismatch is not answered with this message at
+// because this one does -- beside the features this build has (section 11),
+// because a handshake that has not yet heard AUDIO_CAPABILITIES has nothing
+// else to say that would be true (section 12). A version mismatch is not answered with this message at
 // all: section 51 has it answered with ERROR and the connection dropped.
 json::Value makeHelloAck(uint32_t protocolVersion);
 

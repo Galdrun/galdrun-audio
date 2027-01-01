@@ -17,6 +17,9 @@ Spec: `docs/protocol/MATP-AudioTransferProtocol.md` (~3900 lines; §62 is the co
 - [wire] Control framing: `uint32 length, uint16 type, payload`; never assume one recv = one message
 - [wire] Handshake: HELLO/HELLO_ACK (version agreed, mismatch ends connection) -> AUDIO_CAPABILITIES/SESSION_CONFIG -> CLOCK_SYNC_REQUEST/REPLY/RESULT (repeated) -> PREPARE_STREAM/STREAM_READY -> AUDIO -> BUFFER_STATUS -> START_AT
 - [wire] Protocol version 2 (`kProtocolVersion`); v1 withdrawn. New messages (FLUSH §54, SYSTEM_REPORT §55, AUDIO_DEVICES §56...) kept version 2
+- [wire] HELLO/HELLO_ACK carry `features` (§11, since client v0.2.3): `flush`, `discardStream`. Absent = both (clients from before the field), empty array = none, unknown names ignored. Name a new feature there only when a peer that does not know it could not simply ignore it. Code: `PeerFeatures` in `shared/matp/include/matp/Protocol.h`; core seek moves a room without `flush` as a rejoin (`Zone::seek`)
+- [rule] Trusted LAN only (§3): no authentication or encryption; `clientId`/`sessionId` are not credentials
+- [wire] `s24le` = low three bytes of 32 bits, padding ignored by receivers (ALSA S24_LE). FFmpeg's `s24le` is packed = MATP `s24le3`
 
 ## Audio packet header (§14)
 - [wire] 72 bytes, big endian: magic 'MATP', protocolVersion, headerSize, sessionId (128 bit), sequenceNumber, timelineStartNs, timelineDurationNs, sampleRate, channels, sampleFormat, outputFrameCount, payloadBytes, flags, headerCrc (over first 68 bytes, 0 = none). Receivers skip unknown header tail via `headerSize`

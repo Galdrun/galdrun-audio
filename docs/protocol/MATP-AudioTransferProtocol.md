@@ -161,6 +161,19 @@ The audio client uses a prebuffer, so small TCP retransmission delays do not imm
 
 A later protocol version could support UDP/QUIC, but it is not required for the initial implementation.
 
+## Trusted network only
+
+**MATP version 2 has no authentication and no encryption. It MUST only be used
+on a network whose every device is trusted**, such as a home LAN, and its ports
+(section 63) MUST NOT be reachable from the internet or a guest network. Across
+an untrusted network, put it inside a VPN.
+
+Anyone who can reach the ports can read the audio and the control messages,
+connect as a new room, or connect with the `clientId` of an existing room and
+take its place. `clientId` is an identity, not a credential. `sessionId`
+(section 13) tells sessions apart and protects nothing either: it travels in
+the clear.
+
 ---
 
 # 4. High-level architecture
@@ -562,7 +575,8 @@ Example logical contents:
   "protocolVersion": 2,
   "clientId": "livingroom",
   "clientVersion": "0.1.0",
-  "platform": "linux-armv6"
+  "platform": "linux-armv6",
+  "features": ["flush", "discardStream"]
 }
 ```
 
@@ -582,6 +596,30 @@ something generated at runtime.
 The wire protocol does not have to use JSON for audio packets.
 
 Control messages may initially use JSON.
+
+## features
+
+`features` names the optional parts of version 2 the sender implements, in
+`HELLO` for the client and in `HELLO_ACK` for the server:
+
+| Name | Means |
+| --- | --- |
+| `flush` | `FLUSH` and the `afterFlush` packet flag (section 54) |
+| `discardStream` | `DISCARD_STREAM` (section 62) |
+
+- A server MUST NOT use a feature towards a client whose `features` does not
+  name it. Without `flush`, a seek moves that room as a rejoin (section 43)
+  with a new `START_AT`. Without `discardStream`, the message is left out.
+- **Absent means all of the two above**, because clients from before the field
+  have them and cannot say so. An empty array means none. A new implementation
+  MUST send the field.
+- An unknown name is ignored. A value that is not an array of strings refuses
+  the message.
+
+A later addition gets a name here when a peer that does not know it could not
+simply ignore it. That does not include a message that is harmless to ignore
+(section 55), or one that already has a field of its own, such as
+`driftFeedback` (section 61).
 
 ---
 
@@ -734,6 +772,22 @@ wrong one produces noise, not a quiet defect:
 | `s24le` | 4 | signed 24-bit LE in a 32-bit container | `S24_LE` | 24-bit valid in 32-bit |
 | `s32le` | 4 | signed 32-bit LE | `S32_LE` | 32-bit PCM |
 | `f32le` | 4 | 32-bit float LE | `FLOAT_LE` | IEEE float |
+
+In `s24le` the sample is **right-justified**: it is in the low three bytes, and
+the fourth, most significant byte is padding. A sender SHOULD fill the padding
+with the sign; a receiver MUST ignore it. As bytes on the wire:
+
+```text
+s24le3    b0 b1 b2        b0 = least significant byte
+s24le     b0 b1 b2 pad
+```
+
+This is ALSA's `S24_LE`. WASAPI's 24-in-32 and I2S are left-justified (`00 b0
+b1 b2`), so a client playing to them shifts each 32-bit word left by 8 bits.
+Left unshifted, the audio is 48 dB too quiet.
+
+**The name is not FFmpeg's.** FFmpeg, and others that follow its naming, call
+the packed 3-byte layout `s24le`. That layout is `s24le3` here.
 
 A client MUST NOT report `s24le` when its device only accepts packed 24-bit,
 and vice versa. Where a device supports both, both are listed and the server
@@ -3014,7 +3068,8 @@ There is one client implementation, and it gained `FLUSH` in the same change,
 through the same shared code as the server. A version bump would refuse every
 existing room for a message only a seek sends. This is a decision, not an
 oversight: a receiver that predates this section refuses a flagged packet
-(section 14), and a server must not send one to it.
+(section 14), and a server must not send one to it. `features` (section 11) is
+how a client says whether it has `FLUSH`.
 
 ---
 
@@ -3719,7 +3774,9 @@ side can move. The control connection still reaches the room.
 When it moves a room that is not playing or paused on the line -- a play after
 a stop, a seek, a rejoin or a hard resync -- after the move and before the
 moved stream produces anything. A room playing or paused drains, or will, and
-sees the move in its audio as before; it is never sent this message.
+sees the move in its audio as before; it is not sent this message. The one
+exception is a seek on a room without the `flush` feature (section 11): it is
+moved as a rejoin and is sent this message even while it plays or is paused.
 
 ## What a room does
 
@@ -3740,8 +3797,9 @@ sees the move in its audio as before; it is never sent this message.
 
 ## The version stays at 2
 
-For section 55's reason: a peer ignores a message type it does not know. A
-room that predates this section stays where it was before it: it recovers
+For section 55's reason: a peer ignores a message type it does not know, and
+one that names its `features` without `discardStream` (section 11) is not sent
+it. A room that predates this section stays where it was before it: it recovers
 from a move like this only when its client restarts.
 
 ---
@@ -3837,7 +3895,7 @@ at most 1 s, and `outputFrameCount` within a factor of two of what
 | --- | --- | --- |
 | 1 | `s16le` | signed 16-bit |
 | 2 | `s24le3` | signed 24-bit, 3 bytes packed |
-| 3 | `s24le` | signed 24-bit in a 32-bit container |
+| 3 | `s24le` | signed 24-bit in the low three bytes of a 32-bit container (section 12) |
 | 4 | `s32le` | signed 32-bit |
 | 5 | `f32le` | 32-bit float |
 
@@ -3855,7 +3913,7 @@ reference core always supplies it.
 
 | Message | Body |
 | --- | --- |
-| `HELLO_ACK` | `protocolVersion` only. A version mismatch is answered with `ERROR` instead. |
+| `HELLO_ACK` | `protocolVersion`, and `features` (section 11). A version mismatch is answered with `ERROR` instead. |
 | `CLOCK_SYNC_REQUEST` | `clientSendNs` (C1) |
 | `CLOCK_SYNC_REPLY` | `clientSendNs` (echoed), `serverReceiveNs` (S2), `serverSendNs` (S3) |
 | `PREPARE_STREAM` | optional `sessionId`, optional `audioPort` |

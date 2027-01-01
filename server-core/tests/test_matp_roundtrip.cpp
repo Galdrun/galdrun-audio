@@ -76,6 +76,41 @@ MULTIROOM_TEST(matp_hello_survives_the_round_trip)
     CHECK_EQ(hello.identity.clientId, identity.clientId);
     CHECK_EQ(hello.identity.clientVersion, identity.clientVersion);
     CHECK_EQ(hello.identity.platform, identity.platform);
+    CHECK(hello.features.flush);
+    CHECK(hello.features.discardStream);
+}
+
+MULTIROOM_TEST(matp_features_are_what_the_peer_names_and_all_of_them_when_it_names_none)
+{
+    json::Value payload = makeHello(Identity{"livingroom", "", ""});
+    Hello hello;
+    std::string error;
+
+    json::Value named = json::Value::makeArray();
+    named.pushBack(json::Value("discardStream"));
+    named.pushBack(json::Value("somethingNewer"));
+    payload["features"] = named;
+    CHECK(parseHello(payload, hello, error));
+    CHECK(!hello.features.flush);
+    CHECK(hello.features.discardStream);
+
+    payload["features"] = json::Value::makeArray();
+    CHECK(parseHello(payload, hello, error));
+    CHECK(!hello.features.flush);
+    CHECK(!hello.features.discardStream);
+
+    payload["features"] = json::Value("flush");
+    CHECK(!parseHello(payload, hello, error));
+    CHECK(!error.empty());
+
+    // A client from before the field.
+    json::Value old = json::Value::makeObject();
+    old["type"] = json::Value(messageTypeName(MessageType::Hello));
+    old["protocolVersion"] = json::Value(kProtocolVersion);
+    old["clientId"] = json::Value("livingroom");
+    CHECK(parseHello(old, hello, error));
+    CHECK(hello.features.flush);
+    CHECK(hello.features.discardStream);
 }
 
 MULTIROOM_TEST(matp_hello_without_a_version_is_refused)
@@ -423,6 +458,8 @@ MULTIROOM_TEST(matp_hello_ack_survives_the_round_trip)
     CHECK(parseHelloAck(message.payload, ack, error));
     CHECK(ack.hasProtocolVersion);
     CHECK_EQ(ack.protocolVersion, kProtocolVersion);
+    CHECK(ack.features.flush);
+    CHECK(ack.features.discardStream);
 }
 
 MULTIROOM_TEST(matp_session_config_survives_the_round_trip)

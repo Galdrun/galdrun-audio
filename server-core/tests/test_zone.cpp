@@ -3885,6 +3885,61 @@ MULTIROOM_TEST(a_seek_flushes_every_room_on_the_line_and_moves_it_without_a_star
     CHECK(rampAt(bitperfect.payloads, bitperfect.bytesBefore, 22050));
 }
 
+MULTIROOM_TEST(a_seek_moves_a_room_that_does_not_know_flush_the_ordinary_way)
+{
+    // Section 11: no FLUSH and no flagged packet, which such a room refuses,
+    // but a move and a START_AT of its own. The room beside it is flushed.
+    ZoneRig rig;
+    rig.clock.setNs(50ULL * kNanosecondsPerSecond);
+    auto zone = rig.zone();
+    CHECK_OK(zone->stage(segmentOf("one", "ramp")));
+    CHECK_OK(zone->play());
+
+    const ClientId newer("livingroom");
+    const ClientId older("kitchen");
+    ClientCapabilities without = offering({formatOf()});
+    without.features.flush = false;
+    CHECK_OK(zone->admit(sessionOf(1), newer, offering({formatOf()}), formatOf()));
+    CHECK_OK(zone->admit(sessionOf(2), older, without, formatOf()));
+    auto newerSink = connect(*zone, sessionOf(1), newer);
+    auto olderSink = connect(*zone, sessionOf(2), older);
+    reportBuffer(*zone, newer, 0, 1500 * kMs);
+    reportBuffer(*zone, older, 0, 1500 * kMs);
+    zone->pump();
+    CHECK(zone->started());
+    acknowledge(*zone, newer, 0);
+    acknowledge(*zone, older, 0);
+    CHECK(waitFor([&] { return zone->member(older)->packets() >= kSourcePackets; }));
+
+    rig.clock.advanceMs(2000);
+    const Result<SeekPlacement, ZoneError> placed = zone->seek(500 * kMs);
+    CHECK_OK(placed);
+    const uint64_t resume = std::to_underlying(placed->resumeAt);
+
+    CHECK_EQ(rig.starts->of(RoomCommandKind::Flush, "livingroom").size(), size_t{1});
+    CHECK_EQ(rig.starts->of(RoomCommandKind::Flush, "kitchen").size(), size_t{0});
+    const std::vector<RoomCommand> discards = rig.starts->of(RoomCommandKind::DiscardStream);
+    CHECK_EQ(discards.size(), size_t{1});
+    CHECK_EQ(discards.front().client.str(), std::string("kitchen"));
+    CHECK_EQ(discards.front().at.timelineNs, resume);
+
+    zone->pump();
+    CHECK(waitFor([&] {
+        std::string payloads;
+        for (const matp::AudioPacketHeader& header : decodeHeaders(*olderSink, payloads))
+            if (header.timelineStartNs == resume)
+                return true;
+        return false;
+    }));
+    CHECK_EQ(flushedIn(*olderSink).flagged, size_t{0});
+
+    // It is placed on the line again once it holds the seeked audio.
+    reportBuffer(*zone, older, resume, 1500 * kMs);
+    zone->pump();
+    CHECK_EQ(rig.starts->of(RoomCommandKind::Start, "kitchen").size(), size_t{2});
+    CHECK_EQ(rig.starts->of(RoomCommandKind::Start, "livingroom").size(), size_t{1});
+}
+
 MULTIROOM_TEST(a_rooms_reports_between_the_cut_and_the_seeked_audio_feed_nothing)
 {
     ZoneRig rig;

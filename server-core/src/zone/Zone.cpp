@@ -1010,9 +1010,10 @@ Result<SeekPlacement, ZoneError> Zone::seek(uint64_t positionNs)
 
             // Section 54 is for a room that has a line to keep. One that has
             // not been placed on it yet has no mapping for a flush to keep,
-            // and is moved and placed the ordinary way.
-            const RoomStartState start = scheduler_.roomState(entry.first);
-            const bool onLine = start == RoomStartState::Playing || start == RoomStartState::Paused;
+            // and is moved and placed the ordinary way -- as is one whose
+            // client does not know FLUSH and would refuse the flagged packet.
+            const bool onLine =
+                startedLocked(entry.first) && entry.second.capabilities.features.flush;
             rooms.push_back({entry.first, entry.second.output, onLine});
             if (!onLine)
                 continue;

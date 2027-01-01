@@ -254,7 +254,7 @@ canvas{width:100%;display:block;border:1px solid var(--line);border-radius:8px;b
     <tr><th>Code</th><th>Name</th><th>Bytes/sample</th><th>Layout</th><th>ALSA</th><th>WASAPI</th></tr>
     <tr><td>1</td><td><code>s16le</code></td><td>2</td><td>signed 16-bit</td><td>S16_LE</td><td>16-bit PCM</td></tr>
     <tr><td>2</td><td><code>s24le3</code></td><td>3</td><td>signed 24-bit packed</td><td>S24_3LE</td><td>—</td></tr>
-    <tr><td>3</td><td><code>s24le</code></td><td>4</td><td>24-bit in a 32-bit container</td><td>S24_LE</td><td>24 valid in 32</td></tr>
+    <tr><td>3</td><td><code>s24le</code></td><td>4</td><td>24-bit in the low three bytes of a 32-bit container (FFmpeg's <code>s24le</code> is <code>s24le3</code> here)</td><td>S24_LE</td><td>24 valid in 32</td></tr>
     <tr><td>4</td><td><code>s32le</code></td><td>4</td><td>signed 32-bit</td><td>S32_LE</td><td>32-bit PCM</td></tr>
     <tr><td>5</td><td><code>f32le</code></td><td>4</td><td>32-bit float</td><td>FLOAT_LE</td><td>IEEE float</td></tr>
   </table>
@@ -441,8 +441,8 @@ function arrowDefs(svg) {
 /* ---------------------------------------------------------------- data: messages */
 const SID = '9f2c4e1a7b3d4c5e8f6a0b1c2d3e4f50';
 const MSGS = [
- [1,'hello','C→S','§11','Opens the session; agrees on protocol version 2. clientId is the stable identity.',{type:'hello',protocolVersion:2,clientId:'livingroom',clientVersion:'0.1.0',platform:'linux-armv6'}],
- [2,'helloAck','S→C','§63','Accepts the version. A mismatch is answered with ERROR and the connection is dropped.',{type:'helloAck',protocolVersion:2}],
+ [1,'hello','C→S','§11','Opens the session; agrees on protocol version 2. clientId is the stable identity.',{type:'hello',protocolVersion:2,clientId:'livingroom',clientVersion:'0.1.0',platform:'linux-armv6',features:['flush','discardStream']}],
+ [2,'helloAck','S→C','§63','Accepts the version. A mismatch is answered with ERROR and the connection is dropped.',{type:'helloAck',protocolVersion:2,features:['flush','discardStream']}],
  [3,'audioCapabilities','C→S','§12, §61','Every format the selected device actually accepted, plus access mode, hardware volume and drift actuator. Mandatory before any audio. Re-sent on any device change.',{type:'audioCapabilities',deviceId:'hw:CARD=USB,DEV=0',deviceName:'USB DAC',preferredSampleRate:48000,accessMode:'exclusive',formats:[{sampleRate:44100,channels:2,sampleFormat:'s24le'},{sampleRate:96000,channels:2,sampleFormat:'s24le'}],hardwareVolume:{available:true,control:'PCM',steps:256,minDb:-102,maxDb:4,hasMute:true},driftFeedback:true,driftCorrection:'auto'}],
  [4,'sessionConfig','S→C','§12, §59','Assigns the session id and the stream format chosen for this room (the source\'s own if possible). On an established session this is a renegotiation. Without a format, the stream ends.',{type:'sessionConfig',sessionId:SID,format:{sampleRate:44100,channels:2,sampleFormat:'s24le'},audioControl:'auto',driftCorrection:'resampling'}],
  [5,'error','both','§63','Human-readable message plus optional machine-readable code (setBuffer, setRoomName, …).',{type:'error',message:'bufferMs 20000 is outside 1000..11000',code:'setBuffer'}],

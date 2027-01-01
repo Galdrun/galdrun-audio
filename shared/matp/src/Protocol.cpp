@@ -547,6 +547,54 @@ bool parseSampleFormat(const std::string& name, AudioFormat::SampleType& out)
     return true;
 }
 
+namespace {
+
+const char* const kFeatureFlush = "flush";
+const char* const kFeatureDiscardStream = "discardStream";
+
+json::Value featuresToJson()
+{
+    json::Value features = json::Value::makeArray();
+    features.pushBack(json::Value(kFeatureFlush));
+    features.pushBack(json::Value(kFeatureDiscardStream));
+    return features;
+}
+
+// Absent keeps the defaults. A name this build does not know is a newer
+// peer's and is skipped.
+bool featuresFromJson(const json::Value& payload, PeerFeatures& out, std::string& error)
+{
+    const json::Value* features = payload.find("features");
+    if (features == nullptr)
+        return true;
+    if (!features->isArray())
+    {
+        error = "features must be an array of strings";
+        return false;
+    }
+
+    PeerFeatures named;
+    named.flush = false;
+    named.discardStream = false;
+    for (size_t i = 0; i < features->size(); ++i)
+    {
+        const json::Value& feature = features->at(i);
+        if (!feature.isString())
+        {
+            error = "features must be an array of strings";
+            return false;
+        }
+        if (feature.asString() == kFeatureFlush)
+            named.flush = true;
+        else if (feature.asString() == kFeatureDiscardStream)
+            named.discardStream = true;
+    }
+    out = named;
+    return true;
+}
+
+} // namespace
+
 json::Value makeHello(const Identity& identity)
 {
     json::Value root = json::Value::makeObject();
@@ -555,6 +603,7 @@ json::Value makeHello(const Identity& identity)
     root["clientId"] = json::Value(identity.clientId);
     root["clientVersion"] = json::Value(identity.clientVersion);
     root["platform"] = json::Value(identity.platform);
+    root["features"] = featuresToJson();
     return root;
 }
 
@@ -584,6 +633,8 @@ bool parseHello(const json::Value& payload, Hello& out, std::string& error)
     if (!optionalStringFromJson(payload, "clientVersion", hello.identity.clientVersion, error))
         return false;
     if (!optionalStringFromJson(payload, "platform", hello.identity.platform, error))
+        return false;
+    if (!featuresFromJson(payload, hello.features, error))
         return false;
 
     out = hello;
@@ -875,6 +926,9 @@ bool parseAudioCapabilities(const json::Value& payload, CapabilityReport& out,
 
 bool parseHelloAck(const json::Value& payload, HelloAck& out, std::string& error)
 {
+    if (!featuresFromJson(payload, out.features, error))
+        return false;
+
     const json::Value* version = payload.find("protocolVersion");
     if (version == nullptr)
         return true; // the server did not say, which is not the same as zero
@@ -895,6 +949,7 @@ json::Value makeHelloAck(uint32_t protocolVersion)
     json::Value root = json::Value::makeObject();
     root["type"] = json::Value(messageTypeName(MessageType::HelloAck));
     root["protocolVersion"] = json::Value(protocolVersion);
+    root["features"] = featuresToJson();
     return root;
 }
 

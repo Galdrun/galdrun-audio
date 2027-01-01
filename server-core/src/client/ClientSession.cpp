@@ -328,6 +328,7 @@ Status<SessionError> ClientSession::handleHello(const matp::Message& message)
 
     identity_ = hello.identity;
     clientId_ = ClientId(hello.identity.clientId);
+    capabilities_.features = hello.features;
     state_ = SessionState::Identified;
 
     MULTIROOM_INFO("session {}: hello from {} ({} on {})", sessionId_.toHex(), clientId_.str(),
@@ -1058,6 +1059,15 @@ Status<SessionError> ClientSession::discardStream(const matp::TransportAt& at)
     // what its audio connection delivered, and that is what this drops.
     if (const Status<SessionError> allowed = streamMessageAllowed("discardStream", false); !allowed)
         return allowed;
+
+    // Not a failure: the move itself goes ahead, and the room sees it in its
+    // audio as far as it still reads (section 62).
+    if (!capabilities_.features.discardStream)
+    {
+        MULTIROOM_DEBUG("session {}: {} does not know discardStream, not sent", sessionId_.toHex(),
+                  clientId_.str());
+        return {};
+    }
 
     matp::TransportAt request = at;
     request.sessionId = sessionId_.toHex();

@@ -163,6 +163,10 @@ struct ClientCapabilities
     // corrected through it rather than by resampling.
     bool driftFeedback = false;
     matp::HardwareClockCapability hardwareClock;
+
+    // What HELLO named (section 11). Never planned on: a seek reads it, to move
+    // a room that does not know FLUSH the ordinary way.
+    matp::PeerFeatures features;
 };
 
 enum class OutputMode

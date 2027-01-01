@@ -967,6 +967,28 @@ MULTIROOM_TEST(session_sends_a_flush_the_client_can_read)
     CHECK_EQ(parsed.timelineNs, at.timelineNs);
 }
 
+MULTIROOM_TEST(session_sends_no_discard_to_a_client_that_does_not_name_it)
+{
+    for (const bool known : {true, false})
+    {
+        multiroomtest::ManualClock clock;
+        ClientSession session(testSessionId(), clock);
+        json::Value hello = matp::makeHello(clientIdentity());
+        if (!known)
+            hello["features"] = json::Value::makeArray();
+        feed(session, frameOf(matp::MessageType::Hello, hello));
+        feed(session, frameOf(matp::MessageType::AudioCapabilities,
+                              matp::makeAudioCapabilities(usbDac())));
+        drain(session);
+        CHECK_EQ(session.capabilities().features.flush, known);
+
+        matp::TransportAt at;
+        at.timelineNs = 240000000000ULL;
+        CHECK_OK(session.discardStream(at));
+        CHECK_EQ(drain(session).size(), known ? size_t(1) : size_t(0));
+    }
+}
+
 MULTIROOM_TEST(session_sends_a_pause_and_a_stop_the_client_can_read)
 {
     multiroomtest::ManualClock clock;
