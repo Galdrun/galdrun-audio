@@ -91,7 +91,6 @@ The dates are estimates, not promises: plans can move, change or be dropped.
 | Amazon Echo Dot (5th generation), experimental ² | Device | May 2027 |
 | Galdrun Player, hardware prototype | Galdrun hardware | December 2027 |
 | More music services | Music service | no date yet |
-| Official integrations with music services | Music service | no date yet |
 
 ² We will try it, but it may turn out not to be possible.
 
