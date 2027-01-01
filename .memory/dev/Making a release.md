@@ -16,6 +16,9 @@ Done for v0.2.0 on 2026-12-31 (commit a17e830). `release.ps1` is local only (git
 - [howto] `dotnet publish` signs the APK with the debug key. Before uploading, re-sign it with the release key: `apksigner sign --ks %USERPROFILE%\.galdrun-signing\galdrun-release.p12 --ks-key-alias galdrun --ks-pass file:%USERPROFILE%\.galdrun-signing\password.txt --out <new> <old>`, then `apksigner verify --print-certs`
 - [rule] Every release needs this same key (CN=Galdrun, SHA-256 `d6430f7a…27c2c8`), used since v0.2.0; another key means users must uninstall before updating. Key and password stay outside the repo
 
+- [howto] Server-only release (first: v0.2.1, 2027-01-01, commit 5b1d594), when clients and firmware did not change: set only `shared/branding/server-version.txt`; build core (all), then server (all), then `hardware/buildroot/scripts/build-server-image.sh <rpi3|rpi4|rpi5> releases/server/raspberrypi/<board>` in WSL (reuses the finished client images) and `source-bundle.py <work> --note rpi <licenses folders>`; run `package.py` on a temporary root that links only server and server-core; notes that point to the last full release for the clients; website: `serverRelease.version` in `downloads.json`. Clients keep finding their packages in the older release
+- [pitfall] `release.ps1` stops when `client/CMakeLists.txt` and `server-version.txt` differ (since v0.2.1 they do: client 0.2.0). Before the next full release set both by hand, and remove or raise `serverRelease` on the website
+
 ## Relations
 - related_to [[Build and Test]]
 - related_to [[Public documentation site]]
