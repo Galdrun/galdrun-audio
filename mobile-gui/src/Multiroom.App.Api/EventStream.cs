@@ -40,8 +40,10 @@ public sealed class EventStream(MultiroomClient client)
                     attempt = 0;
                 }
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception e) when (e is HttpRequestException or IOException or WebException or ApiException or OperationCanceledException) { }
+            // Any failure, not only the network's: Android's stream throws Java's IllegalStateException when it is closed
+            // while a read still waits. Let through, it ended the stream for good and left the app without its session.
+            catch (Exception) when (ct.IsCancellationRequested) { break; }
+            catch (Exception) { }
             await connection(false).ConfigureAwait(false);
             await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(Math.Min(30, Math.Pow(2, Math.Min(attempt++, 5)))), ct).ConfigureAwait(false);
         }

@@ -187,6 +187,30 @@ public sealed class RegressionTests
         l.Stop();
         Assert.True(states.Count > 1 && !states[1] && states.Count > 2 || states.Contains(false) && states.Count > 2);
     }
+    // As Android's: closed while a read waits, it throws something that is no network error.
+    sealed class ThrowsWhenClosed : FixtureEventStream
+    {
+        protected override void Dispose(bool disposing) { base.Dispose(disposing); throw new InvalidOperationException("Unbalanced enter/exit"); }
+    }
+    static HttpResponseMessage BadEvents() { var c = new StreamContent(new ThrowsWhenClosed()); c.Headers.ContentType = new("text/event-stream"); return new(HttpStatusCode.OK) { Content = c }; }
+    [Fact]
+    public async Task A_stream_that_fails_to_close_is_made_anew()
+    {
+        var opened = 0; using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var api = new MultiroomClient("http://fake", handler: new FakeHttp((_, _) => { if (++opened == 3) stop.Cancel(); return Task.FromResult(BadEvents()); }));
+        try { await new EventStream(api) { Silence = TimeSpan.FromMilliseconds(50) }.RunAsync(_ => Task.CompletedTask, _ => Task.CompletedTask, stop.Token, TimeSpan.Zero); } catch (OperationCanceledException) { }
+        Assert.Equal(3, opened);
+    }
+    [AvaloniaFact]
+    public async Task Connecting_again_survives_a_stream_that_fails_to_close()
+    {
+        var (m, _) = await Shell((r, b, ct) => Task.FromResult(r.RequestUri!.AbsolutePath == "/api/v1/events" ? BadEvents() : null));
+        Assert.True(m.HasSession);
+        await m.ConnectCommand.ExecuteAsync(null); await Pump(100);
+        Assert.True(m.HasSession); m.SelectedPage = "Playlists"; await Pump(100);
+        Assert.Equal("Playlists", m.SelectedPage); // Without a session every request opened Servers.
+        await m.DisconnectAsync();
+    }
     [Fact]
     public void A_playing_book_is_named()
     {

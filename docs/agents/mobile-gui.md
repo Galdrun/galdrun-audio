@@ -189,6 +189,9 @@ web interface.
   sent once more on a new one (`MultiroomClient.SendOnceMoreAsync`); the
   server also keeps idle connections 10 minutes, longer than Android's 5.
   Reason: likes and favourites failed with "Cannot reach the server".
+- `EventStream.RunAsync` retries after any exception, not only network ones: Android's stream throws
+  `Java.Lang.IllegalStateException` ("Unbalanced enter/exit") when closed while a read waits. Let through, it left
+  the shell without a session, and every request then opened Servers (`ShellViewModel.OnSessionAsync`).
 - A dropped event stream shows the connecting page only after `LostGrace` (4 s) without the
   connection back; meanwhile only the header says "Reconnecting…". Reason: Motorola's freezer
   (`moto_freezer` in logcat) stops the app while another screen, such as the system file picker, is
@@ -344,7 +347,8 @@ A client's page, Settings and Providers share `SettingsStyles.axaml`:
 
 ## Android build and device test
 
-Not built by the scripts. Needs the `android` workload of the SDK in
+Released with `scripts/release/app.ps1` (signed with the release key; the APK built here has the debug
+key, and neither installs over the other). To build one for a test: needs the `android` workload of the SDK in
 `global.json` and an Android SDK/JDK (`-t:InstallAndroidDependencies` once).
 From `mobile-gui/`:
 

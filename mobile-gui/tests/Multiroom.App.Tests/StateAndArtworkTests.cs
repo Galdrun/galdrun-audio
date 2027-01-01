@@ -162,7 +162,7 @@ public sealed class StateAndArtworkTests
     }
 }
 
-internal sealed class FixtureEventStream : Stream
+internal class FixtureEventStream : Stream
 {
     private readonly Channel<byte[]> _frames = Channel.CreateUnbounded<byte[]>();
     private byte[] _current = [];
