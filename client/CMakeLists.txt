@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(MultiroomClient
-    VERSION 0.2.0
+    VERSION 0.2.3
     DESCRIPTION "Multiroom audio client"
     LANGUAGES CXX)
 
