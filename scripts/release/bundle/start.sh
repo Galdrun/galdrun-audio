@@ -11,7 +11,8 @@ mkdir -p "$here/config" "$here/data" "$here/logs"
 {
   "dataDirectory": "../data",
   "logging": { "file": "../logs/server.log" },
-  "gui": { "logs": [ { "name": "core", "path": "../logs/core.log" } ] }
+  "api": { "bind": "0.0.0.0" },
+  "gui": { "bind": "0.0.0.0", "logs": [ { "name": "core", "path": "../logs/core.log" } ] }
 }
 EOF
 

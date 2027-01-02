@@ -18,6 +18,13 @@ They are two programs: the server controls the core on `127.0.0.1:4713`.
 Then open the web interface at `http://127.0.0.1:4723/`. Ctrl+C stops both: the
 server first, so it saves its playback state, then the core.
 
+The config the first start creates opens the web interface (4723) and the API
+(4725, for the mobile app) to your network, without a login: use it on a trusted
+home network only, and allow both ports in the firewall. To keep them on this
+machine, set `bind` of `api` and `gui` in `config/server.json` to `127.0.0.1`.
+A `server.json` from an older version is kept as it is; set both to `0.0.0.0`
+there to open them.
+
 The first start creates:
 
 | Folder | Holds |
